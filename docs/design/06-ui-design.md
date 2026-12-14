@@ -15,14 +15,13 @@ Value displays fixed dots independent of length. Eye toggles reveal. Copy icons 
 Add/edit dialog: Key, Value, Remark; empty value allowed; do not overwrite a value when editing remark only. Confirm destructive operations and show affected counts. Errors do not contain secrets.
 
 ## Screens
-- Setup: username/password and confirm password.
-- Login.
+- Login (first page on an unauthenticated visit; no Setup page).
 - Collections main view.
 - Import: Paste Content / Upload File, mode selector, preview of counts and keys (masked values), confirm.
 - Export: Download / Copy All and curl instructions with placeholder token and collection ID.
 - Settings -> Users: user management and protected-user indicators.
 - Settings -> Access Tokens: name/expiry, folder-grouped collection checkboxes, one-time token display, edit grants, revoke.
 - Settings -> Activity Log: paginated records with filters.
-- Account: change own password and logout.
+- Account: change own username/password and logout. No forced first-login password change or dedicated onboarding screen.
 
 Use Naive UI and Lucide; do not add decorative complexity. Test keyboard navigation, loading/empty/error states, narrow layout, masking and secret state cleanup.

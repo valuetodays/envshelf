@@ -8,16 +8,17 @@ GET and HEAD serve the embedded page, JS and CSS with explicit media types. Exte
 
 ## Future API proposals
 
+Account initialization is performed only at service startup; no Setup endpoints.
+
 Versioned same-origin REST API; final machine-readable OpenAPI contract before implementing each phase. Cookie session for UI; Bearer access token only for scoped export. All other resource routes reject machine tokens. No secret values in URLs or logs.
 
 | Method | Proposed path | Purpose |
 | --- | --- | --- |
-| GET | /api/v1/setup/status | Initialization status |
-| POST | /api/v1/setup | Create first user (one time) |
 | POST | /api/v1/auth/login | Login |
 | POST | /api/v1/auth/logout | End session |
 | GET | /api/v1/auth/me | Current user |
 | PUT | /api/v1/auth/password | Own password change |
+| PUT | /api/v1/auth/username | Own username change (proposed path) |
 | GET, POST | /api/v1/users | List/create users |
 | PATCH, DELETE | /api/v1/users/{id} | Update/disable/delete ordinary user; protected account rules |
 | POST | /api/v1/users/{id}/reset-password | Reset ordinary user password |

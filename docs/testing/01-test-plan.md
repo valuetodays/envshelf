@@ -15,7 +15,7 @@ Use the [README commands](../../README.md) in order from a clean clone. Confirm 
 | Area | Verification |
 | --- | --- |
 | Configuration/crypto | missing/malformed/wrong key, restart decrypt, nonce uniqueness, tampered envelope, wrong associated data, Unicode/empty values |
-| Setup/auth | concurrent setup, no second initialization, login failures/rate limit, CSRF, logout/expiry, session invalidation, CLI recovery |
+| Initialization/auth | missing/invalid initial credentials, atomic ID 1 creation and marker, concurrent startup, changed/absent/invalid bootstrap values ignored after initialization, fail closed on missing initialized account, username/password change persists across restart, login failures/rate limit, CSRF, logout/expiry, session invalidation, CLI recovery |
 | Users | equal business access, ID 1 deletion/disable/reset denied via every path, ordinary account lifecycle |
 | Collections | uniqueness, no nesting, move/copy, deletion/cascade, no reused IDs or implicit grants |
 | Variables | CRUD, empty and multiline values, metadata has no plaintext, copy/reveal correct, batch atomicity |
@@ -24,7 +24,7 @@ Use the [README commands](../../README.md) in order from a clean clone. Confirm 
 | Export | deterministic ordering/encoding, all entry points, no-cache, no partial success, parser round-trip |
 | Audit | actor/target/outcome, snapshots after user deletion, absence of secret text in logs |
 | Backup/restore | concurrent backup consistency, integrity, wrong key rejection, offline restore, safe failure |
-| UI | e2e setup/login/CRUD/import/token/export, fixed masking, focus/hover copy, no plaintext in browser persistence |
+| UI | e2e direct login/CRUD/import/token/export, fixed masking, focus/hover copy, no plaintext in browser persistence |
 | Packaging | embedded UI, native/Docker smoke tests, persistent restart, non-root container, dependency scan |
 
 ## Dotenv corpus

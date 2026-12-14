@@ -11,6 +11,19 @@ Only the process environment supplies settings. No implicit dotenv loading. Exac
 
 Paths use native OS syntax relative to the working directory or absolute paths such as `C:\EnvShelf\data` and `/var/lib/envshelf`. Use absolute paths for services. Changing directories can select a different, empty database. Keep the key separate from the database and protect both with OS permissions or Windows ACLs. Use a dedicated local directory with one service instance. Do not let untrusted users replace files, directories or links.
 
+## Planned Phase 02 account initialization
+
+These settings are not implemented in Phase 01. Phase 02 will accept the following process environment variables, which Docker Compose may pass from its `.env` file:
+
+```dotenv
+ENVSHELF_USERNAME=admin
+ENVSHELF_PASSWORD=<choose-a-strong-initial-password>
+```
+
+`ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account.
+
+Both values must be valid on first account initialization; no defaults. After initialization both may remain configured or be absent, and are ignored on every subsequent startup. No automatic configuration edits or cleanup. Protect the deployment configuration, do not commit actual credentials, and never print them. Master key requirements are unchanged. If login credentials are lost, use the documented local CLI recovery procedure rather than editing initialization variables.
+
 ## Deployment
 
 The [Dockerfile](../../deploy/Dockerfile) sets `/data` and `0.0.0.0:8080` inside the container. The [Compose example](../../deploy/compose.yaml) publishes only `127.0.0.1:8080` and mounts the required host key file at `/run/secrets/master_key`. Compose uses the host variable for the source path. It passes only the container path to the application. Grant UID/GID 10001 read access to the key and read/write/search access to the data directory. A new named volume inherits the image directory permissions. Check existing volumes and bind mounts separately. Do not mount the key in the data volume or copy it into the image.

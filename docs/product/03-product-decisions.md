@@ -5,7 +5,7 @@ These decisions were approved in the product discussion on 2026-12-14. Subsequen
 | ID | Decision |
 | --- | --- |
 | D01 | Fixed Folder -> Collection -> Variable model; folders never nest; use names such as backend-dev and backend-test rather than deeper levels. |
-| D02 | Internal user creation, no public registration; first setup creates ID 1, protected from deletion, disable and password reset by others. Equal business permissions; CLI password recovery. |
+| D02 | Internal user creation, no public registration or Setup page/API. First account initialization at startup uses ENVSHELF_USERNAME and ENVSHELF_PASSWORD to create ID 1 atomically; later startups ignore them and preserve database credentials. All users may change their own username/password. ID 1 protected from deletion, disable, rename and password reset by others. Equal business permissions; CLI password recovery. |
 | D03 | Access Token is independent of user lifecycle; explicit many-to-many grants to collections; one collection per export; read-only; named, revocable, optional expiry; one-time plaintext; hashed storage; global Settings management. |
 | D04 | Reversible authenticated AES-256-GCM encryption of values; deployment must supply master key on startup. No default or automatic key. Key/remark plaintext, password/token hashed. Validate key at startup; never log secrets. |
 | D05 | Paste/upload dotenv; preview; Merge & Overwrite default, Merge & Skip, Replace All; transactional import; duplicate input keys rejected; no automatic remark conversion or command execution. |
@@ -16,6 +16,8 @@ These decisions were approved in the product discussion on 2026-12-14. Subsequen
 | D10 | EnvShelf / envshelf, MIT license, English initial UI with i18n extensibility. |
 
 ## Clarifications
+
+D02 revised with owner approval on 2026-12-14: startup environment initialization supersedes the earlier browser Setup flow. `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account. Leaving the initial variables configured is allowed; no forced password change, deletion of configuration or automatic cleanup. Protect deployment secrets.
 
 The product-level requirement is literal value round-trip; a single universal dotenv syntax is not assumed. If common serialization cannot preserve a value across supported parsers, report the incompatibility or propose a tool-specific export profile for owner review.
 

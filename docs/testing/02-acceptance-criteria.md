@@ -6,7 +6,7 @@ For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md
 | --- | --- |
 | AC00 | D01–D10 accurately documented, design/test/roadmap linked, owner reviews draft and approves next phase; no business code. |
 | AC01 | Single process runs with embedded UI and SQLite; startup key checks and migrations verified; no external services. |
-| AC02 | Setup/login/session and ordinary user lifecycle work; all protected user rules and recovery tested. |
+| AC02 | Startup account initialization, login/session and ordinary user lifecycle work; all protected user rules and recovery tested. |
 | AC03 | Flat folders/collections and variable CRUD work; masked list has no plaintext; copy/reveal and encryption round-trip tested. |
 | AC04 | Three transactional import modes and preview; stable ID single export; token scope/lifecycle tests; real consumer compatibility corpus with explicit failures. |
 | AC05 | Activity logs omit sensitive data; consistent backup and offline restore tested including failure cases. |

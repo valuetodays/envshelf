@@ -87,6 +87,10 @@ The Compose build (including the smoke test) inherits the exported GOPROXY. Unse
 
 Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. Use a trusted HTTPS reverse proxy for network access. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
 
+## Planned Phase 02 initial account
+
+Phase 02 (not yet implemented) will create the first account from `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` at startup. `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account. Initial configuration may remain unchanged; keep secrets private and out of Git. There will be no Setup page or required first-login password change.
+
 ## Planned features
 
 - Flat folders containing named collections of environment variables.

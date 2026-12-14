@@ -1,9 +1,10 @@
 # Product requirements
 
-## Users and setup
-- First-time setup creates protected user ID 1 with operator-chosen username/password; no defaults or public registration. Close setup after initialization.
+## Users and initialization
+- On first account initialization at service startup, create protected user ID 1 from `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD`. Both must be valid; no default credentials, Setup page, Setup API or public registration. Persist initialization state atomically with the account. On later starts ignore both variables, including changed or missing values. If initialized but ID 1 is absent, fail closed.
+- `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account. No forced first-login change or configuration cleanup.
 - Username/password login; all users share business permissions. Users can create, disable, delete and reset passwords of ordinary users.
-- User 1 cannot be deleted, disabled or have credentials reset by another user. Own password change and local CLI recovery are supported.
+- User 1 cannot be deleted, disabled, renamed or have credentials reset by another user. All users may change their own username and password. Local CLI password recovery is supported.
 - No role, organization, workspace or invitation system.
 
 ## Collections

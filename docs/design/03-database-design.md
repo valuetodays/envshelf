@@ -28,6 +28,8 @@ SQLite, versioned transactional migrations. Enable foreign keys on every connect
 | system_metadata | key PK, value; initialization and encrypted master-key verifier |
 | schema_migrations | applied version and time |
 
-Proposed: AUTOINCREMENT for durable numeric identities; enforce protected user ID 1 with service rules and database safeguards; atomic first setup. Folder deletion requires explicit confirmation and transactional child handling; exact UX to review. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
+Proposed: AUTOINCREMENT for durable numeric identities; enforce protected user ID 1 with service rules and database safeguards; atomic first account initialization at startup, with a durable marker distinct from the cryptographic verifier. Folder deletion requires explicit confirmation and transactional child handling; exact UX to review. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
+
+Account initialization must occur after master-key authentication and before HTTP listening. Existing Phase 01 databases have no account marker and may initialize during upgrade. Missing or inconsistent account state in an already initialized database must fail closed; never recreate a missing protected account. On missing/invalid initial credentials, reject startup without committing partial account initialization. Later starts ignore the initialization variables and preserve account data.
 
 Index grant reverse lookups, session expiry, variable collection/key and chronological audit retrieval as needed. Validate migration safety, transaction rollback, duplicate races, backup consistency and foreign-key enforcement. Choose stable variable identity binding before variable migrations.
