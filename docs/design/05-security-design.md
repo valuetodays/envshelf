@@ -1,12 +1,20 @@
-# Security design (draft)
+# Security design
 
 ## Threat model
 Protect against unauthenticated network access, database-only disclosure, unintended UI exposure, token scope bypass, tampering, accidental data loss and secret logging. All logged-in users are trusted equally with business secrets; a compromised user can access all collections. Full host/master-key compromise is outside at-rest encryption guarantees.
 
-## Encryption
+## Phase 01 encryption
 Mandatory startup master key: cryptographically random 32 bytes, base64 encoded. Example generation: openssl rand -base64 32. No default/automatic generation. Read key from explicitly configured environment or protected file. Never persist it in SQLite or logs. Backup key separately.
 
-Use standard Go AES-256-GCM with fresh cryptographically random nonce per encryption, authenticated associated data bound to stable variable identity and envelope version (exact encoding to review). Store version + nonce + ciphertext/tag. Copy re-encrypts for new identity; edits never reuse nonce. Encrypt an application-specific verification record at initialization; subsequent startup authenticates it and fails closed on wrong key or missing/corrupt verifier in an existing database. Never silently initialize over existing data. No online rotation in v1. If key lost, values cannot be recovered.
+The [envelope implementation](../../backend/internal/crypto/envelope.go) uses AES-256 with [Go's NewGCMWithRandomNonce](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce). Each call uses a fresh 12-byte crypto/rand nonce. Binary layout is one version byte (0x01), nonce, ciphertext of the exact input bytes and a 16-byte authentication tag. The minimum size is 29 bytes. AAD concatenates the version byte and the caller's exact context bytes. Reject unknown versions, truncation or authentication failures without returning partial plaintext. Observe the standard library limit of 2^32 encryptions per key across all contexts. Phase 01 encrypts only once per new database and implements no rotation.
+
+The verifier authenticates a fixed application marker using the UTF-8 context `envshelf/system_metadata/master_key_verifier`. Both authentication and marker equality are required. This establishes key consistency separately from any future account setup. The check cannot detect replacement of the entire database with an older valid copy or protect against host compromise. Database schema and migration history remain visible. See [startup ordering](03-database-design.md) and [configuration](07-configuration.md).
+
+The CLI emits fixed configuration errors and generic database/listen/server failures. Raw driver errors, key material, verifier contents, addresses and file paths stay out of logs. HTTP diagnostic and access logging are disabled. The status endpoint and UI are public. Restrict their exposure.
+
+## Future security proposals
+
+For variables, bind AAD to a stable identity and re-encrypt on copy. Define that context before implementing variable storage.
 
 Argon2id password hashes with random salt and stored parameters; choose calibrated bounded parameters (do not compromise security to meet idle RSS). Tokens and session credentials generated via crypto/rand with >=256 bits entropy, store SHA-256 digests; never reveal again. Constant-time comparison where appropriate.
 

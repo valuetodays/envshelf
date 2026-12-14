@@ -1,4 +1,6 @@
-# Acceptance criteria (planned)
+# Acceptance criteria
+
+For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md) and the [verification matrix](phase-01-report.md). Owner acceptance is pending.
 
 | ID | Gate |
 | --- | --- |

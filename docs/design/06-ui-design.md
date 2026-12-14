@@ -1,4 +1,10 @@
-# UI design (draft)
+# UI design
+
+## Phase 01
+
+The single status page displays the product name, description, development version, backend connectivity and development notice. It checks `/healthz` on mount and on an accessible refresh action. A five-second timeout, bad response or network failure shows Unavailable. Strings come from English Vue I18n keys. No setup or business screens exist.
+
+## Future UI proposals
 
 English first; all UI strings use translation keys. Desktop-first responsive layout with accessible keyboard/focus controls. No need for a multi-language selector in first release.
 

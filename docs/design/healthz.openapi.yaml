@@ -1,0 +1,21 @@
+openapi: 3.1.0
+info:
+  title: EnvShelf health check
+  version: dev
+paths:
+  /healthz:
+    get:
+      summary: Check that startup succeeded
+      responses:
+        '200':
+          description: The process is serving requests
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok

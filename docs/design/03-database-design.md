@@ -1,4 +1,17 @@
-# Database design (draft; not migration SQL)
+# Database design
+
+## Phase 01 implementation
+
+The [initial migration](../../backend/internal/storage/migrations/001_foundation.sql) creates exactly two STRICT tables. `schema_migrations(version, applied_at)` records consecutive positive versions and UTC Unix milliseconds. `system_metadata(key, value)` holds one encrypted verifier BLOB under a text primary key. There are no users or business records. Runtime values use bound parameters. Only embedded, ordered migration SQL and fixed statements execute.
+
+`database/sql` uses modernc.org/sqlite with one open and one idle connection at most, a 5000 ms busy timeout and foreign keys enabled through per-connection URI pragmas. The local file uses SQLite's default rollback journal and synchronous settings. Startup uses an immediate transaction to serialize writes. The temporary read-only authentication connection closes before opening the service pool.
+
+1. Only exclusive creation of `envshelf.db` grants permission to initialize. New directories request 0700 and the file 0600 on POSIX. Orphaned journal, WAL or SHM files block creation. File size, empty tables and a missing row never indicate a new database.
+2. On first start the schema, history and encrypted verification record commit together. Failed transactions roll back. A crash can leave an untrusted file after exclusive creation. A retry refuses that file without a valid verifier. See [recovery](07-configuration.md).
+3. On subsequent starts authenticate with SQLite mode `ro` first, so a pending rollback cannot rewrite the database during the key check. Recheck under the immediate transaction in mode `rw` before reading migration history. Missing, damaged or unauthenticated records abort. Missing, empty, noncontiguous or newer history also aborts. Apply pending SQL and record each version in one transaction. Roll back the entire batch on failure. Do not rewrite an existing verifier.
+4. A successfully committed database can reopen even if the process stopped before the HTTP listener started. A lost database and all sidecars cannot be distinguished from a fresh directory. Verify mount identity before starting.
+
+## Future schema proposals
 
 SQLite, versioned transactional migrations. Enable foreign keys on every connection; use bounded busy handling and choose journal/synchronous settings by tests. Bind parameters. Store UTC instants consistently (proposed integer Unix milliseconds); null optional times. Never reuse external IDs.
 
@@ -17,4 +30,4 @@ SQLite, versioned transactional migrations. Enable foreign keys on every connect
 
 Proposed: AUTOINCREMENT for durable numeric identities; enforce protected user ID 1 with service rules and database safeguards; atomic first setup. Folder deletion requires explicit confirmation and transactional child handling; exact UX to review. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
 
-Index grant reverse lookups, session expiry, variable collection/key and chronological audit retrieval as needed. Validate migration safety, transaction rollback, duplicate races, backup consistency and foreign-key enforcement. Secret envelope format and stable associated data must be finalized before migrations.
+Index grant reverse lookups, session expiry, variable collection/key and chronological audit retrieval as needed. Validate migration safety, transaction rollback, duplicate races, backup consistency and foreign-key enforcement. Choose stable variable identity binding before variable migrations.

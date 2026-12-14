@@ -1,6 +1,16 @@
-# Test plan (planned)
+# Test plan
 
-No tests have been executed; this is the test design baseline.
+## Phase 01 execution
+
+Use the [README commands](../../README.md) in order from a clean clone. Confirm an attempted Go build before the frontend fails on missing embed inputs. Then run npm ci, type checking, Vite production build and Go checks. Tests use synthetic data and temporary directories. The [report](phase-01-report.md) lists commands and results against the [task](../tasks/phase-01-infrastructure.md).
+
+- Config tests isolate the four environment variables. CLI tests cover usage, redaction and startup errors, including occupied ports.
+- Crypto tests cover exact bytes, nonce variation, every single-byte mutation, all truncation lengths and key/AAD mismatch.
+- Storage tests reopen a private database, force replacement connections, inspect the schema and timestamps, inject migration and verifier insertion failures, compare file bytes on rejection and simulate interrupted initialization and journal recovery.
+- HTTP tests exercise the real embedded HTML, JS and CSS, paths, methods and an ephemeral TCP listener with context cancellation. Check the page manually and use Check again. The native smoke script starts subprocesses with empty PATH and a disposable working directory, checks startup failures and scans captured output for test markers. It terminates the process between runs to test persistence separately from graceful shutdown.
+- On Linux with Docker Engine, Compose v2, OpenSSL, Bash, curl and port 8080 available, run `bash deploy/smoke.sh` from the root. It checks container health, HTTP, UID, exit code on stop and the same database SHA-256 after recreation. Its cleanup targets only the disposable Compose project.
+
+## Cross-phase plan
 
 | Area | Verification |
 | --- | --- |

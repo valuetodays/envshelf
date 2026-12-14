@@ -28,6 +28,7 @@ coverage/
 *.key
 *.pem
 *.db
+*.db-journal
 *.db-wal
 *.db-shm
 *.sqlite

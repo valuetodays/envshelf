@@ -1,0 +1,21 @@
+services:
+  envshelf:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      ENVSHELF_MASTER_KEY_FILE: /run/secrets/master_key
+    secrets:
+      - master_key
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+    stop_grace_period: 15s
+
+secrets:
+  master_key:
+    file: ${ENVSHELF_MASTER_KEY_FILE:?Set the absolute path to a readable key file}
+
+volumes:
+  data:

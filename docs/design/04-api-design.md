@@ -1,4 +1,12 @@
-# API design (draft)
+# API design
+
+## Implemented surface
+
+[Health contract](healthz.openapi.yaml). After successful configuration, database verification and migration, `GET /healthz` returns HTTP 200, `application/json`, `Cache-Control: no-store` and exactly `{"status":"ok"}`. This reports successful startup and HTTP availability. It does not probe the database per request. No environment, credential, path, version or stack details are returned.
+
+GET and HEAD serve the embedded page, JS and CSS with explicit media types. Extensionless client paths fall back to the page. Missing assets, `/api`, `/api/*` and children of `/healthz` return 404. Unsupported methods on the health or UI routes return 405. No business API is registered. Timeouts in seconds are 5 for headers, 10 for reads, 15 for writes and 60 for idle connections.
+
+## Future API proposals
 
 Versioned same-origin REST API; final machine-readable OpenAPI contract before implementing each phase. Cookie session for UI; Bearer access token only for scoped export. All other resource routes reject machine tokens. No secret values in URLs or logs.
 
@@ -29,7 +37,6 @@ Versioned same-origin REST API; final machine-readable OpenAPI contract before i
 | GET, POST | /api/v1/tokens | List/create |
 | PATCH, DELETE | /api/v1/tokens/{id} | Edit grants/revoke |
 | GET | /api/v1/activity | Paginated activity |
-| GET | /healthz | Minimal health status |
 
 Export example (synthetic):
 ```sh
