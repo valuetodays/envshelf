@@ -8,7 +8,9 @@ GET and HEAD serve the embedded page, JS and CSS with explicit media types. Exte
 
 ## Phase 02 accounts
 
-[Account contract](accounts.openapi.yaml). Account initialization runs before the listener. No Setup or registration endpoint. Send only same-origin JSON, without query strings. Unsafe requests require one exact Origin. Requests with JSON bodies require application/json and a maximum of 4096 bytes. See [cookie and rate policy](05-security-design.md) and [proxy settings](07-configuration.md).
+[Account contract](accounts.openapi.yaml). Account initialization runs before the listener. No Setup or registration endpoint. Send only same-origin JSON, without query strings. Requests with JSON bodies require application/json and a maximum of 4096 bytes. See [cookie and rate policy](05-security-design.md) and [proxy settings](07-configuration.md).
+
+All account routes check Host against the configured HTTP or HTTPS authority, or loopback hosts when unset or empty. POST, PUT, PATCH and DELETE also require exactly one matching Origin, including the scheme and any non-default port. A mismatch returns 403. Forwarded headers cannot override either check. For example, use Host `192.168.180.200:18080` and Origin `http://192.168.180.200:18080` for that explicit HTTP deployment. Only configured HTTPS sets Secure on session creation and deletion. Public health and UI routes remain independent of this policy.
 
 All routes except login require a valid session for an enabled user. Responses use no-store. User objects expose only id, username and enabled. Login and create return 200 with a user. List returns an array and me returns a user. Other successful mutations return 204. Failures on these operations use a code object, including 400 invalid_input, 401 invalid_credentials or invalid_session, 403 forbidden, 404 user_not_found, 409 username_taken, 429 rate_limited and 500 internal_error. Route and method mismatches use the standard HTTP 404/405 response.
 

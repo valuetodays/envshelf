@@ -137,8 +137,16 @@ Local results describe developer verification. Independent owner review is still
 No product decision change requested. Review the operational defaults, repeat the outstanding container, terminal and HTTPS checks, and record independent AC02 acceptance before any further phase.
 
 
-## Independent verification checkpoint and open correction
+## Independent verification checkpoint before the correction
 
 On 2026-12-14 the owner tested revision `a6d9f68d3b60ac2f19772d931374e64c22f6753b` in an Ubuntu VM. Docker build with GOPROXY=https://goproxy.cn,direct succeeded (Go modules verified 4.8 s; npm install 26.9 s; UI typecheck/build 4.1 s; Go compilation 14.9 s). The smoke script reported both Docker health, UID, graceful stop and persistence verified, and original sign-in verified after recreation without bootstrap credentials. Cleanup succeeded. Hosted [CI run 49306376597](https://github.com/valuetodays/envshelf/actions/runs/49306376597) passed Ubuntu and Windows, including Chrome and Linux Docker. These results close the earlier Docker/CI evidence gap for the tested revision, not for the pending correction.
 
 EXP-02 created a healthy disposable container. The owner observed 67.12 MiB Docker memory and 38.3 MB image disk usage (13.1 MB content size); sampling immediately after bootstrap does not establish steady-state RSS. The page loaded from the NAT VM address http://192.168.180.200:18080 and displayed Connected, but authentication was refused by the current loopback-only HTTP policy. The owner approved exact explicit HTTP origins alongside HTTPS. See [task section 12](../tasks/phase-02-user-management.md#12-owner-approved-deployment-compatibility-correction-2026-12-14). Implementation, regression verification, NAT browser retest and Linux interactive recovery are pending. AC02 remains open.
+
+## Phase 02 HTTP origin correction
+
+2026-12-14 · Base `74ead33b5e163b075642e4d4503ac1025fce31a6` after fast-forwarding main. Independent acceptance pending.
+
+The new configuration tests first reproduced rejection of `http://192.168.180.200:18080` and acceptance of an HTTPS wildcard. Startup now validates a single browser origin, strips scheme-default ports and warns on explicit HTTP. Account handlers compare the entire authority, require one exact Origin on mutations and set Secure only for configured HTTPS, including both cookie deletion paths. The default loopback policy and public health probe remain intact.
+
+Updated the Go CLI, configuration and account handlers, Go tests, Chrome runner and npm test script, README, configuration, security, API and account OpenAPI documents, test plan, report and progress. No task, product decision, deployment file, dependency, environment variable or schema changes.

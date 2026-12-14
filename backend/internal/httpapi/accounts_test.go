@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +13,7 @@ import (
 )
 
 const local = "http://127.0.0.1:8080"
+const lan = "http://192.168.180.200:18080"
 const loginBody = `{"username":"first","password":"synthetic-secret"}`
 const secondBody = `{"username":"second","password":"synthetic-secret"}`
 const resetBody = `{"password":"synthetic-changed"}`
@@ -66,25 +68,55 @@ func (c client) call(method, path, body string, cookie *http.Cookie, want int, m
 	return w
 }
 
-func (c client) login(body string, previous *http.Cookie) *http.Cookie {
+func (c client) login(body string, previous *http.Cookie, modify ...func(*http.Request)) *http.Cookie {
 	c.t.Helper()
-	w := c.call("POST", "auth/login", body, previous, 200)
+	w := c.call("POST", "auth/login", body, previous, 200, modify...)
+	cookie := c.sessionCookie(w, 43200)
+	if len(cookie.Value) != 43 || strings.Contains(w.Body.String(), cookie.Value) {
+		c.t.Fatal("invalid or exposed credential")
+	}
+	return cookie
+}
+
+func (c client) sessionCookie(w *httptest.ResponseRecorder, age int) *http.Cookie {
+	c.t.Helper()
 	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Secure != (c.url != local) || cookies[0].MaxAge != 43200 || len(cookies[0].Value) != 43 || strings.Contains(w.Body.String(), cookies[0].Value) {
+	if len(cookies) != 1 {
+		c.t.Fatal("expected one session cookie")
+	}
+	cookie := cookies[0]
+	if cookie.Name != cookieName || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode ||
+		cookie.Secure != strings.HasPrefix(c.url, "https://") || cookie.Path != "/" || cookie.Domain != "" ||
+		cookie.MaxAge != age || (age < 0 && cookie.Value != "") {
 		c.t.Fatal("cookie policy")
 	}
-	return cookies[0]
+	return cookie
 }
 
 func TestOriginAndParsing(t *testing.T) {
-	for _, origin := range []string{"", "https://env.test"} {
+	for _, origin := range []string{"", lan, "https://env.test", "http://[2001:db8::1]:8080"} {
 		c := api(t, origin)
-		token := c.login(loginBody, nil)
+		scheme, authority, _ := strings.Cut(c.url, "://")
+		wrongScheme := "https"
+		if scheme == "https" {
+			wrongScheme = "http"
+		}
+		// A TLS terminator forwards plain HTTP. Neither the connection nor
+		// untrusted forwarding headers should select the cookie policy.
+		token := c.login(loginBody, nil, func(r *http.Request) {
+			r.TLS = nil
+			r.URL.Scheme = "http"
+			r.Header.Set("X-Forwarded-Proto", wrongScheme)
+		})
 		for _, modify := range []func(*http.Request){
 			func(r *http.Request) { r.Header.Del("Origin") },
 			func(r *http.Request) { r.Header.Set("Origin", "null") },
 			func(r *http.Request) { r.Header.Add("Origin", c.url) },
 			func(r *http.Request) { r.Header.Set("Origin", c.url+"/path") },
+			func(r *http.Request) { r.Header.Set("Origin", wrongScheme+"://"+authority) },
+			func(r *http.Request) {
+				r.Header.Set("Origin", scheme+"://"+net.JoinHostPort(r.URL.Hostname(), "18081"))
+			},
 			func(r *http.Request) {
 				r.Header.Set("Origin", "https://other.test")
 				r.Header.Set("X-Forwarded-Host", "other.test")
@@ -96,7 +128,23 @@ func TestOriginAndParsing(t *testing.T) {
 			c.call("POST", "auth/logout", "", token, 403, modify)
 			c.call("DELETE", "users/2", "", token, 403, modify)
 		}
+		for _, host := range []string{"192.168.180.200:18081", "evil" + authority, "env.test.attacker.test"} {
+			forged := func(r *http.Request) {
+				r.Host = host
+				r.Header.Set("Forwarded", "host="+authority+";proto="+scheme)
+				r.Header.Set("X-Forwarded-Host", authority)
+				r.Header.Set("X-Forwarded-Proto", scheme)
+			}
+			c.call("GET", "auth/me", "", token, 403, forged)
+			c.call("HEAD", "users", "", token, 403, forged)
+			c.call("POST", "auth/login", loginBody, nil, 403, forged)
+		}
 		c.call("GET", "auth/me", "", token, 200, func(r *http.Request) { r.Header.Del("Origin") })
+		health := httptest.NewRecorder()
+		c.handler.ServeHTTP(health, httptest.NewRequest("GET", "http://probe.test/healthz", nil))
+		if health.Code != 200 || health.Body.String() != `{"status":"ok"}` {
+			t.Fatal("health probe blocked")
+		}
 		for _, body := range []string{"", loginBody + "{}", `{"unexpected":true}`, strings.Repeat(" ", 4096) + loginBody, string([]byte{255})} {
 			c.call("POST", "auth/login", body, nil, 400)
 		}
@@ -105,6 +153,20 @@ func TestOriginAndParsing(t *testing.T) {
 		c.call("GET", "setup", "", nil, 404)
 		c.call("POST", "setup", "", nil, 404)
 		c.call("GET", "auth/setup", "", nil, 404)
+		c.sessionCookie(c.call("POST", "auth/logout", "", token, 204), -1)
+		c.call("GET", "auth/me", "", token, 401)
+		c.call("POST", "users", secondBody, token, 401)
+	}
+}
+
+func TestDefaultOrigin(t *testing.T) {
+	c := api(t, "")
+	c.url = lan
+	c.call("POST", "auth/login", loginBody, nil, 403)
+	c.call("GET", "auth/me", "", nil, 403)
+	for _, url := range []string{"http://localhost", "http://[::1]", "http://[::1]:8080", local} {
+		c.url = url
+		c.call("GET", "auth/me", "", c.login(loginBody, nil), 200)
 	}
 }
 
@@ -135,7 +197,15 @@ func TestLoginLimitAndLogout(t *testing.T) {
 }
 
 func TestUserAPI(t *testing.T) {
-	c := api(t, "")
+	for name, origin := range map[string]string{"loopback": "", "http": lan, "https": "https://env.test:8443"} {
+		t.Run(name, func(t *testing.T) {
+			testUserAPI(t, origin)
+		})
+	}
+}
+
+func testUserAPI(t *testing.T, origin string) {
+	c := api(t, origin)
 	for _, request := range [][3]string{
 		{"GET", "users", ""}, {"POST", "users", secondBody}, {"PATCH", "users/2", `{"enabled":true}`},
 		{"DELETE", "users/2", ""}, {"POST", "users/2/reset-password", resetBody},
@@ -162,7 +232,8 @@ func TestUserAPI(t *testing.T) {
 	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-wrong"}`, owner, 401)
 	c.call("PUT", "auth/password", resetBody, owner, 401)
 	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-secret"}`, owner, 204)
-	c.call("PUT", "auth/password", `{"password":"synthetic-changed","currentPassword":"synthetic-secret"}`, owner, 204)
+	deletion := c.call("PUT", "auth/password", `{"password":"synthetic-changed","currentPassword":"synthetic-secret"}`, owner, 204)
+	c.sessionCookie(deletion, -1)
 	c.call("GET", "auth/me", "", owner, 401)
 	owner = c.login(`{"username":"new","password":"synthetic-changed"}`, nil)
 	c.call("POST", "users", loginBody, other, 200)

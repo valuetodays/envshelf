@@ -31,7 +31,7 @@ func TestLoad(t *testing.T) {
 	clearEnv(t)
 	t.Setenv(keyEnv, encoded)
 	c, err := Load()
-	if err != nil || c.Key != key || c.DataDir != "data" || c.ListenAddr != "127.0.0.1:8080" {
+	if err != nil || c.Key != key || c.DataDir != "data" || c.ListenAddr != "127.0.0.1:8080" || c.Origin != "" {
 		t.Fatal("unexpected defaults or key")
 	}
 	for _, suffix := range []string{"", "\n", "\r\n"} {
@@ -91,14 +91,42 @@ func TestInvalid(t *testing.T) {
 func TestOrigin(t *testing.T) {
 	clearEnv(t)
 	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
-	for _, origin := range []string{"http://public.test", "https://", "https://user@site.test", "https://site.test/", "https://a:0", "https://a:65536", "https://a?query", "https://site.test#fragment"} {
+	for _, origin := range []string{
+		"", "http://public.test", "https://site.test:8443", "http://localhost:1",
+		"http://192.168.180.200:18080", "https://192.0.2.1", "http://[::1]",
+		"https://[2001:db8::1]:65535", "http://[::ffff:c000:201]:8080",
+		"https://xn--bcher-kva.test", "http://site.test:443", "https://site.test:80",
+	} {
 		t.Setenv("ENVSHELF_ORIGIN", origin)
-		if _, err := Load(); err == nil {
-			t.Fatal("invalid origin accepted", origin)
+		if c, err := Load(); err != nil || c.Origin != origin {
+			t.Errorf("origin rejected or changed: %q", origin)
 		}
 	}
-	t.Setenv("ENVSHELF_ORIGIN", "https://site.test:8443")
-	if c, err := Load(); err != nil || c.Origin != "https://site.test:8443" {
-		t.Fatal("HTTPS origin failed")
+	for origin, want := range map[string]string{
+		"http://192.0.2.1:80": "http://192.0.2.1",
+		"https://[::1]:443":   "https://[::1]",
+	} {
+		t.Setenv("ENVSHELF_ORIGIN", origin)
+		if c, err := Load(); err != nil || c.Origin != want {
+			t.Errorf("default port not normalized: %q", origin)
+		}
+	}
+	for _, origin := range []string{
+		" ", "site.test", "//site.test", "ftp://site.test", "https://", "http://:80",
+		"https://user@site.test", "http://user:synthetic@site.test", "http://@site.test",
+		"https://site.test/", "http://site.test/path", "https://a?query", "https://a?",
+		"https://site.test#fragment", "http://a#", "http://a,http://b", "http://a b",
+		"http://*", "https://*.test", "http://foo*bar", "http://a..b", "https://a.",
+		"http://-foo", "http://foo-", "http://foo_bar", "http://" + strings.Repeat("a", 64),
+		"http://0.0.0.0", "https://[::]", "http://[::ffff:0:0]", "http://a:",
+		"http://999.1.1.1", "http://127.1", "http://0177.0.0.1", "http://0x7f000001",
+		"http://[site.test]", "https://[127.0.0.1]", "http://::1", "http://[::gg]",
+		"http://[fe80::1%25zone]", "http://[::1", "http://[::1]:", "https://a:0",
+		"https://a:65536", "http://a:08", "http://a:-1", "http://a:abc", "http://a:80:81",
+	} {
+		t.Setenv("ENVSHELF_ORIGIN", origin)
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), "synthetic") {
+			t.Errorf("expected sanitized origin rejection for %q", origin)
+		}
 	}
 }

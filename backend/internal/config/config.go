@@ -3,10 +3,13 @@ package config
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -37,18 +40,11 @@ func Load() (Config, error) {
 		}
 		c.ListenAddr = addr
 	}
-	c.Origin = os.Getenv("ENVSHELF_ORIGIN")
-	if c.Origin != "" {
-		u, err := url.Parse(c.Origin)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || c.Origin != "https://"+u.Host || strings.HasSuffix(u.Host, ":") {
-			return Config{}, errors.New("invalid HTTPS origin")
-		}
-		if port := u.Port(); port != "" {
-			if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-				return Config{}, errors.New("invalid HTTPS origin port")
-			}
-		}
+	origin, ok := parseOrigin(os.Getenv("ENVSHELF_ORIGIN"))
+	if !ok {
+		return Config{}, errors.New("invalid HTTP or HTTPS origin")
 	}
+	c.Origin = origin
 	raw, envSet := os.LookupEnv("ENVSHELF_MASTER_KEY")
 	path, fileSet := os.LookupEnv("ENVSHELF_MASTER_KEY_FILE")
 	if envSet == fileSet {
@@ -76,4 +72,63 @@ func Load() (Config, error) {
 	}
 	copy(c.Key[:], decoded)
 	return c, nil
+}
+
+func parseOrigin(raw string) (string, bool) {
+	if raw == "" {
+		return "", true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || raw != u.Scheme+"://"+u.Host {
+		return "", false
+	}
+	host := u.Host
+	port := u.Port()
+	if port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil || port[0] == '0' {
+			return "", false
+		}
+		host = strings.TrimSuffix(host, ":"+port)
+	}
+	if !validOriginHost(host) {
+		return "", false
+	}
+	// Browsers omit the scheme's default port from both Host and Origin.
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		return u.Scheme + "://" + host, true
+	}
+	return raw, true
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var numericLabel = regexp.MustCompile(`^([0-9]+|0x[0-9a-f]*)$`)
+
+func validOriginHost(host string) bool {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		ip, err := netip.ParseAddr(host[1 : len(host)-1])
+		if err != nil || !ip.Is6() || ip.Zone() != "" || ip.Unmap().IsUnspecified() {
+			return false
+		}
+		if ip.Is4In6() {
+			// Browsers serialize mapped addresses in hex, unlike netip.
+			b := ip.As4()
+			return host == fmt.Sprintf("[::ffff:%x:%x]", uint16(b[0])<<8|uint16(b[1]), uint16(b[2])<<8|uint16(b[3]))
+		}
+		return host == "["+ip.String()+"]"
+	}
+	if len(host) > 253 {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	// Reject ambiguous browser IPv4 forms such as 127.1 and 0x7f000001.
+	if numericLabel.MatchString(labels[len(labels)-1]) {
+		ip, err := netip.ParseAddr(host)
+		return err == nil && ip.Is4() && !ip.IsUnspecified()
+	}
+	for _, label := range labels {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
 }

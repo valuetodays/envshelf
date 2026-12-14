@@ -6,7 +6,7 @@
 | `ENVSHELF_MASTER_KEY_FILE` | Alternative path to the same encoding, optionally ending in one LF or CRLF. No BOM or other whitespace. Prefer a private file or mounted secret. |
 | `ENVSHELF_DATA_DIR` | Defaults to `data` under the working directory. Creates missing directories. Database filename is `envshelf.db`. |
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
-| `ENVSHELF_ORIGIN` | Optional exact public HTTPS origin without trailing slash, path, credentials, query or fragment. Empty or absent selects loopback HTTP. |
+| `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
 | `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
 
 Only the process environment supplies settings. No implicit dotenv loading. Exactly one key variable must be present. Even an empty second variable conflicts. No source takes priority and there is no generated fallback. Unset the unused variable. Explicit empty key, data directory and listen address settings are invalid. Both `serve` and offline password recovery load these settings. Environment credentials can be visible to process or container inspection. Never pass a key as a command argument or print it. Restrict the file and its parent directory to the service account.
@@ -39,7 +39,27 @@ The first startup or Phase 01 upgrade may commit the verifier and migration befo
 
 The [Dockerfile](../../deploy/Dockerfile) sets `/data` and `0.0.0.0:8080` inside the container. The [Compose example](../../deploy/compose.yaml) publishes only `127.0.0.1:8080` and mounts the required host key file at `/run/secrets/master_key`. Compose uses the host variable for the source path. It passes only the container path to the application. Grant UID/GID 10001 read access to the key and read/write/search access to the data directory. A new named volume inherits the image directory permissions. Check existing volumes and bind mounts separately. Do not mount the key in the data volume or copy it into the image.
 
-For development, use HTTP on 127.0.0.1, localhost or [::1] only. For production set `ENVSHELF_ORIGIN=https://env.example.com` using the exact browser origin, including any non-default port. Terminate HTTPS at a trusted reverse proxy, preserve Host, Origin and paths, and restrict backend access to the proxy. Use HTTPS exclusively. The setting enables Secure cookies and origin checks, and does not provide TLS itself. Forwarded headers are ignored. Suppress credentials, cookies and bodies in proxy logs. The public health check needs no Origin. Allow at least 15 seconds for termination. See the [run commands](../../README.md).
+Allow at least 15 seconds for termination. See the [run commands](../../README.md).
+
+### Browser origin and network access
+
+Use a single lowercase `http://` or `https://` origin with a lowercase ASCII DNS name (use punycode for international names), canonical dotted IPv4 or bracketed compressed IPv6, e.g. `https://[2001:db8::1]:8443`. Omit the trailing slash. Credentials, wildcards (including `0.0.0.0` and `[::]`), lists, paths, queries, fragments and IPv6 zone IDs are invalid. Use decimal ports 1–65535 without leading zeros. Startup removes HTTP port 80 and HTTPS port 443 to match browser serialization. Include every other port exactly.
+
+| Setting | Account access | Session cookie |
+| --- | --- | --- |
+| Absent or empty | HTTP on `127.0.0.1`, `localhost` or `[::1]` | Secure omitted |
+| `http://192.168.180.200:18080` | Only that HTTP origin, with a startup warning | Secure omitted |
+| `https://env.example.com` | Only that HTTPS origin via a trusted TLS proxy | Secure set |
+
+Every account request must use the allowed Host, including the non-default port. Mutations require one matching Origin. Forwarding headers are ignored. The same cookie rules apply at login and deletion. A successful public health probe or page load alone does not establish account access.
+
+**Public deployments.** Terminate HTTPS at a trusted reverse proxy, preserve Host, Origin and paths, and restrict backend access to the proxy. Use HTTPS exclusively. EnvShelf does not terminate TLS. Suppress credentials, cookies and bodies in proxy logs.
+
+**Trusted LAN or NAT testing.** Explicit HTTP sends credentials and session cookies without TLS. Restrict access to trusted clients. Set `ENVSHELF_ORIGIN=http://192.168.180.200:18080` for the browser-facing address and restart or recreate the service with the original data and key. Configure reachability separately.
+
+- Compose passes through the setting and defaults to `127.0.0.1:8080:8080`. Follow the [private Compose example](../../README.md#network-access) to publish on a specific host interface. Use that same file and project for subsequent Compose operations.
+- With `docker run`, add `-e ENVSHELF_ORIGIN=http://192.168.180.200:18080 -p 18080:8080` to the existing container options before the image name. This publishes on all host interfaces. Prefer `-p 192.168.180.200:18080:8080` when the host owns that address. If a NAT gateway owns it, forward the external port to the VM's published port and bind to the VM's own interface.
+- For a native process on that host, set `ENVSHELF_LISTEN_ADDR=192.168.180.200:18080`. Adjust the listener for a different internal address or port behind NAT. Keep the origin equal to the URL visible to the browser.
 
 ## Build-time network configuration
 

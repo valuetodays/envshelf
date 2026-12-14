@@ -2,7 +2,11 @@ openapi: 3.1.0
 info:
   title: EnvShelf accounts
   version: dev
-  description: Same-origin JSON API. Responses use Cache-Control no-store. Request bodies are limited to 4096 bytes. Query strings are rejected.
+  description: >-
+    Same-origin JSON API. Host must match the exact configured HTTP or HTTPS
+    authority on every route. Without a configured origin only loopback HTTP
+    hosts are allowed. Forwarding headers are ignored. Responses use Cache-Control
+    no-store. Request bodies are limited to 4096 bytes. Query strings are rejected.
 security:
   - session: []
 paths:
@@ -22,7 +26,7 @@ paths:
           description: Success
           headers:
             Set-Cookie:
-              description: New HttpOnly SameSite=Strict session, Secure for HTTPS
+              description: Host-only HttpOnly SameSite=Strict session with Path=/ and Max-Age=43200. Secure only for configured HTTPS.
               schema: { type: string }
           content:
             application/json:
@@ -42,7 +46,7 @@ paths:
           description: Success
           headers:
             Set-Cookie:
-              description: Expire the session cookie
+              description: Expire the host-only HttpOnly SameSite=Strict cookie at Path=/ with Max-Age=0. Secure only for configured HTTPS.
               schema: { type: string }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -95,7 +99,7 @@ paths:
           description: Success
           headers:
             Set-Cookie:
-              description: Expire the session cookie
+              description: Expire the host-only HttpOnly SameSite=Strict cookie at Path=/ with Max-Age=0. Secure only for configured HTTPS.
               schema: { type: string }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -207,7 +211,7 @@ components:
       name: Origin
       in: header
       required: true
-      description: Single exact site origin matching Host
+      description: Exactly one browser origin matching the allowed scheme and Host, including non-default ports. Omit default ports and trailing slash.
       schema: { type: string, format: uri }
   responses:
     Error:

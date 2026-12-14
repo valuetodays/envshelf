@@ -48,7 +48,7 @@ func sameOrigin(r *http.Request, origin string) bool {
 			return false
 		}
 		origin = "http://" + r.Host
-	} else if origin != "https://"+r.Host {
+	} else if _, authority, ok := strings.Cut(origin, "://"); !ok || r.Host != authority {
 		return false
 	}
 	if r.Method == "GET" || r.Method == "HEAD" {
@@ -85,6 +85,7 @@ type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
 func Handler(s *auth.Service, origin string) http.Handler {
 	mux := http.NewServeMux()
+	secure := strings.HasPrefix(origin, "https://")
 	route := func(pattern string, fn endpoint) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -117,7 +118,7 @@ func Handler(s *auth.Service, origin string) http.Handler {
 		if token == "" {
 			age = -1
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: age, HttpOnly: true, Secure: origin != "", SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: age, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 	}
 	route("POST /api/v1/auth/login", func(w http.ResponseWriter, r *http.Request, previous string) (any, error) {
 		var in credentials

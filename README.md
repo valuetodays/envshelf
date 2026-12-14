@@ -30,7 +30,7 @@ go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
 pwsh -File deploy/smoke.ps1 -Binary bin/envshelf.exe
 ```
 
-With Google Chrome installed, run `npm run test:browser` in `frontend` after the native build. The test starts a disposable instance on loopback.
+With Google Chrome installed, run `npm run test:browser` in `frontend` after the native build. It checks default loopback and explicit LAN HTTP origins using disposable instances and a local test proxy. No LAN connection is needed.
 
 ## Initial account
 
@@ -103,7 +103,20 @@ bash deploy/smoke.sh
 
 The Compose build (including the smoke test) inherits the exported GOPROXY. Unset it to restore the default. This setting is build-time only and does not change the runtime image configuration. Module download tracing is enabled; do not include credentials in the proxy URL. Go checksum database defaults, go.sum and go mod verify remain unchanged. If downloads or checksum lookups fail, inspect the detailed error rather than disabling integrity checks.
 
-Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. For network access, set `ENVSHELF_ORIGIN=https://env.example.com` to your exact external origin and use a trusted HTTPS reverse proxy preserving Host and Origin. Only loopback HTTP hosts work by default. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
+Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
+
+### Network access
+
+Leaving `ENVSHELF_ORIGIN` unset or empty allows account access only through loopback HTTP hosts. For public access, set `ENVSHELF_ORIGIN=https://env.example.com` to the exact external origin and use a trusted HTTPS reverse proxy that preserves Host and Origin.
+
+**Trusted LAN or NAT testing only.** Explicit HTTP sends credentials and session cookies without TLS. EnvShelf warns at startup and continues. Restrict the port to trusted clients. For a VM reachable at `192.168.180.200`, keep the existing key, volume and initial account settings. In a private copy of `deploy/compose.yaml` alongside the original, replace `127.0.0.1:8080:8080` with `192.168.180.200:18080:8080` if that address belongs to the Docker host. Then run from the repository root with the same Compose project name.
+
+```sh
+export ENVSHELF_ORIGIN=http://192.168.180.200:18080
+docker compose -f deploy/compose.lan.yaml up -d --build --wait
+```
+
+Open `http://192.168.180.200:18080` and sign in. Use the exact address in the browser, including the non-default port. Changing the origin alone leaves the published port unchanged. See [configuration](docs/design/07-configuration.md#browser-origin-and-network-access) for Docker `-p 18080:8080`, NAT forwarding, native deployment and cookie behavior.
 
 ## Planned features
 

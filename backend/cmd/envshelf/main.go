@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
@@ -69,6 +70,9 @@ func run(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(errOut, "Cannot listen on the configured address.")
 			return 1
+		}
+		if strings.HasPrefix(cfg.Origin, "http://") {
+			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
 		}
 		fmt.Fprintln(out, "EnvShelf listening")
 		if err := httpapi.Serve(ctx, ln, httpapi.Handler(auth.New(db), cfg.Origin)); err != nil {

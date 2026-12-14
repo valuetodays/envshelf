@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "vue-tsc --noEmit",
     "build": "vite build",
-    "test:browser": "node test/browser.mjs"
+    "test:browser": "node test/browser.mjs && node test/browser.mjs --lan"
   },
   "dependencies": {
     "@lucide/vue": "1.91.0",
