@@ -211,3 +211,8 @@ The owner exercised a running disposable Ubuntu Docker deployment through the re
 Open observations: copied password input was rejected while manually typed input succeeded. The precise submitted characters and cause were not established; do not weaken validation or block legitimate paste. An initial interactive Linux container recovery attempt failed after the first hidden prompt; successful retry output was not supplied. Windows interactive recovery and automated recovery evidence remain valid within their documented scope. Independent self-credential change/restart and successful Linux interactive recovery remain to be confirmed. Improve diagnostic clarity without exposing credentials. No real passwords or session secrets are recorded here.
 
 Phase 02 remains open for final independent acceptance; no Phase 03 implementation authorized by this checkpoint.
+
+
+### Self-rename verification and usability observation
+
+The owner clarified that the earlier rename of test01 was performed while logged in as test01. A subsequent screenshot shows the renamed protected account admin03 with both Protected and You indicators and ordinary accounts test01 and test02. Self-rename of the built-in account is confirmed by owner report and UI evidence; no session identity bug was established. The owner requested that the self-rename dialog explicitly display the current username. See task section 13; implementation and regression evidence pending. Password change/restart and Linux recovery remain separate checks.

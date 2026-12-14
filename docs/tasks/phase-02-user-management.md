@@ -97,3 +97,7 @@ During independent EXP-02 on revision `a6d9f68d3b60ac2f19772d931374e64c22f6753b`
 5. Update README, configuration/security/API/OpenAPI documentation and test plan as applicable. Record actual commands, results, remaining limitations and commit in the Phase 02 report. Do not replace historical evidence with unexecuted claims.
 
 Keep the patch focused. No new runtime dependencies, account-policy changes, migration, Phase 03 features or release. Stop for independent acceptance after committing the fix.
+
+## 13. Owner-requested self-rename clarity
+
+During independent acceptance the owner initially renamed the ordinary account test01 while signed in as that account, then confirmed the actual session identity and successfully renamed the protected account admin to admin03. This is a usability issue, not an established session identity defect. The Change username dialog must display the current authenticated username explicitly as a read-only field or equivalent clearly labeled text, alongside the new username and current password fields. Use existing i18n infrastructure; derive the displayed identity from the authenticated account, never from a bootstrap environment variable. After a successful rename, reopening the dialog must show the updated current username. Add a browser assertion for both ordinary and protected accounts; preserve existing authorization and password verification. No backend or schema changes are required for this UI correction. Record evidence under P02-AC11. Other UI enhancements are outside this correction unless approved separately.
