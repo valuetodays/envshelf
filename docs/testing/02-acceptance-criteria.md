@@ -1,0 +1,15 @@
+# Acceptance criteria (planned)
+
+| ID | Gate |
+| --- | --- |
+| AC00 | D01–D10 accurately documented, design/test/roadmap linked, owner reviews draft and approves next phase; no business code. |
+| AC01 | Single process runs with embedded UI and SQLite; startup key checks and migrations verified; no external services. |
+| AC02 | Setup/login/session and ordinary user lifecycle work; all protected user rules and recovery tested. |
+| AC03 | Flat folders/collections and variable CRUD work; masked list has no plaintext; copy/reveal and encryption round-trip tested. |
+| AC04 | Three transactional import modes and preview; stable ID single export; token scope/lifecycle tests; real consumer compatibility corpus with explicit failures. |
+| AC05 | Activity logs omit sensitive data; consistent backup and offline restore tested including failure cases. |
+| AC06 | English UI, i18n keys, keyboard-accessible controls, usable loading/error/empty states. |
+| AC07 | Security/regression, packaging and performance evidence reviewed; provisional goals measured or variance documented and approved. |
+| AC08 | Reproducible release artifacts, deployment/upgrade/backup/recovery documentation and MIT license. |
+
+No phase is accepted merely because code was written. Record commit, actual test outputs, known limitations and owner approval in PROGRESS.md. Do not claim unsupported platforms or parsers. For release, no known unresolved critical security flaw, no silent data corruption, and any unsupported compatibility cases clearly documented.

@@ -1,0 +1,22 @@
+# UI design (draft)
+
+English first; all UI strings use translation keys. Desktop-first responsive layout with accessible keyboard/focus controls. No need for a multi-language selector in first release.
+
+## Main view
+Left sidebar: flat folder tree, expand/collapse, create folder/collection, rename/move/copy/delete via menu. Collection selection updates right pane and clears prior revealed values.
+Right pane: breadcrumb, search by key, Add Variable, Import, Export, Reveal All / Hide All and Delete Selected. Table: checkbox | Key | Value | Remark. Checkboxes support row/all selection with clear selected count; define filtered select-all scope in UI.
+Value displays fixed dots independent of length. Eye toggles reveal. Copy icons appear on hover or keyboard focus for Key and Value. Fetch actual value only on explicit action; never copy masked text. Show success only after clipboard write succeeds; offer safe manual copy fallback.
+Add/edit dialog: Key, Value, Remark; empty value allowed; do not overwrite a value when editing remark only. Confirm destructive operations and show affected counts. Errors do not contain secrets.
+
+## Screens
+- Setup: username/password and confirm password.
+- Login.
+- Collections main view.
+- Import: Paste Content / Upload File, mode selector, preview of counts and keys (masked values), confirm.
+- Export: Download / Copy All and curl instructions with placeholder token and collection ID.
+- Settings -> Users: user management and protected-user indicators.
+- Settings -> Access Tokens: name/expiry, folder-grouped collection checkboxes, one-time token display, edit grants, revoke.
+- Settings -> Activity Log: paginated records with filters.
+- Account: change own password and logout.
+
+Use Naive UI and Lucide; do not add decorative complexity. Test keyboard navigation, loading/empty/error states, narrow layout, masking and secret state cleanup.
