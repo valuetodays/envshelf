@@ -221,3 +221,8 @@ The owner clarified that the earlier rename of test01 was performed while logged
 ### Restart and password guidance follow-up
 
 The owner confirmed that the screenshot showing admin03 with Protected and You was taken after restarting the container. This establishes username persistence by owner report and UI evidence; independent password-change persistence remains unconfirmed. The owner also reported that an initial six-character password was rejected without clear understanding of the twelve-character minimum. This explains a specific validation failure but does not establish the cause of all earlier paste or CLI failures. Section 14 specifies explicit pre-input guidance, targeted safe errors, interactive recovery improvements and paste regression tests. No new runtime verification is claimed.
+
+
+### Revised new-password policy
+
+The owner revised the new-password policy: require 12–128 Unicode code points, maximum 256 UTF-8 bytes, at least one ASCII uppercase letter (A–Z), one ASCII lowercase letter (a–z), and one ASCII digit (0–9). Special characters are recommended, not required. No control characters or whitespace-only passwords. Apply at creation and password replacement, not to verification of previously accepted credentials. The owner requested clear Web and CLI guidance. Section 14 now records the revised requirements. Prior verification describes the previous policy; implementation and tests for the revised policy are pending.

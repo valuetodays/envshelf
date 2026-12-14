@@ -23,6 +23,10 @@ These policies implement D02 and can be reviewed separately from product scope.
 - Use the validated external scheme for cookie issuance and deletion. Set Secure only for HTTPS, even when the trusted proxy talks HTTP to EnvShelf. For public access require HTTPS at that proxy and isolate the backend. Explicit HTTP is for testing or trusted networks only. Startup warns that credentials and session cookies travel without TLS. SameSite and Origin checks cannot protect against interception on this connection. See [deployment guidance](07-configuration.md#browser-origin-and-network-access).
 - Stop the service before local recovery. Only `user reset-password --id 1` with the original key, existing current database and two matching hidden interactive entries may reset the built-in password.
 
+## Owner-approved pending password policy correction
+
+The owner revised the new-password policy: require 12–128 Unicode code points, maximum 256 UTF-8 bytes, at least one ASCII uppercase letter (A–Z), one ASCII lowercase letter (a–z), and one ASCII digit (0–9). Special characters are recommended, not required. No control characters or whitespace-only passwords. The existing implementation described above is the historical baseline until the section 14 correction is implemented. New-password creation/replacement must enforce the revised policy consistently; existing valid credentials remain usable for authentication and current-password verification. No forced password reset, password normalization, or KDF change. See [Phase 02 task section 14](../tasks/phase-02-user-management.md#14-owner-requested-password-guidance-and-recovery-usability).
+
 ## Future security proposals
 
 For variables, bind AAD to a stable identity and re-encrypt on copy. Define that context before implementing variable storage.
