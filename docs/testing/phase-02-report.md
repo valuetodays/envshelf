@@ -141,7 +141,7 @@ No product decision change requested. Review the operational defaults, repeat th
 
 On 2026-12-14 the owner tested revision `a6d9f68d3b60ac2f19772d931374e64c22f6753b` in an Ubuntu VM. Docker build with GOPROXY=https://goproxy.cn,direct succeeded (Go modules verified 4.8 s; npm install 26.9 s; UI typecheck/build 4.1 s; Go compilation 14.9 s). The smoke script reported both Docker health, UID, graceful stop and persistence verified, and original sign-in verified after recreation without bootstrap credentials. Cleanup succeeded. Hosted [CI run 49306376597](https://github.com/valuetodays/envshelf/actions/runs/49306376597) passed Ubuntu and Windows, including Chrome and Linux Docker. These results close the earlier Docker/CI evidence gap for the tested revision, not for the pending correction.
 
-EXP-02 created a healthy disposable container. The owner observed 67.12 MiB Docker memory and 38.3 MB image disk usage (13.1 MB content size); sampling immediately after bootstrap does not establish steady-state RSS. The page loaded from the NAT VM address http://192.168.180.200:18080 and displayed Connected, but authentication was refused by the current loopback-only HTTP policy. The owner approved exact explicit HTTP origins alongside HTTPS. See [task section 12](../tasks/phase-02-user-management.md#12-owner-approved-deployment-compatibility-correction-2026-12-14). Implementation, regression verification, NAT browser retest and Linux interactive recovery are pending. AC02 remains open.
+EXP-02 created a healthy disposable container. The owner observed 67.12 MiB Docker memory and 38.3 MB image disk usage (13.1 MB content size); sampling immediately after bootstrap does not establish steady-state RSS. The page loaded from the NAT VM address http://192.168.180.200:18080 and displayed Connected, but authentication was refused by the current loopback-only HTTP policy. The owner approved exact explicit HTTP origins alongside HTTPS. See [task section 12](../tasks/phase-02-user-management.md#12-owner-approved-deployment-compatibility-correction-2026-12-14). Implementation, regression verification, NAT browser retest and Linux interactive recovery were pending at that checkpoint.
 
 ## Phase 02 HTTP origin correction
 
@@ -150,3 +150,53 @@ EXP-02 created a healthy disposable container. The owner observed 67.12 MiB Dock
 The new configuration tests first reproduced rejection of `http://192.168.180.200:18080` and acceptance of an HTTPS wildcard. Startup now validates a single browser origin, strips scheme-default ports and warns on explicit HTTP. Account handlers compare the entire authority, require one exact Origin on mutations and set Secure only for configured HTTPS, including both cookie deletion paths. The default loopback policy and public health probe remain intact.
 
 Updated the Go CLI, configuration and account handlers, Go tests, Chrome runner and npm test script, README, configuration, security, API and account OpenAPI documents, test plan, report and progress. No task, product decision, deployment file, dependency, environment variable or schema changes.
+
+### Correction evidence
+
+Tested implementation `d1c059922c9b3f522cbd831fbeb697a46ea112ae`. The following evidence commit changes only this report and PROGRESS.md. Resolve its full SHA with `git log -1 --format=%H --fixed-strings --grep="docs: record Phase 02 HTTP origin verification"`. Use `git diff --name-status 74ead33 d1c0599` for the implementation file list.
+
+**P02-AC06 passed locally.** `TestLoad` and `TestOrigin` cover absent and empty input, DNS, IPv4, IPv6, default and non-default ports and malformed origins. `TestDefaultOrigin` rejects the LAN address by default. `TestOriginAndParsing` checks exact Host on reads and writes, missing, repeated, null, foreign, wrong-scheme and wrong-port Origin, forged forwarding headers, health, authenticated me, logout and replay. `TestUserAPI` ran all account operations and protection checks on loopback HTTP, explicit LAN HTTP and HTTPS. Login, logout and password-change responses preserved HttpOnly, SameSite=Strict, host-only scope, Path=/ and expected lifetime or deletion. Only HTTPS set Secure.
+
+Chrome used two disposable databases. The second run configured and visited `http://192.168.180.200:18080` through a loopback-only test proxy preserving Chrome's Host and Origin. Both runs passed login, reload, directory changes, protected controls, personal credential changes, sign-out, cookie removal, session loss and layout checks. Only explicit HTTP produced the fixed warning.
+
+A separate inline Python 3.12.7 HTTPS proxy test used the Windows binary, a temporary OpenSSL certificate trusted by the test client and a plaintext backend. The proxy preserved Host and Origin and sent `X-Forwarded-Proto: http`. HTTPS startup emitted no warning. Login returned 200, wrong-scheme logout 403, me 200, valid logout 204 and replay 401. Both cookie responses carried Secure and the expected Max-Age (43200 and 0).
+
+**P02-AC13 local regression.** On Windows amd64 with the toolchain from sections A–C, the clean clone rejected the pre-UI build as expected. The remaining commands passed. The offline npm install used the populated cache. The workspace install with `npm.cmd ci --prefer-offline --registry=https://registry.npmjs.org` had added 80 packages and reported zero known vulnerabilities.
+
+```powershell
+$dir = [IO.Directory]::CreateTempSubdirectory('envshelf-origin-').FullName
+git clone --no-local . $dir
+Set-Location $dir
+git rev-parse HEAD
+git status --porcelain
+# Negative check only, expected missing dist/assets/*.css
+go build ./backend/cmd/envshelf
+Set-Location frontend
+npm.cmd ci --offline --no-audit --registry=https://registry.npmjs.org
+npm.cmd run typecheck
+npm.cmd run build
+Set-Location ..
+go mod verify
+go mod tidy -diff
+gofmt -l backend
+go vet ./...
+go test -count=1 ./...
+go test -race -count=1 ./...
+go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
+./bin/envshelf.exe version
+./bin/envshelf.exe --help
+pwsh -NoProfile -File deploy/smoke.ps1 -Binary bin/envshelf.exe
+Set-Location frontend
+npm.cmd run test:browser
+Set-Location ..
+actionlint
+& 'D:/ws/Scoop/apps/git/current/bin/bash.exe' -n deploy/smoke.sh
+$env:GOOS = 'linux'
+$env:CGO_ENABLED = '0'
+go build -mod=readonly -trimpath -o bin/envshelf ./backend/cmd/envshelf
+git status --porcelain
+```
+
+Six Go test packages passed normally and with race detection. The native smoke passed all startup cases, database hash and log checks. Linux amd64 cross-compilation passed. The clone stayed clean. In the development checkout, `go test -count=1 '-coverpkg=./...' "-coverprofile=$coverage" ./...` and `go tool cover "-func=$coverage"` with a temporary profile reported 88.6% aggregate statement coverage. `git diff --check 74ead33 HEAD` and `gitleaks git --redact --no-banner .` passed. PyYAML parsed Compose and both OpenAPI files. A local check matched all ten account operations to Go routes, resolved internal references, and checked Origin declarations and Compose defaults.
+
+**Outstanding verification.** The Docker CLI was unavailable here. No corrected-image build, Compose recreation, real VM/NAT routing, hosted CI, Linux interactive recovery or production TLS proxy run is claimed. Earlier results apply to their original revisions. Repeat section D on the target VM, then use the [LAN instructions](../../README.md#network-access) on an isolated deployment. Check the warning, sign in at the exact VM address, reload, exercise account and user changes, sign out and verify loss of access. Repeat CLI recovery with the same data and key. Record independent acceptance before proceeding beyond Phase 02.
