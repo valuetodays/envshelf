@@ -3,7 +3,7 @@
 | Phase | Deliverable | Gate |
 | --- | --- | --- |
 | 00 | Product decisions, design proposals, tests, AGENTS.md | AC00 |
-| 01 | Go/Vue foundation, config, SQLite migrations, crypto/key verifier, embedded UI and build | AC01 |
+| 01 | [Go/Vue foundation, config, SQLite migrations, crypto/key verifier, embedded UI and build](../tasks/phase-01-infrastructure.md) | AC01 |
 | 02 | Setup, auth, users and recovery | AC02 |
 | 03 | Folder/collection/variable workflows, encryption and UI | AC03 |
 | 04 | Import/export and access token grants, parser compatibility tests | AC04 |
@@ -12,7 +12,7 @@
 | 07 | Security, regression, resource and platform acceptance | AC07 |
 | 08 | Documentation and v0.1.0 release packaging | AC08 |
 
-Phase 00 is documentation only. Design details remain proposals unless confirmed or explicitly delegated. Before each phase, resolve blockers relevant to that phase, pin versions, freeze task scope and acceptance criteria. Implement, run tests, report results and commit; owner verifies. Stop before next phase until authorized.
+Phase 00 is documentation only. Design details remain proposals unless confirmed or explicitly delegated. Before each phase, resolve blockers relevant to that phase, pin versions, and record task scope and acceptance criteria in docs/tasks/phase-XX-*.md. The approved task document is the implementation and review baseline; changes require owner approval. Implement, run tests, report results and commit; owner verifies. Stop before next phase until authorized.
 
 Audit hooks should be designed and included alongside earlier mutations rather than retrofitted after sensitive actions exist; Phase 05 completes log UI, coverage and backup/restore.
 

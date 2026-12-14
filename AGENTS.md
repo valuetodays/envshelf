@@ -6,7 +6,9 @@ These rules apply to human and AI contributions throughout the repository.
 
 - Read README.md, PROGRESS.md, docs/product/03-product-decisions.md and the relevant design/test documents before changing files.
 - D01–D10 are confirmed product decisions. Do not change them or expand scope without owner approval. Design proposals are not confirmed product decisions.
-- Work on one approved phase at a time. Do not start the next phase without acceptance or explicit owner approval.
+- Work on one approved phase at a time. Read the applicable docs/tasks/phase-XX-*.md task specification before implementation; it defines phase scope, deliverables and acceptance evidence. If it conflicts with confirmed product decisions or engineering rules, stop the conflicting work and request clarification.
+- Task specifications are maintained in Git. Do not silently edit their scope or acceptance criteria to accommodate implementation; changes require owner approval and a traceable commit.
+- Do not start the next phase without acceptance or explicit owner approval.
 - Keep changes small, reviewable and traceable. Prefer standard libraries, direct SQL and simple modular boundaries. No ORM, unnecessary abstraction or external runtime services.
 - Use English for UI text, code identifiers and public documentation; use translation keys for user-facing text. English is the only required initial locale.
 - Never use single-line if statements in any language. Use a full, multiline braced block wherever the language supports braces; in Go, follow gofmt and keep the body on separate lines. Do not omit braces in TypeScript.
@@ -19,9 +21,9 @@ These rules apply to human and AI contributions throughout the repository.
 - No plaintext secrets in persistent storage except deliberately user-exported dotenv files. Never log request/response bodies containing credentials.
 - Test security boundaries and error paths as well as successful behavior. Run applicable formatting, lint, tests and builds. Report commands, actual outcomes, commit SHA and remaining risks.
 
-## Phase 00 boundary
+## Current phase boundary
 
-Documentation only. No application scaffolding, dependency installation, schema migration implementation or runtime release until Phase 00 is accepted and Phase 01 authorized.
+Phase 00 design baseline has been delivered. The owner authorized Phase 01 continuation; detailed implementation proposals are still subject to review. Follow docs/tasks/phase-01-infrastructure.md. Do not begin Phase 02 or claim owner acceptance of Phase 01.
 
 ## Handoff
 

@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-**Status:** Design phase. No executable release is available yet.
+**Status:** Phase 01 infrastructure implementation authorized; no executable release is available yet.
 
 ## Planned features
 
@@ -34,6 +34,7 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Test plan](docs/testing/01-test-plan.md)
 - [Acceptance criteria](docs/testing/02-acceptance-criteria.md)
 - [Roadmap](docs/roadmap/01-development-roadmap.md)
+- [Phase 01 implementation task](docs/tasks/phase-01-infrastructure.md)
 - [Progress](PROGRESS.md)
 - [Agent instructions](AGENTS.md)
 

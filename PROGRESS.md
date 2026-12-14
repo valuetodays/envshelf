@@ -2,15 +2,15 @@
 
 ## Current state
 
-Phase 00 — initial design baseline prepared; owner review pending.
+Phase 01 — infrastructure implementation authorized; not started. Task specification: [Phase 01](docs/tasks/phase-01-infrastructure.md).
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 The detailed technical documents are draft implementation proposals, not evidence of implementation or acceptance.
 
 | Phase | Status |
 | --- | --- |
-| 00 — design | Draft delivered; acceptance pending |
-| 01 — foundations | Not started |
+| 00 — design | Baseline delivered; owner authorized continuation |
+| 01 — foundations | Authorized; task recorded; implementation not started |
 | 02 — users | Not started |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
@@ -22,10 +22,11 @@ The detailed technical documents are draft implementation proposals, not evidenc
 ## Evidence
 
 - Repository initially contained README, MIT LICENSE and Go .gitignore.
-- Phase 00 adds design and acceptance documentation only.
+- Phase 00 added design and acceptance documentation only (17237aa2b9a70c40ea877e70d6343659caeb4e1d).
+- Owner authorized continuation and requested that the Phase 01 instructions be maintained in the repository. This is not a claim that every technical design proposal was individually accepted.
 - No runtime code, dependency versions, build or security tests exist yet.
 - No performance measurements or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Owner reviews Phase 00 baseline, especially the open design questions in the architecture, security and API documents. Resolve blocking questions before implementing their respective phase. Authorize Phase 01 explicitly after review.
+Implement Phase 01 according to docs/tasks/phase-01-infrastructure.md. Resolve phase-specific blocking questions, record implementation and test evidence, and obtain owner acceptance before Phase 02. No runtime tests have been executed in this documentation-only change.
