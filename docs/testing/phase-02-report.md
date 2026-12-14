@@ -216,3 +216,8 @@ Phase 02 remains open for final independent acceptance; no Phase 03 implementati
 ### Self-rename verification and usability observation
 
 The owner clarified that the earlier rename of test01 was performed while logged in as test01. A subsequent screenshot shows the renamed protected account admin03 with both Protected and You indicators and ordinary accounts test01 and test02. Self-rename of the built-in account is confirmed by owner report and UI evidence; no session identity bug was established. The owner requested that the self-rename dialog explicitly display the current username. See task section 13; implementation and regression evidence pending. Password change/restart and Linux recovery remain separate checks.
+
+
+### Restart and password guidance follow-up
+
+The owner confirmed that the screenshot showing admin03 with Protected and You was taken after restarting the container. This establishes username persistence by owner report and UI evidence; independent password-change persistence remains unconfirmed. The owner also reported that an initial six-character password was rejected without clear understanding of the twelve-character minimum. This explains a specific validation failure but does not establish the cause of all earlier paste or CLI failures. Section 14 specifies explicit pre-input guidance, targeted safe errors, interactive recovery improvements and paste regression tests. No new runtime verification is claimed.
