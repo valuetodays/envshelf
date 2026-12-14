@@ -9,6 +9,7 @@ $random = [System.Security.Cryptography.RandomNumberGenerator]
 $key = [Convert]::ToBase64String($random::GetBytes(32))
 $other = [Convert]::ToBase64String($random::GetBytes(32))
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$password = [Convert]::ToBase64String($random::GetBytes(24))
 $listener.Start()
 $address = $listener.LocalEndpoint.ToString()
 $listener.Stop()
@@ -25,6 +26,13 @@ function Invoke-EnvShelfSmokeCase([string]$Mode, [string]$Value = '') {
     $info.Environment['ENVSHELF_LISTEN_ADDR'] = $address
     [void]$info.Environment.Remove('ENVSHELF_MASTER_KEY')
     [void]$info.Environment.Remove('ENVSHELF_MASTER_KEY_FILE')
+    foreach ($name in 'ENVSHELF_USERNAME','ENVSHELF_PASSWORD','ENVSHELF_ORIGIN') {
+        [void]$info.Environment.Remove($name)
+    }
+    if ($Mode -eq 'valid') {
+        $info.Environment['ENVSHELF_USERNAME'] = 'smoke'
+        $info.Environment['ENVSHELF_PASSWORD'] = $password
+    }
     if ($Value) {
         $info.Environment['ENVSHELF_MASTER_KEY'] = $Value
     }
@@ -65,7 +73,7 @@ function Invoke-EnvShelfSmokeCase([string]$Mode, [string]$Value = '') {
         }
         $log = $process.StandardOutput.ReadToEnd() + $process.StandardError.ReadToEnd()
         $process.Dispose()
-        foreach ($marker in @($key, $other, $Value, $root, $address)) {
+        foreach ($marker in @($key, $other, $password, $Value, $root, $address)) {
             if ($marker -and $log.Contains($marker)) {
                 throw 'Unexpected data in output'
             }
@@ -83,6 +91,7 @@ try {
     if (Test-Path -LiteralPath $database) {
         throw 'Invalid config created a database'
     }
+    Invoke-EnvShelfSmokeCase noAccount $key
     Invoke-EnvShelfSmokeCase valid $key
     $before = (Get-FileHash -LiteralPath $database).Hash
     Invoke-EnvShelfSmokeCase wrong $other

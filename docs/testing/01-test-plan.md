@@ -10,6 +10,10 @@ Use the [README commands](../../README.md) in order from a clean clone. Confirm 
 - HTTP tests exercise the real embedded HTML, JS and CSS, paths, methods and an ephemeral TCP listener with context cancellation. Check the page manually and use Check again. The native smoke script starts subprocesses with empty PATH and a disposable working directory, checks startup failures and scans captured output for test markers. It terminates the process between runs to test persistence separately from graceful shutdown.
 - On Linux with Docker Engine, Compose v2, OpenSSL, Bash, curl and port 8080 available, run `bash deploy/smoke.sh` from the root. It checks container health, HTTP, UID, exit code on stop and the same database SHA-256 after recreation. Its cleanup targets only the disposable Compose project.
 
+## Phase 02 execution
+
+Run the [Phase 02 report commands](phase-02-report.md) and inspect the 14 criteria in the [task](../tasks/phase-02-user-management.md). Storage tests build the original migration 001 database. Account tests exercise a shared file through independent connections, forced audit failure, invalid markers and account corruption, KDF policy, expiry and session revocation. HTTP tests exercise both origin modes, error paths, ordinary and protected identities. CLI tests inject input. Use an interactive terminal separately to verify no echo. The Chrome script starts the built executable in an isolated directory and checks user workflows, session loss and narrow layout. Native and Compose smoke scripts test persistence without bootstrap credentials on restart. Run Compose on a Docker host and verify the original login still works after recreation in a separate disposable deployment.
+
 ## Cross-phase plan
 
 | Area | Verification |

@@ -29,6 +29,9 @@ func TestCLI(t *testing.T) {
 }
 
 func TestStartupErrors(t *testing.T) {
+	t.Setenv("ENVSHELF_USERNAME", "synthetic")
+	t.Setenv("ENVSHELF_PASSWORD", "synthetic-fixture")
+	t.Setenv("ENVSHELF_ORIGIN", "")
 	dir := t.TempDir()
 	t.Setenv("ENVSHELF_DATA_DIR", dir)
 	t.Setenv("ENVSHELF_MASTER_KEY_FILE", "")

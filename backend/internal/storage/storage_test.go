@@ -23,7 +23,8 @@ func check(t *testing.T, err error) {
 
 func mustOpen(t *testing.T, dir string) *sql.DB {
 	t.Helper()
-	db, err := Open(dir, key)
+	// Exercise the original Phase 01 schema in foundation regression tests.
+	db, err := open(dir, key, []string{foundation})
 	check(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db
@@ -208,5 +209,36 @@ func TestUntrustedFiles(t *testing.T) {
 		if _, err := Open(dir, key); err == nil || string(snapshot(t, dir)) != contents {
 			t.Fatal("existing file replaced or trusted")
 		}
+	}
+}
+
+func TestPhaseOneUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := mustOpen(t, dir)
+	_, err := db.Exec("INSERT INTO system_metadata(key,value) VALUES(?,?)", "probe", []byte("preserve"))
+	check(t, err)
+	var verifier []byte
+	check(t, db.QueryRow(verifierQuery, verifierName).Scan(&verifier))
+	check(t, db.Close())
+	before := snapshot(t, dir)
+	for _, attempt := range []func() (*sql.DB, error){
+		func() (*sql.DB, error) { return Open(dir, [32]byte{99}) },
+		func() (*sql.DB, error) { return OpenExisting(dir, key) },
+		func() (*sql.DB, error) { return open(dir, key, []string{foundation, accounts, "INVALID DDL"}) },
+	} {
+		if other, err := attempt(); err == nil || other != nil || !bytes.Equal(before, snapshot(t, dir)) {
+			t.Fatal("rejected upgrade changed original database")
+		}
+	}
+	for range 2 {
+		db, err = Open(dir, key)
+		check(t, err)
+		var got, probe []byte
+		check(t, db.QueryRow(verifierQuery, verifierName).Scan(&got))
+		check(t, db.QueryRow(verifierQuery, "probe").Scan(&probe))
+		if !bytes.Equal(got, verifier) || string(probe) != "preserve" || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 2 || scalar(t, db, "SELECT count(*) FROM users") != 0 {
+			t.Fatal("upgrade lost metadata or repeated migrations")
+		}
+		check(t, db.Close())
 	}
 }

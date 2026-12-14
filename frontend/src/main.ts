@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createI18n } from 'vue-i18n'
 import App from './App.vue'
+import './style.css'
 
 const i18n = createI18n({
   legacy: false,
@@ -16,9 +17,53 @@ const i18n = createI18n({
       offline: 'Unavailable',
       retry: 'Check again',
       version: 'Version {version}',
+      login: 'Sign in',
+      logout: 'Sign out',
+      welcome: 'Welcome, {name}',
+      username: 'Username',
+      password: 'Password',
+      currentPassword: 'Current password',
+      newPassword: 'New password',
+      newUsername: 'New username',
+      overview: 'Overview',
+      settings: 'Settings',
+      users: 'Users',
+      account: 'My account',
+      create: 'Add user',
+      rename: 'Rename',
+      reset: 'Reset password',
+      enable: 'Enable',
+      disable: 'Disable',
+      remove: 'Delete',
+      protected: 'Protected',
+      self: 'You',
+      active: 'Enabled',
+      disabled: 'Disabled',
+      empty: 'No users found.',
+      changeName: 'Change username',
+      changePassword: 'Change password',
+      cancel: 'Cancel',
+      forUser: 'Account · {name}',
+      confirmDelete: 'Deleting this user ends all their sessions. This cannot be undone.',
+      confirmDisable: 'This user will be signed out and cannot sign in until enabled again.',
+      signOutWarning: 'Changing the password ends all sessions for this account.',
+      nameHint: 'Use 3–32 letters (A–Z, a–z), digits, dots, hyphens or underscores. Start with a letter or digit. Case matters.',
+      passwordHint: 'Use 12–128 characters, up to 256 UTF-8 bytes. Avoid control characters and blank passwords.',
+      loading: 'Loading…',
+      saved: 'Changes saved.',
+      changed: 'Password changed. Sign in again.',
+      errors: {
+        invalid_input: 'Check the username and password requirements.',
+        invalid_credentials: 'Incorrect username or password.',
+        invalid_session: 'Your session ended. Sign in again or check that your account is enabled.',
+        forbidden: 'This action is not allowed. Check the account and site address.',
+        username_taken: 'That username is already in use.',
+        user_not_found: 'User no longer exists. Refresh the list.',
+        rate_limited: 'Too many attempts. Try again in a minute.',
+        internal_error: 'Request failed. Check your connection and try again.',
+      },
     },
   },
 })
-
 document.title = i18n.global.t('name')
 createApp(App).use(i18n).mount('#app')

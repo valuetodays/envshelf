@@ -55,7 +55,7 @@ func TestShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln) }()
+	go func() { done <- Serve(ctx, ln, http.HandlerFunc(handle)) }()
 	client := http.Client{Timeout: 3 * time.Second}
 	url := "http://" + ln.Addr().String() + "/healthz"
 	res, err := client.Get(url)

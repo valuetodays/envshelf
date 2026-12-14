@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-Phase 01 technical verification has passed; see docs/testing/phase-01-report.md. The proposed next task is docs/tasks/phase-02-user-management.md. Do not begin Phase 02 or claim formal owner acceptance until the owner explicitly authorizes continuation.
+The owner accepted Phase 01 and authorized docs/tasks/phase-02-user-management.md. Stop after Phase 02 for independent acceptance. Do not start Phase 03.
 
 ## Handoff
 

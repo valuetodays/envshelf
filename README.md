@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-**Status:** Phase 01 infrastructure technically verified; owner acceptance pending. This development build provides a status page, encrypted key check and SQLite infrastructure. Business features are planned.
+**Status:** The owner accepted Phase 01 and authorized Phase 02. This development build adds sign-in, account settings, user management and local password recovery. Independent Phase 02 acceptance is pending.
 
 ## Build from a clean checkout
 
@@ -30,6 +30,18 @@ go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
 pwsh -File deploy/smoke.ps1 -Binary bin/envshelf.exe
 ```
 
+With Google Chrome installed, run `npm run test:browser` in `frontend` after the native build. The test starts a disposable instance on loopback.
+
+## Initial account
+
+`ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account.
+
+Supply both on first startup, including an upgrade from Phase 01. Use your original data directory and master key on upgrade. Keep deployment secrets private and out of source control, shell history and logs. You may leave both settings configured. There is no Setup page or API and no mandatory credential change.
+
+Usernames are case-sensitive, 3–32 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. Choose a strong password of 12–128 characters, at most 256 UTF-8 bytes, without control characters or all-whitespace input.
+
+All users can change their own credentials in **My account** with their current password. **Settings → Users** lets everyone manage other ordinary accounts. ID 1 is protected. If its password is lost, stop the service and use [offline recovery](docs/design/07-configuration.md#offline-password-recovery) with `envshelf user reset-password --id 1`.
+
 ## Run locally
 
 Keep the executable and a private data directory on a local disk. No toolchain or external service is required at runtime. For a **new** deployment generate the key once outside the checkout. Preserve it separately and reuse it on every restart. Losing it prevents recovery. The following POSIX example refuses to overwrite a key.
@@ -42,6 +54,9 @@ export ENVSHELF_MASTER_KEY_FILE="$HOME/.envshelf/master.key"
 export ENVSHELF_DATA_DIR="$HOME/.envshelf/data"
 ./bin/envshelf --help
 ./bin/envshelf version
+# First account only. Supply the values through a private environment.
+export ENVSHELF_USERNAME='<your-username>'
+export ENVSHELF_PASSWORD='<your-strong-initial-password>'
 ./bin/envshelf serve
 ```
 
@@ -54,14 +69,17 @@ if (!(Test-Path -LiteralPath $env:ENVSHELF_MASTER_KEY_FILE)) {
     $bytes = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
     [IO.File]::WriteAllText($env:ENVSHELF_MASTER_KEY_FILE, [Convert]::ToBase64String($bytes))
 }
+# First account only
+$env:ENVSHELF_USERNAME = Read-Host 'Initial username'
+$env:ENVSHELF_PASSWORD = Read-Host 'Initial password' -MaskInput
 .\bin\envshelf.exe serve
 ```
 
-For development, run `go run ./backend/cmd/envshelf serve` with the same environment after building the UI. Open [the status page](http://127.0.0.1:8080/) and run `curl -fsS http://127.0.0.1:8080/healthz` in a second terminal. Expect HTTP 200 and `{"status":"ok"}`. Stop with Ctrl+C. See [configuration and recovery](docs/design/07-configuration.md).
+For development, run `go run ./backend/cmd/envshelf serve` with the same environment after building the UI. Open [the sign-in page](http://127.0.0.1:8080/) and run `curl -fsS http://127.0.0.1:8080/healthz` in a second terminal. Expect HTTP 200 and `{"status":"ok"}`. Stop with Ctrl+C. See [configuration and recovery](docs/design/07-configuration.md).
 
 ## Docker
 
-Build from the repository root. Compose needs a readable key file. On Linux use a dedicated file inside a private directory, with read access for container UID 10001. The example below uses group 10001 on a rootful Linux Docker host. Check the actual UID mapping on rootless hosts.
+Build from the repository root. Compose needs a readable key file. On first account creation, supply ENVSHELF_USERNAME and ENVSHELF_PASSWORD through the environment as above. Compose passes them through optionally. The smoke script uses its own synthetic values. On Linux use a dedicated file inside a private directory, with read access for container UID 10001. The example below uses group 10001 on a rootful Linux Docker host. Check the actual UID mapping on rootless hosts.
 
 ```sh
 docker build -f deploy/Dockerfile -t envshelf:dev .
@@ -85,18 +103,13 @@ bash deploy/smoke.sh
 
 The Compose build (including the smoke test) inherits the exported GOPROXY. Unset it to restore the default. This setting is build-time only and does not change the runtime image configuration. Module download tracing is enabled; do not include credentials in the proxy URL. Go checksum database defaults, go.sum and go mod verify remain unchanged. If downloads or checksum lookups fail, inspect the detailed error rather than disabling integrity checks.
 
-Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. Use a trusted HTTPS reverse proxy for network access. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
-
-## Planned Phase 02 initial account
-
-Phase 02 (not yet implemented) will create the first account from `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` at startup. `ENVSHELF_USERNAME` and `ENVSHELF_PASSWORD` are used for initial account creation only. After your first login, please change your username and password and securely save your updated credentials. Subsequent changes to these environment variables will not affect the existing account. Initial configuration may remain unchanged; keep secrets private and out of Git. There will be no Setup page or required first-login password change.
+Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. For network access, set `ENVSHELF_ORIGIN=https://env.example.com` to your exact external origin and use a trusted HTTPS reverse proxy preserving Host and Origin. Only loopback HTTP hosts work by default. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
 
 ## Planned features
 
 - Flat folders containing named collections of environment variables.
 - English web UI with masked values, search, editing, clipboard actions and bulk deletion.
 - Encrypted values at rest; a deployment-supplied master key.
-- Equal user accounts with a protected built-in user.
 - Scoped, read-only access tokens for automated dotenv exports.
 - Dotenv import preview, merge and replacement; browser and curl export.
 - Activity logs and SQLite backup/restore.
@@ -124,7 +137,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Roadmap](docs/roadmap/01-development-roadmap.md)
 - [Phase 01 implementation task](docs/tasks/phase-01-infrastructure.md)
 - [Phase 01 verification report](docs/testing/phase-01-report.md)
-- [Proposed Phase 02 task](docs/tasks/phase-02-user-management.md)
+- [Phase 02 task](docs/tasks/phase-02-user-management.md)
+- [Phase 02 verification report](docs/testing/phase-02-report.md)
 - [Progress](PROGRESS.md)
 - [Agent instructions](AGENTS.md)
 

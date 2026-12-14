@@ -1,0 +1,196 @@
+package httpapi
+
+import (
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/storage"
+)
+
+const local = "http://127.0.0.1:8080"
+const loginBody = `{"username":"first","password":"synthetic-secret"}`
+const secondBody = `{"username":"second","password":"synthetic-secret"}`
+const resetBody = `{"password":"synthetic-changed"}`
+
+type client struct {
+	t       *testing.T
+	handler http.Handler
+	db      *sql.DB
+	url     string
+}
+
+func api(t *testing.T, origin string) client {
+	t.Helper()
+	db, err := storage.Open(t.TempDir(), [32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "synthetic-secret")
+	if err := auth.Initialize(db); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(auth.New(db), origin)
+	if origin == "" {
+		origin = local
+	}
+	return client{t, h, db, origin}
+}
+
+func (c client) call(method, path, body string, cookie *http.Cookie, want int, modify ...func(*http.Request)) *httptest.ResponseRecorder {
+	c.t.Helper()
+	r := httptest.NewRequest(method, c.url+"/api/v1/"+path, strings.NewReader(body))
+	r.Header.Set("Origin", c.url)
+	r.Header.Set("Content-Type", "application/json")
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	for _, change := range modify {
+		change(r)
+	}
+	w := httptest.NewRecorder()
+	c.handler.ServeHTTP(w, r)
+	if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Access-Control-Allow-Origin") != "" {
+		c.t.Fatalf("%s %s got %d want %d or unsafe headers", method, path, w.Code, want)
+	}
+	for _, secret := range []string{"synthetic-", "password_hash", "argon2id", "digest"} {
+		if strings.Contains(w.Body.String(), secret) {
+			c.t.Fatal("credential leak")
+		}
+	}
+	return w
+}
+
+func (c client) login(body string, previous *http.Cookie) *http.Cookie {
+	c.t.Helper()
+	w := c.call("POST", "auth/login", body, previous, 200)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Secure != (c.url != local) || cookies[0].MaxAge != 43200 || len(cookies[0].Value) != 43 || strings.Contains(w.Body.String(), cookies[0].Value) {
+		c.t.Fatal("cookie policy")
+	}
+	return cookies[0]
+}
+
+func TestOriginAndParsing(t *testing.T) {
+	for _, origin := range []string{"", "https://env.test"} {
+		c := api(t, origin)
+		token := c.login(loginBody, nil)
+		for _, modify := range []func(*http.Request){
+			func(r *http.Request) { r.Header.Del("Origin") },
+			func(r *http.Request) { r.Header.Set("Origin", "null") },
+			func(r *http.Request) { r.Header.Add("Origin", c.url) },
+			func(r *http.Request) { r.Header.Set("Origin", c.url+"/path") },
+			func(r *http.Request) {
+				r.Header.Set("Origin", "https://other.test")
+				r.Header.Set("X-Forwarded-Host", "other.test")
+				r.Header.Set("X-Forwarded-Proto", "https")
+			},
+			func(r *http.Request) { r.Host = "other.test"; r.Header.Set("Origin", "http://other.test") },
+		} {
+			c.call("POST", "auth/login", loginBody, nil, 403, modify)
+			c.call("POST", "auth/logout", "", token, 403, modify)
+			c.call("DELETE", "users/2", "", token, 403, modify)
+		}
+		c.call("GET", "auth/me", "", token, 200, func(r *http.Request) { r.Header.Del("Origin") })
+		for _, body := range []string{"", loginBody + "{}", `{"unexpected":true}`, strings.Repeat(" ", 4096) + loginBody, string([]byte{255})} {
+			c.call("POST", "auth/login", body, nil, 400)
+		}
+		c.call("POST", "auth/login", loginBody, nil, 400, func(r *http.Request) { r.Header.Del("Content-Type") })
+		c.call("POST", "auth/login?foo=1", loginBody, nil, 400)
+		c.call("GET", "setup", "", nil, 404)
+		c.call("POST", "setup", "", nil, 404)
+		c.call("GET", "auth/setup", "", nil, 404)
+	}
+}
+
+func TestLoginLimitAndLogout(t *testing.T) {
+	c := api(t, "")
+	first := c.login(loginBody, nil)
+	rotated := c.login(loginBody, first)
+	if first.Value == rotated.Value {
+		t.Fatal("session retained")
+	}
+	c.call("GET", "auth/me", "", first, 401)
+	w := c.call("POST", "auth/logout", "", rotated, 204)
+	if w.Result().Cookies()[0].MaxAge >= 0 {
+		t.Fatal("cookie not cleared")
+	}
+	c.call("GET", "auth/me", "", rotated, 401)
+	unknown := c.call("POST", "auth/login", secondBody, nil, 401).Body.String()
+	for range 8 {
+		if c.call("POST", "auth/login", strings.Replace(loginBody, "secret", "invalid", 1), nil, 401).Body.String() != unknown {
+			t.Fatal("user enumeration")
+		}
+	}
+	c.call("POST", "auth/login", loginBody, nil, 429)
+	var failures int
+	if err := c.db.QueryRow("SELECT count(*) FROM activity_events WHERE action=? AND outcome=?", "login", "failure").Scan(&failures); err != nil || failures != 9 {
+		t.Fatal("login failures missing")
+	}
+}
+
+func TestUserAPI(t *testing.T) {
+	c := api(t, "")
+	for _, request := range [][3]string{
+		{"GET", "users", ""}, {"POST", "users", secondBody}, {"PATCH", "users/2", `{"enabled":true}`},
+		{"DELETE", "users/2", ""}, {"POST", "users/2/reset-password", resetBody},
+		{"PUT", "auth/username", "{}"}, {"PUT", "auth/password", "{}"}, {"POST", "auth/logout", ""}, {"GET", "auth/me", ""},
+	} {
+		c.call(request[0], request[1], request[2], nil, 401)
+	}
+	owner := c.login(loginBody, nil)
+	c.call("POST", "users", secondBody, owner, 200)
+	c.call("POST", "users", secondBody, owner, 409)
+	c.call("POST", "users", `{"username":"invalid name","password":"synthetic-secret"}`, owner, 400)
+	c.call("POST", "users", `{"username":"third","password":"short"}`, owner, 400)
+	other := c.login(secondBody, nil)
+	c.call("GET", "users", "", other, 200)
+	for _, id := range []string{"1", "2"} {
+		c.call("PATCH", "users/"+id, `{"username":"taken"}`, other, 403)
+		c.call("PATCH", "users/"+id, `{"enabled":false}`, other, 403)
+		c.call("DELETE", "users/"+id, "", other, 403)
+		c.call("POST", "users/"+id+"/reset-password", resetBody, other, 403)
+	}
+	c.call("PATCH", "users/2", `{"id":1}`, owner, 400)
+	c.call("PATCH", "users/2", `{"username":"first"}`, owner, 409)
+	c.call("DELETE", "users/999", "", owner, 404)
+	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-wrong"}`, owner, 401)
+	c.call("PUT", "auth/password", resetBody, owner, 401)
+	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-secret"}`, owner, 204)
+	c.call("PUT", "auth/password", `{"password":"synthetic-changed","currentPassword":"synthetic-secret"}`, owner, 204)
+	c.call("GET", "auth/me", "", owner, 401)
+	owner = c.login(`{"username":"new","password":"synthetic-changed"}`, nil)
+	c.call("POST", "users", loginBody, other, 200)
+	third := c.login(loginBody, nil)
+	c.call("POST", "users/3/reset-password", resetBody, other, 204)
+	c.call("GET", "auth/me", "", third, 401)
+	changed := strings.Replace(loginBody, "secret", "changed", 1)
+	third = c.login(changed, nil)
+	c.call("PATCH", "users/3", `{"enabled":false}`, other, 204)
+	c.call("GET", "auth/me", "", third, 401)
+	disabled := c.call("POST", "auth/login", changed, nil, 401)
+	if disabled.Body.String() != `{"code":"invalid_credentials"}`+"\n" {
+		t.Fatal("disabled state disclosed")
+	}
+	c.call("PATCH", "users/3", `{"enabled":true,"username":"third"}`, other, 204)
+	c.call("GET", "auth/me", "", third, 401)
+	third = c.login(strings.Replace(changed, "first", "third", 1), nil)
+	c.call("DELETE", "users/3", "", other, 204)
+	c.call("GET", "auth/me", "", third, 401)
+	c.call("DELETE", "users/2", "", owner, 204)
+	c.call("GET", "auth/me", "", other, 401)
+	w := c.call("POST", "users", secondBody, owner, 200)
+	if !strings.Contains(w.Body.String(), `"id":4`) {
+		t.Fatal("reused ID")
+	}
+	var n int
+	err := c.db.QueryRow("SELECT count(*) FROM activity_events WHERE actor_id=? AND actor_name=? AND target_id=? AND outcome=?", 2, "second", 3, "success").Scan(&n)
+	if err != nil || n != 5 {
+		t.Fatal("missing audit snapshots", n, err)
+	}
+}

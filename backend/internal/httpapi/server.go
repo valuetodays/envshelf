@@ -34,9 +34,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	webui.Serve(w, r)
 }
 
-func Serve(ctx context.Context, ln net.Listener) error {
+func Serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	server := &http.Server{
-		Handler:           http.HandlerFunc(handle),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

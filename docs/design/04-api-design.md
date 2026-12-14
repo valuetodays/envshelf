@@ -4,24 +4,33 @@
 
 [Health contract](healthz.openapi.yaml). After successful configuration, database verification and migration, `GET /healthz` returns HTTP 200, `application/json`, `Cache-Control: no-store` and exactly `{"status":"ok"}`. This reports successful startup and HTTP availability. It does not probe the database per request. No environment, credential, path, version or stack details are returned.
 
-GET and HEAD serve the embedded page, JS and CSS with explicit media types. Extensionless client paths fall back to the page. Missing assets, `/api`, `/api/*` and children of `/healthz` return 404. Unsupported methods on the health or UI routes return 405. No business API is registered. Timeouts in seconds are 5 for headers, 10 for reads, 15 for writes and 60 for idle connections.
+GET and HEAD serve the embedded page, JS and CSS with explicit media types. Extensionless client paths fall back to the page. Missing assets, `/api`, unknown `/api/*` paths and children of `/healthz` return 404. Unsupported methods on the health or UI routes return 405. Timeouts in seconds are 5 for headers, 10 for reads, 15 for writes and 60 for idle connections.
 
-## Future API proposals
+## Phase 02 accounts
 
-Account initialization is performed only at service startup; no Setup endpoints.
+[Account contract](accounts.openapi.yaml). Account initialization runs before the listener. No Setup or registration endpoint. Send only same-origin JSON, without query strings. Unsafe requests require one exact Origin. Requests with JSON bodies require application/json and a maximum of 4096 bytes. See [cookie and rate policy](05-security-design.md) and [proxy settings](07-configuration.md).
 
-Versioned same-origin REST API; final machine-readable OpenAPI contract before implementing each phase. Cookie session for UI; Bearer access token only for scoped export. All other resource routes reject machine tokens. No secret values in URLs or logs.
+All routes except login require a valid session for an enabled user. Responses use no-store. User objects expose only id, username and enabled. Login and create return 200 with a user. List returns an array and me returns a user. Other successful mutations return 204. Failures on these operations use a code object, including 400 invalid_input, 401 invalid_credentials or invalid_session, 403 forbidden, 404 user_not_found, 409 username_taken, 429 rate_limited and 500 internal_error. Route and method mismatches use the standard HTTP 404/405 response.
 
-| Method | Proposed path | Purpose |
+| Method | Path | Purpose |
 | --- | --- | --- |
 | POST | /api/v1/auth/login | Login |
 | POST | /api/v1/auth/logout | End session |
 | GET | /api/v1/auth/me | Current user |
 | PUT | /api/v1/auth/password | Own password change |
-| PUT | /api/v1/auth/username | Own username change (proposed path) |
+| PUT | /api/v1/auth/username | Own username change |
 | GET, POST | /api/v1/users | List/create users |
 | PATCH, DELETE | /api/v1/users/{id} | Update/disable/delete ordinary user; protected account rules |
 | POST | /api/v1/users/{id}/reset-password | Reset ordinary user password |
+
+Ordinary account actions exclude the current account and ID 1. PATCH accepts username, enabled or both. Self edits require currentPassword. Password changes revoke all affected sessions. No role or permission fields exist.
+
+## Future API proposals
+
+Use Bearer access tokens only for scoped export. All other resource routes reject machine tokens. No secret values in URLs or logs.
+
+| Method | Proposed path | Purpose |
+| --- | --- | --- |
 | GET, POST | /api/v1/folders | List/create |
 | PATCH, DELETE | /api/v1/folders/{id} | Rename/delete |
 | GET, POST | /api/v1/folders/{id}/collections | List/create |

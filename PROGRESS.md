@@ -2,16 +2,16 @@
 
 ## Current state
 
-Phase 01 infrastructure technically verified (AC01 PASS). Formal owner acceptance and Phase 02 authorization pending. Task specification: [Phase 01](docs/tasks/phase-01-infrastructure.md).
+The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
-Phase 01 design sections describe implemented behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
+Phase 01 and 02 implementation sections describe current behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
 
 | Phase | Status |
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
-| 01 — foundations | Technical acceptance PASS; all 15 criteria evidenced, owner confirmation pending |
-| 02 — users | Task revised for startup account initialization; not authorized or started |
+| 01 — foundations | Owner accepted, all 15 criteria evidenced |
+| 02 — users | Authorized and implemented, independent acceptance pending |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
@@ -29,9 +29,10 @@ Phase 01 design sections describe implemented behavior. Later sections remain pr
 - The browser showed Connected and the native CLI and health checks passed. Invalid key inputs failed, and rejected database starts preserved the file. Gitleaks found no leaks. See the report for exact commands, tests, hashes and limitations.
 - Hosted [Foundation CI run 49288329564](https://github.com/valuetodays/envshelf/actions/runs/49288329564) on `f42822c089a57c4dac2fd3ebc4f6ed38eeb41054` passed both Ubuntu and Windows jobs, including Linux native smoke and Docker build/recreation. The original developer report remains historical evidence.
 - Owner Ubuntu build stalled during Go module download. Host probes: proxy.golang.org timed out after 10 seconds; goproxy.cn returned HTTP 200. Added optional build-time GOPROXY to Docker and Compose, with download tracing and unchanged integrity verification. Owner rerun on 76f1ecf231b89e85a948f7040c7eccef11ab3336 succeeded: dependency verification 4.4 s, Go build 15.2 s, container health/UID/graceful stop/recreation/persistence all passed. [CI run 49297463187](https://github.com/valuetodays/envshelf/actions/runs/49297463187) completed successfully. See the independent verification addendum in the Phase 01 report.
-- Owner confirmed D02 revision: initialize ID 1 from ENVSHELF_USERNAME and ENVSHELF_PASSWORD at first account initialization only; allow own username/password changes; ignore bootstrap values on restart. No Setup page/API, forced change or deployment configuration cleanup. Retain local CLI password recovery. Phase 02 task, design and planned acceptance checks updated; no runtime changes or tests yet.
-- No performance measurements or dotenv compatibility results exist yet.
+- Owner confirmed D02 revision: initialize ID 1 from ENVSHELF_USERNAME and ENVSHELF_PASSWORD at first account initialization only; allow own username/password changes; ignore bootstrap values on restart. No Setup page/API, forced change or deployment configuration cleanup. Retain local CLI password recovery. The task, design and planned acceptance checks were updated at 9e57828 before implementation.
+- Phase 02 implemented migration 002, one-time bootstrap, authentication, sessions, equal user management, local recovery, audit events, English UI and OpenAPI. The [verification report](docs/testing/phase-02-report.md) maps all 14 checks. Windows native smoke, Chrome and Go tests including race passed locally. Docker execution and hosted CI remain unverified for this revision.
+- Only the password KDF has been benchmarked. No overall performance or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Owner to confirm Phase 01 acceptance and explicitly authorize the proposed [Phase 02 task](docs/tasks/phase-02-user-management.md). Do not begin Phase 02 implementation before authorization.
+Independent Phase 02 acceptance is required before Phase 03.

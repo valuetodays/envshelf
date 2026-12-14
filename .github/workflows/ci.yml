@@ -47,6 +47,9 @@ jobs:
       - name: Native smoke
         shell: pwsh
         run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
+      - name: Chrome account flows
+        working-directory: frontend
+        run: npm run test:browser
       - name: Docker build and recreation
         if: runner.os == 'Linux'
         run: bash deploy/smoke.sh

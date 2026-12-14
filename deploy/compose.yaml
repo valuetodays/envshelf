@@ -7,6 +7,9 @@ services:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
     environment:
       ENVSHELF_MASTER_KEY_FILE: /run/secrets/master_key
+      ENVSHELF_USERNAME: ${ENVSHELF_USERNAME-}
+      ENVSHELF_PASSWORD: ${ENVSHELF_PASSWORD-}
+      ENVSHELF_ORIGIN: ${ENVSHELF_ORIGIN-}
     secrets:
       - master_key
     ports:

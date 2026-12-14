@@ -1,4 +1,4 @@
-# Phase 01 configuration and recovery
+# Configuration and recovery
 
 | Variable | Behavior |
 | --- | --- |
@@ -6,17 +6,19 @@
 | `ENVSHELF_MASTER_KEY_FILE` | Alternative path to the same encoding, optionally ending in one LF or CRLF. No BOM or other whitespace. Prefer a private file or mounted secret. |
 | `ENVSHELF_DATA_DIR` | Defaults to `data` under the working directory. Creates missing directories. Database filename is `envshelf.db`. |
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
+| `ENVSHELF_ORIGIN` | Optional exact public HTTPS origin without trailing slash, path, credentials, query or fragment. Empty or absent selects loopback HTTP. |
+| `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
 
-Only the process environment supplies settings. No implicit dotenv loading. Exactly one key variable must be present. Even an empty second variable conflicts. No source takes priority and there is no generated fallback. Unset the unused variable. Explicit empty values are invalid. The CLI reads settings only for `serve`. Environment credentials can be visible to process or container inspection. Never pass a key as a command argument or print it. Restrict the file and its parent directory to the service account.
+Only the process environment supplies settings. No implicit dotenv loading. Exactly one key variable must be present. Even an empty second variable conflicts. No source takes priority and there is no generated fallback. Unset the unused variable. Explicit empty key, data directory and listen address settings are invalid. Both `serve` and offline password recovery load these settings. Environment credentials can be visible to process or container inspection. Never pass a key as a command argument or print it. Restrict the file and its parent directory to the service account.
 
 Paths use native OS syntax relative to the working directory or absolute paths such as `C:\EnvShelf\data` and `/var/lib/envshelf`. Use absolute paths for services. Changing directories can select a different, empty database. Keep the key separate from the database and protect both with OS permissions or Windows ACLs. Use a dedicated local directory with one service instance. Do not let untrusted users replace files, directories or links.
 
-## Planned Phase 02 account initialization
+## Initial account
 
-These settings are not implemented in Phase 01. Phase 02 will accept the following process environment variables, which Docker Compose may pass from its `.env` file:
+Pass these variables to the process. Compose may also source them from a private `.env` file. Replace both placeholders.
 
 ```dotenv
-ENVSHELF_USERNAME=admin
+ENVSHELF_USERNAME=<your-username>
 ENVSHELF_PASSWORD=<choose-a-strong-initial-password>
 ```
 
@@ -24,11 +26,20 @@ ENVSHELF_PASSWORD=<choose-a-strong-initial-password>
 
 Both values must be valid on first account initialization; no defaults. After initialization both may remain configured or be absent, and are ignored on every subsequent startup. No automatic configuration edits or cleanup. Protect the deployment configuration, do not commit actual credentials, and never print them. Master key requirements are unchanged. If login credentials are lost, use the documented local CLI recovery procedure rather than editing initialization variables.
 
+The first startup or Phase 01 upgrade may commit the verifier and migration before rejecting missing or invalid account inputs. Correct the inputs and retry with the same directory and key. Username rules are case-sensitive ASCII letters, digits, dot, underscore and hyphen, 3–32 characters with a letter or digit first. Passwords require 12–128 Unicode code points within 256 UTF-8 bytes, without control characters or all-whitespace input. No forced change. Missing or inconsistent initialized account state blocks startup and requires investigation or a known-good offline copy.
+
+## Offline password recovery
+
+1. Stop EnvShelf. Ensure exclusive operator access to the original data directory and original master key. Reuse the same configuration and working directory. Keep the same volume and Compose project for containers.
+2. Run `./bin/envshelf user reset-password --id 1` (Windows uses `.\bin\envshelf.exe`). With Compose, use `docker compose -f deploy/compose.yaml stop` followed by `docker compose -f deploy/compose.yaml run --rm --no-deps envshelf user reset-password --id 1` from an interactive terminal.
+3. Enter the same new password twice without echo. No password arguments, pipes or redirected input. Success revokes every session of ID 1 and preserves the username. Restart normally, sign in with the current username and new password, and store them securely.
+4. A missing database, incorrect key, incomplete upgrade, invalid account state, non-terminal input, invalid password or mismatch fails recovery. The command never initializes or migrates the database. Verify configuration and permissions before retrying. A lost master key cannot be reset this way.
+
 ## Deployment
 
 The [Dockerfile](../../deploy/Dockerfile) sets `/data` and `0.0.0.0:8080` inside the container. The [Compose example](../../deploy/compose.yaml) publishes only `127.0.0.1:8080` and mounts the required host key file at `/run/secrets/master_key`. Compose uses the host variable for the source path. It passes only the container path to the application. Grant UID/GID 10001 read access to the key and read/write/search access to the data directory. A new named volume inherits the image directory permissions. Check existing volumes and bind mounts separately. Do not mount the key in the data volume or copy it into the image.
 
-Restrict direct HTTP access to a trusted network. Terminate HTTPS at a reverse proxy forwarding the original paths to the loopback port. No forwarded identity or scheme headers are trusted. No public origin is needed for the status page. Allow at least 15 seconds for termination. See the [run commands](../../README.md).
+For development, use HTTP on 127.0.0.1, localhost or [::1] only. For production set `ENVSHELF_ORIGIN=https://env.example.com` using the exact browser origin, including any non-default port. Terminate HTTPS at a trusted reverse proxy, preserve Host, Origin and paths, and restrict backend access to the proxy. Use HTTPS exclusively. The setting enables Secure cookies and origin checks, and does not provide TLS itself. Forwarded headers are ignored. Suppress credentials, cookies and bodies in proxy logs. The public health check needs no Origin. Allow at least 15 seconds for termination. See the [run commands](../../README.md).
 
 ## Build-time network configuration
 

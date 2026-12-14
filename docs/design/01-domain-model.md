@@ -1,4 +1,6 @@
-# Domain model (design proposal)
+# Domain model
+
+Phase 02 implements User, Session, SystemMetadata and minimal ActivityEvent records. Other entities remain proposals. All enabled users have equal business access. Shared user management excludes the actor and ID 1. An authenticated account can rename itself and change its password with its current password. ID 1 alone has the offline operator recovery path.
 
 | Entity | Identity and attributes |
 | --- | --- |

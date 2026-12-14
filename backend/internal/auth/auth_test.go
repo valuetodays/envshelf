@@ -1,0 +1,241 @@
+package auth
+
+import (
+	"bytes"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/valuetodays/envshelf/backend/internal/storage"
+)
+
+const fixture = "synthetic-credential-42"
+const updated = "second-synthetic-value"
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func openTest(t *testing.T, dir string) *sql.DB {
+	t.Helper()
+	db, err := storage.Open(dir, [32]byte{7})
+	check(t, err)
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func setup(t *testing.T) *Service {
+	t.Helper()
+	db := openTest(t, t.TempDir())
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", fixture)
+	check(t, Initialize(db))
+	return New(db)
+}
+
+func exec(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	_, err := db.Exec(query, args...)
+	check(t, err)
+}
+
+func count(t *testing.T, db *sql.DB, query string, want int, args ...any) {
+	t.Helper()
+	var n int
+	check(t, db.QueryRow(query, args...).Scan(&n))
+	if n != want {
+		t.Fatalf("got %d, want %d for %s", n, want, query)
+	}
+}
+
+func TestPolicy(t *testing.T) {
+	for _, name := range []string{"", "ab", "-xx", "name ", "user/name", "测试名", strings.Repeat("a", 33)} {
+		if usernamePattern.MatchString(name) {
+			t.Fatal("invalid name accepted")
+		}
+	}
+	for _, p := range []string{"", "short", strings.Repeat(" ", 12), fixture + "\n", fixture + "\x00", strings.Repeat("x", 129), strings.Repeat("字", 86), fixture + "\xff"} {
+		if validPassword(p) {
+			t.Fatal("invalid password accepted")
+		}
+	}
+	for _, p := range []string{" 0123456789 ", strings.Repeat("x", 128), strings.Repeat("é", 128)} {
+		if !validPassword(p) {
+			t.Fatal("valid password rejected")
+		}
+	}
+	a, b := hashPassword(fixture), hashPassword(fixture)
+	if a == b || !strings.HasPrefix(a, profile) || !matches(a, fixture) || matches(a, updated) {
+		t.Fatal("bad password hashing")
+	}
+	for _, broken := range []string{"", a[:len(a)-1], strings.Replace(a, "65536", "999999999", 1), a + "!"} {
+		if _, _, ok := parseHash(broken); ok {
+			t.Fatal("corrupt profile accepted")
+		}
+	}
+}
+
+func BenchmarkPassword(b *testing.B) {
+	for b.Loop() {
+		hashPassword(fixture)
+	}
+}
+
+func TestInitializeAtomicAndConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	db := openTest(t, dir)
+	for _, pair := range [][2]string{{"", fixture}, {"first", ""}, {"invalid name", fixture}, {"first", "short"}} {
+		t.Setenv("ENVSHELF_USERNAME", pair[0])
+		t.Setenv("ENVSHELF_PASSWORD", pair[1])
+		if Initialize(db) != ErrInvalid {
+			t.Fatal("invalid credentials accepted")
+		}
+	}
+	t.Setenv("ENVSHELF_PASSWORD", fixture)
+	exec(t, db, "CREATE TRIGGER fail BEFORE INSERT ON activity_events BEGIN SELECT RAISE(ABORT, 'test'); END")
+	if Initialize(db) == nil {
+		t.Fatal("audit failure ignored")
+	}
+	count(t, db, "SELECT count(*) FROM users", 0)
+	count(t, db, "SELECT count(*) FROM system_metadata WHERE key=? AND value=?", 1, marker, []byte{0})
+	exec(t, db, "DROP TRIGGER fail")
+	others := []*sql.DB{db, openTest(t, dir), openTest(t, dir), openTest(t, dir)}
+	done := make(chan error, len(others))
+	for _, other := range others {
+		go func() { done <- Initialize(other) }()
+	}
+	for range others {
+		check(t, <-done)
+	}
+	count(t, db, "SELECT count(*) FROM users WHERE id=1 AND enabled=1", 1)
+	count(t, db, "SELECT count(*) FROM activity_events WHERE action='initialize'", 1)
+	count(t, db, "SELECT count(*) FROM system_metadata WHERE key=? AND value=?", 1, marker, []byte{1})
+	s := New(db)
+	_, token, err := s.Login("", "first", fixture)
+	check(t, err)
+	live, err := os.ReadFile(filepath.Join(dir, "envshelf.db"))
+	check(t, err)
+	if bytes.Contains(live, []byte(token)) || bytes.Contains(live, []byte(fixture)) {
+		t.Fatal("live credentials persisted")
+	}
+	renamed, next := "new.name", updated
+	check(t, s.ChangeOwn(token, fixture, &renamed, nil))
+	check(t, s.ChangeOwn(token, fixture, nil, &next))
+	if _, err := s.Me(token); err != ErrSession {
+		t.Fatal("old session survived")
+	}
+	for _, other := range others {
+		check(t, other.Close())
+	}
+	for _, pair := range [][2]string{{"first", fixture}, {"different", fixture}, {"!", "bad"}, {"", ""}, {"absent", ""}} {
+		t.Setenv("ENVSHELF_USERNAME", pair[0])
+		t.Setenv("ENVSHELF_PASSWORD", pair[1])
+		if pair[0] == "absent" {
+			check(t, os.Unsetenv("ENVSHELF_USERNAME"))
+			check(t, os.Unsetenv("ENVSHELF_PASSWORD"))
+		}
+		db = openTest(t, dir)
+		check(t, Initialize(db))
+		u, _, err := New(db).Login("", renamed, updated)
+		check(t, err)
+		if u.ID != 1 {
+			t.Fatal("identity changed")
+		}
+		check(t, db.Close())
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "envshelf.db"))
+	check(t, err)
+	for _, secret := range []string{fixture, updated, token} {
+		if bytes.Contains(data, []byte(secret)) {
+			t.Fatal("secret persisted")
+		}
+	}
+}
+
+func TestCorruptAccount(t *testing.T) {
+	for name, query := range map[string]string{
+		"disabled": "PRAGMA ignore_check_constraints=ON; UPDATE users SET enabled=0",
+		"missing":  "DROP TRIGGER protect_builtin; DELETE FROM users",
+		"bad hash": "UPDATE users SET password_hash='corrupt'",
+		"bad name": "UPDATE users SET username=' '",
+		"marker":   "DELETE FROM system_metadata WHERE key='account_initialized'",
+		"pending":  "UPDATE system_metadata SET value=X'00' WHERE key='account_initialized'",
+		"invalid":  "UPDATE system_metadata SET value=X'02' WHERE key='account_initialized'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := setup(t)
+			exec(t, s.db, query)
+			if Initialize(s.db) != ErrState || Recover(s.db, nil) != ErrState {
+				t.Fatal("inconsistent state accepted")
+			}
+		})
+	}
+}
+
+func TestProtection(t *testing.T) {
+	s := setup(t)
+	_, owner, err := s.Login("", "first", fixture)
+	check(t, err)
+	ordinary, err := s.Create(owner, "First", fixture)
+	check(t, err)
+	_, other, err := s.Login("", "First", fixture)
+	check(t, err)
+	name, enabled := "takeover", false
+	for _, id := range []int64{1, ordinary.ID} {
+		for _, err := range []error{s.Update(other, id, Update{Username: &name}), s.Update(other, id, Update{Enabled: &enabled}), s.Reset(other, id, updated), s.Delete(other, id)} {
+			if err != ErrForbidden {
+				t.Fatal("forbidden operation allowed")
+			}
+		}
+	}
+	for _, query := range []string{"DELETE FROM users WHERE id=1", "UPDATE users SET enabled=0 WHERE id=1", "UPDATE users SET id=7 WHERE id=1"} {
+		if _, err := s.db.Exec(query); err == nil {
+			t.Fatal("database safeguard missing")
+		}
+	}
+	exec(t, s.db, "CREATE TRIGGER fail BEFORE INSERT ON activity_events BEGIN SELECT RAISE(ABORT, 'test'); END")
+	if s.Reset(owner, ordinary.ID, updated) == nil {
+		t.Fatal("missing audit")
+	}
+	_, err = s.Me(other)
+	check(t, err)
+	exec(t, s.db, "DROP TRIGGER fail")
+	_, _, err = s.Login("", "First", fixture)
+	check(t, err)
+}
+
+func TestSessionAndLimits(t *testing.T) {
+	s := setup(t)
+	now := time.Unix(2000000000, 0)
+	s.now = func() time.Time { return now }
+	_, a, err := s.Login("", "first", fixture)
+	check(t, err)
+	_, b, err := s.Login(a, "first", fixture)
+	check(t, err)
+	count(t, s.db, "SELECT count(*) FROM sessions WHERE digest=? AND expires_at=?", 1, digest(b), now.Add(Lifetime).UnixMilli())
+	if _, err = s.Me(a); err != ErrSession || a == b {
+		t.Fatal("did not rotate")
+	}
+	now = now.Add(Lifetime)
+	if _, err = s.Me(b); err != ErrSession {
+		t.Fatal("session did not expire")
+	}
+	for i := range 60 {
+		if !s.allow(fmt.Sprint(i)) {
+			t.Fatal("unexpected rate limit")
+		}
+	}
+	if _, _, err := s.Login("", "first", fixture); err != ErrLimited || len(s.attempts) != 60 {
+		t.Fatal("global limit failed")
+	}
+	now = now.Add(time.Minute)
+	_, _, err = s.Login("", "first", fixture)
+	check(t, err)
+}

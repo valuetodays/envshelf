@@ -1,0 +1,53 @@
+body {
+  margin: 0;
+  min-height: 100svh;
+  color: #192f2b;
+  background: radial-gradient(ellipse at top, #def2ea, #f4f7f6 65%);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+#app { display: grid; min-height: 100svh; align-items: center; }
+main, dialog {
+  box-sizing: border-box;
+  width: min(860px, 94vw);
+  padding: clamp(18px, 5vw, 38px);
+  border: 1px solid #dbe8e3;
+  border-radius: 18px;
+  box-shadow: 0 18px 54px #10332c0d;
+  background: white;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+main { margin: 5vh auto; }
+.compact, dialog { width: min(440px, 94vw); }
+dialog::backdrop { background: #102b2480; }
+header, .brand, footer, .row, .actions, .identity, section, .identity span, nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+header, footer, .row { justify-content: space-between; }
+header { margin-bottom: 26px; }
+.brand { font-weight: 700; font-size: 20px; letter-spacing: -.6px; gap: 12px; }
+.logo { display: grid; padding: 9px; color: white; background: #166556; border-radius: 12px; }
+nav { border-bottom: 1px solid #dfebe6; margin-bottom: 24px; gap: 18px; }
+nav button { border: 0; background: none; font: inherit; font-size: 14px; padding: 8px 0; cursor: pointer; color: #53645e; }
+nav [aria-current] { color: #106753; box-shadow: 0 2px #106753; font-weight: 600; }
+h1, h2 { font-size: 26px; line-height: 1.25; letter-spacing: -.7px; margin: 0 0 12px; }
+h2, form h1, .row h1 { margin: 0; }
+p, small, footer, .identity span { color: #536861; margin: 0; }
+article { border-top: 1px solid #e7eeeb; margin-top: 16px; padding-top: 16px; }
+.identity span, footer { font-size: 13px; }
+form, label { display: grid; gap: 18px; }
+label { gap: 6px; font-size: 14px; font-weight: 600; color: #263f38; }
+small { font-weight: 400; font-size: 13px; }
+input { min-width: 0; border-radius: 6px; border: 1px solid #bdcdc7; font: 16px system-ui; padding: 10px; }
+input:focus { outline: 2px solid #198264; outline-offset: 1px; }
+[role=alert], .notice { padding: 12px; font-size: 14px; color: #9c2d2d; background: #fff3f1; border-radius: 8px; margin: 0 0 14px; }
+.notice { color: #14604c; background: #ecfaf3; }
+section { margin-top: 28px; font-size: 14px; padding: 10px; background: #f5f8f7; border-radius: 10px; }
+section strong { margin-right: auto; }
+.shortcuts, footer { margin-top: 22px; }
+dialog .actions { justify-content: flex-end; }
+svg.lucide:not(.logo svg) { width: 16px; height: 16px; }
+.n-button__content { gap: 6px; }

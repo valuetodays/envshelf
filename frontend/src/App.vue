@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
-import { Layers, RefreshCw, Server } from '@lucide/vue'
+import { Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
 import version from '../../backend/internal/webui/version.txt?raw'
+import { request, type User } from './api'
 
-const { t } = useI18n()
+type Page = 'overview' | 'settings' | 'account'
+type Action = 'create' | 'rename' | 'reset' | 'enable' | 'disable' | 'remove' | 'changeName' | 'changePassword'
+const { t, te } = useI18n()
 const status = ref<'checking' | 'online' | 'offline'>('checking')
 const colors = { checking: 'default', online: 'success', offline: 'error' } as const
+const page = ref<Page>('overview')
+const me = ref<User>()
+const users = ref<User[]>([])
+const busy = ref(false)
+const starting = ref(true)
+const message = ref('')
+const error = ref('')
+const dialog = ref<HTMLDialogElement>()
+const editing = ref(false)
+const action = ref<Action>('create')
+const target = ref<User>()
+const username = ref('')
+const password = ref('')
+const current = ref('')
 
 async function check() {
   status.value = 'checking'
@@ -22,65 +39,227 @@ async function check() {
   }
 }
 
-onMounted(check)
+function close() {
+  dialog.value?.close()
+  editing.value = false
+  target.value = undefined
+  username.value = password.value = current.value = error.value = ''
+}
+
+function signedOut() {
+  close()
+  me.value = undefined
+  users.value = []
+  page.value = 'overview'
+}
+
+async function run(task: () => Promise<void>) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
+  error.value = message.value = ''
+  try {
+    await task()
+  } catch (e) {
+    const key = e instanceof Error ? 'errors.' + e.message : ''
+    if (key === 'errors.invalid_session') {
+      signedOut()
+      if (starting.value) {
+        return
+      }
+    }
+    error.value = t(te(key) ? key : 'errors.internal_error')
+  } finally {
+    password.value = current.value = ''
+    busy.value = starting.value = false
+  }
+}
+
+function login() {
+  run(async () => {
+    me.value = await request<User>('auth/login', 'POST', { username: username.value, password: password.value })
+    username.value = ''
+  })
+}
+
+function logout() {
+  run(async () => {
+    await request('auth/logout', 'POST')
+    signedOut()
+  })
+}
+
+async function list() {
+  users.value = []
+  users.value = await request<User[]>('users')
+}
+
+function navigate(next: Page) {
+  run(async () => {
+    page.value = next
+    if (next === 'settings') {
+      await list()
+    } else {
+      me.value = await request<User>('auth/me')
+    }
+  })
+}
+
+async function edit(next: Action, user?: User) {
+  error.value = message.value = ''
+  editing.value = true
+  action.value = next
+  target.value = user
+  username.value = next === 'rename' ? user!.username : ''
+  await nextTick()
+  dialog.value?.showModal()
+}
+
+function save() {
+  run(async () => {
+    const name = username.value
+    const secret = password.value
+    const currentPassword = current.value
+    const path = 'users/' + target.value?.id
+    switch (action.value) {
+      case 'changeName':
+        await request('auth/username', 'PUT', { currentPassword, username: name })
+        me.value!.username = name
+        break
+      case 'changePassword':
+        await request('auth/password', 'PUT', { currentPassword, password: secret })
+        signedOut()
+        message.value = t('changed')
+        return
+      case 'create':
+        await request('users', 'POST', { username: name, password: secret })
+        break
+      case 'reset':
+        await request(path + '/reset-password', 'POST', { password: secret })
+        break
+      case 'remove':
+        await request(path, 'DELETE')
+        break
+      case 'rename':
+        await request(path, 'PATCH', { username: name })
+        break
+      case 'enable':
+      case 'disable':
+        await request(path, 'PATCH', { enabled: action.value === 'enable' })
+        break
+    }
+    close()
+    if (page.value === 'settings') {
+      await list()
+    }
+    message.value = t('saved')
+  })
+}
+
+onMounted(() => {
+  check()
+  run(async () => {
+    me.value = await request<User>('auth/me')
+  })
+})
 </script>
 
 <template>
-  <main>
+  <main :class="{ compact: !me }" :aria-busy="busy">
     <header>
-      <span class="logo"><Layers :size="32" aria-hidden="true" /></span>
-      <span>{{ t('version', { version: version.trim() }) }}</span>
+      <div class="brand"><span class="logo"><Layers :size="24" /></span>{{ t('name') }}</div>
+      <NButton v-if="me" quaternary :disabled="busy" @click="logout">
+        <LogOut :size="16" />{{ t('logout') }}
+      </NButton>
     </header>
-    <h1>{{ t('name') }}</h1>
-    <p>{{ t('description') }}</p>
-    <section>
-      <Server :size="18" aria-hidden="true" />
-      <strong>{{ t('backend') }}</strong>
-      <span role="status">
-        <NTag round :bordered="false" :type="colors[status]">{{ t(status) }}</NTag>
-      </span>
-      <NButton quaternary circle :aria-label="t('retry')" :title="t('retry')"
-        :disabled="status === 'checking'" @click="check">
-        <RefreshCw :size="16" aria-hidden="true" />
+    <nav v-if="me">
+      <button v-for="tab in (['overview', 'settings', 'account'] as const)" :key="tab"
+        :aria-current="tab === page ? 'page' : undefined" :disabled="busy" @click="navigate(tab)">
+        {{ t(tab) }}
+      </button>
+    </nav>
+    <p v-if="starting" role="status">{{ t('loading') }}</p>
+    <template v-else>
+      <p v-if="message" role="status" class="notice">{{ message }}</p>
+      <p v-if="error && !editing" role="alert">{{ error }}</p>
+      <form v-if="!me" @submit.prevent="login">
+        <h1>{{ t('login') }}</h1>
+        <label>{{ t('username') }}<input v-model="username" autocomplete="username" required maxlength="32" /></label>
+        <label>{{ t('password') }}<input v-model="password" type="password" required autocomplete="current-password" /></label>
+        <NButton attr-type="submit" type="primary" size="large" :loading="busy">{{ t('login') }}</NButton>
+      </form>
+      <template v-else-if="page === 'overview'">
+        <h1>{{ t('welcome', { name: me.username }) }}</h1>
+        <p>{{ t('description') }}</p>
+        <div class="actions shortcuts">
+          <NButton type="primary" :disabled="busy" @click="navigate('settings')"><Users />{{ t('users') }}</NButton>
+          <NButton :disabled="busy" @click="navigate('account')"><UserRound />{{ t('account') }}</NButton>
+        </div>
+      </template>
+      <template v-else-if="page === 'account'">
+        <h1>{{ me.username }}</h1>
+        <div class="actions">
+          <NButton :disabled="busy" @click="edit('changeName')">{{ t('changeName') }}</NButton>
+          <NButton :disabled="busy" @click="edit('changePassword')">{{ t('changePassword') }}</NButton>
+        </div>
+      </template>
+      <template v-else>
+        <div class="row">
+          <h1>{{ t('users') }}</h1>
+          <NButton type="primary" :disabled="busy" @click="edit('create')"><Plus />{{ t('create') }}</NButton>
+        </div>
+        <p v-if="busy && !users.length" role="status">{{ t('loading') }}</p>
+        <p v-else-if="!users.length && !error">{{ t('empty') }}</p>
+        <article v-for="u in users" :key="u.id" class="row">
+          <div class="identity">
+            <strong>{{ u.username }}</strong>
+            <NTag size="small" :type="u.enabled ? 'success' : 'default'">{{ t(u.enabled ? 'active' : 'disabled') }}</NTag>
+            <span v-if="u.id === 1"><ShieldCheck />{{ t('protected') }}</span>
+            <span v-if="u.id === me.id">{{ t('self') }}</span>
+          </div>
+          <div v-if="u.id !== 1 && u.id !== me.id" class="actions">
+            <NButton v-for="item in (['rename','reset', u.enabled ? 'disable' : 'enable','remove'] as const)"
+              :key="item" :disabled="busy" :type="item === 'remove' ? 'error' : 'default'"
+              size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
+          </div>
+        </article>
+      </template>
+    </template>
+    <section v-if="!me || page === 'overview'">
+      <Server /><strong>{{ t('backend') }}</strong>
+      <span role="status"><NTag round :bordered="false" :type="colors[status]">{{ t(status) }}</NTag></span>
+      <NButton quaternary circle :aria-label="t('retry')" :title="t('retry')" :disabled="status === 'checking'" @click="check">
+        <RefreshCw />
       </NButton>
     </section>
-    <footer>{{ t('development') }}</footer>
+    <footer><span>{{ t('version', { version: version.trim() }) }}</span>{{ t('development') }}</footer>
   </main>
+  <dialog ref="dialog" aria-labelledby="edit-title" @cancel.prevent="!busy && close()">
+    <form v-if="editing" @submit.prevent="save">
+      <h2 id="edit-title">{{ t(action) }}</h2>
+      <p v-if="target">{{ t('forUser', { name: target.username }) }}</p>
+      <p v-if="action === 'remove'">{{ t('confirmDelete') }}</p>
+      <p v-if="action === 'disable'">{{ t('confirmDisable') }}</p>
+      <p v-if="['changeName','changePassword'].includes(action)">
+        <label>{{ t('currentPassword') }}<input v-model="current" type="password" required autocomplete="current-password" /></label>
+      </p>
+      <label v-if="['create','rename','changeName'].includes(action)">
+        {{ t('newUsername') }}<input v-model="username" required maxlength="32" autocomplete="off" />
+        <small>{{ t('nameHint') }}</small>
+      </label>
+      <label v-if="['create','reset','changePassword'].includes(action)">
+        {{ t('newPassword') }}<input v-model="password" type="password" required autocomplete="new-password" />
+        <small>{{ t('passwordHint') }}</small>
+      </label>
+      <p v-if="['reset','changePassword'].includes(action)">{{ t('signOutWarning') }}</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <div class="actions">
+        <NButton :disabled="busy" @click="close">{{ t('cancel') }}</NButton>
+        <NButton attr-type="submit" :loading="busy" :type="['remove','disable'].includes(action) ? 'error' : 'primary'">
+          {{ t(action) }}
+        </NButton>
+      </div>
+    </form>
+  </dialog>
 </template>
-
-<style>
-body {
-  margin: 0;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  color: #192f2b;
-  background: radial-gradient(ellipse at top, #e0f3ec, #f6f8f7 66%);
-  font: 16px/1.55 system-ui, sans-serif;
-}
-main {
-  box-sizing: border-box;
-  width: min(480px, 92vw);
-  padding: clamp(18px, 6vw, 42px);
-  border-radius: 20px;
-  border: 1px solid #dbe8e3;
-  box-shadow: 0 18px 54px #10332c0d;
-  background: white;
-}
-header, section, .logo { display: flex; align-items: center; }
-header, footer { font-size: 14px; color: #586b68; }
-header { justify-content: space-between; }
-.logo { padding: 12px; border-radius: 16px; color: white; background: #166556; }
-h1 { margin: 20px 0 6px; font-size: 40px; line-height: 1.2; letter-spacing: -1.6px; }
-p { margin: 0; color: #526562; }
-section {
-  margin: 28px 0 18px;
-  gap: 8px;
-  font-size: 14px;
-  padding: 12px;
-  background: #f5f8f7;
-  border-radius: 12px;
-  flex-wrap: wrap;
-}
-strong { margin-right: auto; font-weight: 600; }
-</style>

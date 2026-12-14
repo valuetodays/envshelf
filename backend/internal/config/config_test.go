@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -85,5 +85,20 @@ func TestInvalid(t *testing.T) {
 				t.Fatal("expected sanitized rejection")
 			}
 		})
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	for _, origin := range []string{"http://public.test", "https://", "https://user@site.test", "https://site.test/", "https://a:0", "https://a:65536", "https://a?query", "https://site.test#fragment"} {
+		t.Setenv("ENVSHELF_ORIGIN", origin)
+		if _, err := Load(); err == nil {
+			t.Fatal("invalid origin accepted", origin)
+		}
+	}
+	t.Setenv("ENVSHELF_ORIGIN", "https://site.test:8443")
+	if c, err := Load(); err != nil || c.Origin != "https://site.test:8443" {
+		t.Fatal("HTTPS origin failed")
 	}
 }

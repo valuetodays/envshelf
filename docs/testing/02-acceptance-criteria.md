@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md) and the [verification matrix](phase-01-report.md). Owner acceptance is pending.
+For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md) and the [verification matrix](phase-01-report.md). The owner accepted Phase 01 and authorized Phase 02. For AC02, review all 14 [Phase 02 criteria](../tasks/phase-02-user-management.md) against the [verification report](phase-02-report.md). Independent acceptance is pending.
 
 | ID | Gate |
 | --- | --- |

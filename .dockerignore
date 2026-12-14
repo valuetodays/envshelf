@@ -13,6 +13,7 @@
 !frontend/vite.config.ts
 !frontend/src/
 !frontend/src/*.ts
+!frontend/src/*.css
 !frontend/src/*.vue
 **/node_modules
 **/dist

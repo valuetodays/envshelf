@@ -1,0 +1,215 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/valuetodays/envshelf/backend/internal/auth"
+)
+
+const cookieName = "envshelf_session"
+
+type credentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || typ != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
+		return auth.ErrInvalid
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err != nil || !utf8.Valid(body) {
+		return auth.ErrInvalid
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if dec.Decode(dst) != nil || dec.Decode(new(any)) != io.EOF {
+		return auth.ErrInvalid
+	}
+	return nil
+}
+
+func sameOrigin(r *http.Request, origin string) bool {
+	if origin == "" {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if host != "localhost" && host != "127.0.0.1" && host != "[::1]" && host != "::1" {
+			return false
+		}
+		origin = "http://" + r.Host
+	} else if origin != "https://"+r.Host {
+		return false
+	}
+	if r.Method == "GET" || r.Method == "HEAD" {
+		return true
+	}
+	return len(r.Header.Values("Origin")) == 1 && r.Header.Get("Origin") == origin
+}
+
+func sendError(w http.ResponseWriter, err error) {
+	var status int
+	switch err {
+	case auth.ErrCredentials, auth.ErrSession:
+		status = 401
+	case auth.ErrInvalid:
+		status = 400
+	case auth.ErrForbidden:
+		status = 403
+	case auth.ErrNotFound:
+		status = 404
+	case auth.ErrConflict:
+		status = 409
+	case auth.ErrLimited:
+		status = 429
+	default:
+		w.WriteHeader(500)
+		io.WriteString(w, `{"code":"internal_error"}`)
+		return
+	}
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"code": err.Error()})
+}
+
+type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
+
+func Handler(s *auth.Service, origin string) http.Handler {
+	mux := http.NewServeMux()
+	route := func(pattern string, fn endpoint) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if !sameOrigin(r, origin) {
+				sendError(w, auth.ErrForbidden)
+				return
+			}
+			if r.URL.RawQuery != "" {
+				sendError(w, auth.ErrInvalid)
+				return
+			}
+			var token string
+			if c, err := r.Cookie(cookieName); err == nil {
+				token = c.Value
+			}
+			result, err := fn(w, r, token)
+			if err != nil {
+				sendError(w, err)
+				return
+			}
+			if result == nil {
+				w.WriteHeader(204)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
+		})
+	}
+	cookie := func(w http.ResponseWriter, token string) {
+		age := int(auth.Lifetime.Seconds())
+		if token == "" {
+			age = -1
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: age, HttpOnly: true, Secure: origin != "", SameSite: http.SameSiteStrictMode})
+	}
+	route("POST /api/v1/auth/login", func(w http.ResponseWriter, r *http.Request, previous string) (any, error) {
+		var in credentials
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		user, token, err := s.Login(previous, in.Username, in.Password)
+		if err == nil {
+			cookie(w, token)
+		}
+		return user, err
+	})
+	route("POST /api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		err := s.Logout(token)
+		if err == nil {
+			cookie(w, "")
+		}
+		return nil, err
+	})
+	route("GET /api/v1/auth/me", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		return s.Me(token)
+	})
+	route("PUT /api/v1/auth/username", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		var in struct {
+			Current  string `json:"currentPassword"`
+			Username string `json:"username"`
+		}
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.ChangeOwn(token, in.Current, &in.Username, nil)
+	})
+	route("PUT /api/v1/auth/password", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		var in struct {
+			Current  string `json:"currentPassword"`
+			Password string `json:"password"`
+		}
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		err := s.ChangeOwn(token, in.Current, nil, &in.Password)
+		if err == nil {
+			cookie(w, "")
+		}
+		return nil, err
+	})
+	route("GET /api/v1/users", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		return s.List(token)
+	})
+	route("POST /api/v1/users", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		var in credentials
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		return s.Create(token, in.Username, in.Password)
+	})
+	route("PATCH /api/v1/users/{id}", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		var in auth.Update
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.Update(token, userID(r), in)
+	})
+	route("DELETE /api/v1/users/{id}", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		return nil, s.Delete(token, userID(r))
+	})
+	route("POST /api/v1/users/{id}/reset-password", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
+		var in struct {
+			Password string `json:"password"`
+		}
+		if err := readJSON(w, r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.Reset(token, userID(r), in.Password)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		handle(w, r)
+	})
+}
+
+func userID(r *http.Request) int64 {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 || strconv.FormatInt(id, 10) != r.PathValue("id") {
+		return 0
+	}
+	return id
+}

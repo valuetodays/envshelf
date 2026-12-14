@@ -18,6 +18,9 @@ import (
 //go:embed migrations/001_foundation.sql
 var foundation string
 
+//go:embed migrations/002_accounts.sql
+var accounts string
+
 const (
 	verifierName  = "master_key_verifier"
 	verifierAAD   = "envshelf/system_metadata/master_key_verifier"
@@ -27,7 +30,12 @@ const (
 var errVerification = errors.New("database key verification failed")
 
 func Open(dir string, key [32]byte) (*sql.DB, error) {
-	return open(dir, key, []string{foundation})
+	return open(dir, key, []string{foundation, accounts})
+}
+
+// OpenExisting authenticates without creating a file or applying migrations.
+func OpenExisting(dir string, key [32]byte) (*sql.DB, error) {
+	return open(dir, key, nil)
 }
 
 func open(dir string, key [32]byte, migrations []string) (*sql.DB, error) {
@@ -35,31 +43,35 @@ func open(dir string, key [32]byte, migrations []string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
-	}
+
 	path, err := filepath.Abs(filepath.Join(dir, "envshelf.db"))
 	if err != nil {
 		return nil, err
 	}
-	// Do not create a new database beside orphaned SQLite recovery files.
-	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		for _, suffix := range []string{"-journal", "-wal", "-shm"} {
-			if _, err := os.Lstat(path + suffix); !errors.Is(err, os.ErrNotExist) {
-				return nil, errVerification
-			}
-		}
-	}
-	// Only the exclusive creator may initialize. An interrupted first boot
-	// leaves an untrusted file, never an invitation to replace the verifier.
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	fresh := err == nil
-	if fresh {
-		if err := f.Close(); err != nil {
+	fresh := false
+	if migrations != nil {
+		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
 		}
-	} else if !errors.Is(err, os.ErrExist) {
-		return nil, err
+		// Do not create a new database beside orphaned SQLite recovery files.
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			for _, suffix := range []string{"-journal", "-wal", "-shm"} {
+				if _, err := os.Lstat(path + suffix); !errors.Is(err, os.ErrNotExist) {
+					return nil, errVerification
+				}
+			}
+		}
+		// Only the exclusive creator may initialize. An interrupted first boot
+		// leaves an untrusted file, never an invitation to replace the verifier.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		fresh = err == nil
+		if fresh {
+			if err := f.Close(); err != nil {
+				return nil, err
+			}
+		} else if !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
 	}
 	if !fresh {
 		// A read/write connection can replay a hot journal on first access.
@@ -127,6 +139,12 @@ func initialize(db *sql.DB, c *crypto.Cipher, fresh bool, migrations []string) e
 		var highest int
 		if err := tx.QueryRow("SELECT count(*), coalesce(max(version),0) FROM schema_migrations").Scan(&applied, &highest); err != nil {
 			return err
+		}
+		if migrations == nil {
+			if applied != 2 || highest != applied {
+				return errors.New("recovery requires current schema")
+			}
+			return tx.Commit()
 		}
 		if applied == 0 || applied != highest || applied > len(migrations) {
 			return errors.New("inconsistent or unsupported migration history")

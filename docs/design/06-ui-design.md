@@ -4,6 +4,10 @@
 
 The single status page displays the product name, description, development version, backend connectivity and development notice. It checks `/healthz` on mount and on an accessible refresh action. A five-second timeout, bad response or network failure shows Unavailable. Strings come from English Vue I18n keys. No setup or business screens exist.
 
+## Phase 02
+
+The English Vue application checks the current session on mount. Signed-out visitors see Sign in with a backend health indicator. Signed-in visitors see Overview with version and health, Settings → Users and My account. The user list marks protected, current and disabled accounts. Controls for other ordinary users open native modal dialogs, including confirmations for reset, disable and delete. Escape cancels while idle. Password fields use current-password or new-password autocomplete. The application clears password state after requests and on dismissal. Credentials never go into web storage or URLs. An invalid session returns the user to sign-in. Password changes also sign the user out. No onboarding step is required.
+
 ## Future UI proposals
 
 English first; all UI strings use translation keys. Desktop-first responsive layout with accessible keyboard/focus controls. No need for a multi-language selector in first release.

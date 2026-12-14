@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ type Config struct {
 	Key        [32]byte
 	DataDir    string
 	ListenAddr string
+	Origin     string
 }
 
 func Load() (Config, error) {
@@ -34,6 +36,18 @@ func Load() (Config, error) {
 			return Config{}, errors.New("invalid listen address")
 		}
 		c.ListenAddr = addr
+	}
+	c.Origin = os.Getenv("ENVSHELF_ORIGIN")
+	if c.Origin != "" {
+		u, err := url.Parse(c.Origin)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || c.Origin != "https://"+u.Host || strings.HasSuffix(u.Host, ":") {
+			return Config{}, errors.New("invalid HTTPS origin")
+		}
+		if port := u.Port(); port != "" {
+			if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+				return Config{}, errors.New("invalid HTTPS origin port")
+			}
+		}
 	}
 	raw, envSet := os.LookupEnv("ENVSHELF_MASTER_KEY")
 	path, fileSet := os.LookupEnv("ENVSHELF_MASTER_KEY_FILE")
