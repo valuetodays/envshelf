@@ -1,6 +1,6 @@
 # Phase 02 — User Management and Authentication
 
-Status: proposed for owner authorization. Do not implement until explicitly authorized.
+Status: authorized; implementation delivered, independent acceptance pending. Owner-approved deployment correction in section 12 remains open.
 
 ## 1. Context and scope
 
@@ -32,7 +32,7 @@ Document in README and configuration guide: `ENVSHELF_USERNAME` and `ENVSHELF_PA
 
 ## 5. Authentication and sessions
 
-Implement login, logout, current user, own username change and own password change endpoints. Argon2id with fresh random salt and stored parameters; cryptographically random opaque session token with at least 256 bits entropy and SHA-256 digest in SQLite. Cookie HttpOnly, appropriate SameSite, Secure for HTTPS; document safe local HTTP development and explicit production HTTPS behavior. Do not trust arbitrary forwarded headers. Enforce CSRF/origin checks for unsafe methods, including login where applicable; test cross-origin requests and malformed/missing expected headers. Same-origin UI; no permissive CORS. Rate-limit authentication attempts with bounded resource usage, avoid username enumeration in login errors, reject disabled users, expire sessions on server, rotate session on login, revoke on logout and password reset/change/disable/delete as applicable. No credentials in URLs, browser persistent storage, or logs. Every protected API validates session and enabled user. Return sanitized structured errors and Cache-Control: no-store for sensitive responses.
+Implement login, logout, current user, own username change and own password change endpoints. Argon2id with fresh random salt and stored parameters; cryptographically random opaque session token with at least 256 bits entropy and SHA-256 digest in SQLite. Cookie HttpOnly, appropriate SameSite, Secure for HTTPS; document safe local HTTP development, explicit HTTP origin opt-in for trusted networks and HTTPS deployment behavior (section 12). Do not trust arbitrary forwarded headers. Enforce CSRF/origin checks for unsafe methods, including login where applicable; test cross-origin requests and malformed/missing expected headers. Same-origin UI; no permissive CORS. Rate-limit authentication attempts with bounded resource usage, avoid username enumeration in login errors, reject disabled users, expire sessions on server, rotate session on login, revoke on logout and password reset/change/disable/delete as applicable. No credentials in URLs, browser persistent storage, or logs. Every protected API validates session and enabled user. Return sanitized structured errors and Cache-Control: no-store for sensitive responses.
 
 ## 6. User management
 
@@ -61,7 +61,7 @@ Add automated Go unit/integration and frontend/browser tests as appropriate; use
 | P02-AC03 | Argon2id salted password hashes only; password policy and bounded inputs tested; no plaintext in SQLite/logs |
 | P02-AC04 | Login, current user and logout work; invalid credentials and disabled accounts rejected; generic auth errors and rate limits tested |
 | P02-AC05 | Session cookie/digest, expiry, rotation, logout and server-side revocation tested; no session secret persistence outside intended cookie |
-| P02-AC06 | CSRF/origin checks, HTTPS cookie policy and unauthorized/malformed requests tested |
+| P02-AC06 | CSRF/origin checks, default loopback behavior, explicitly configured HTTP/HTTPS origins and scheme-specific cookie policy, unauthorized/malformed requests tested; see section 12 |
 | P02-AC07 | Ordinary-user CRUD, uniqueness and equal business permissions verified; direct API access cannot bypass authentication |
 | P02-AC08 | ID 1 cannot be deleted, disabled, reset or taken over by another user; direct API and service constraints tested |
 | P02-AC09 | Own username/password changes require current password and persist across restart even with old/different initialization settings; reset, disable and delete invalidate affected sessions; IDs not reused |
@@ -74,3 +74,26 @@ Add automated Go unit/integration and frontend/browser tests as appropriate; use
 ## 11. Handoff and restrictions
 
 Update README, PROGRESS, configuration, domain/database/security/API/UI design and test plan to match actual implementation, add docs/testing/phase-02-report.md with original HEAD, implementation summary, decisions, file list, dependency versions, commands, results, acceptance matrix, limitations, owner verification instructions and final commit. Commit changes, stop, and wait for owner acceptance. No Setup page/API or automatic deployment-config modification; no Phase 03+, no full audit viewer, no token management, no production release or scope expansion.
+
+## 12. Owner-approved deployment compatibility correction (2026-12-14)
+
+During independent EXP-02 on revision `a6d9f68d3b60ac2f19772d931374e64c22f6753b`, the owner accessed the UI at `http://192.168.180.200:18080` on a NAT-connected Ubuntu VM. Health was Connected, but account requests were rejected by the loopback-only HTTP policy. The owner approved explicitly configured HTTP origins. This is a Phase 02 correction, not Phase 03 or a change to D01–D10.
+
+### Required behavior
+
+- Retain the single existing setting `ENVSHELF_ORIGIN`. Unset/empty retains the existing loopback HTTP behavior; an explicitly configured single exact HTTP or HTTPS origin is supported.
+- Validate the scheme, host and optional port at startup. Reject malformed origins, credentials, wildcard hosts, path (including trailing slash), query, fragment and unsupported schemes; retain or improve strict validation. Use canonical browser origin syntax and document default-port handling. Include IPv4, bracketed IPv6 and DNS names in tests. Do not use suffix or substring matching.
+- For a configured origin require the request Host to match its authority and require exactly one matching Origin header for unsafe account methods, including login. Preserve checks for missing, duplicate, null, foreign, wrong-scheme and wrong-port origins. Preserve read-route Host restrictions, authentication, CSRF, no permissive CORS and existing health behavior. Do not trust arbitrary forwarding headers.
+- Derive the session cookie Secure attribute from the validated configured scheme, not merely whether the setting is present: HTTPS true, HTTP false, including cookie deletion. Retain HttpOnly, SameSite=Strict, Path=/, no Domain, expiry and revocation.
+- Emit a concise fixed startup warning when explicit HTTP mode is selected: credentials and session cookies travel without TLS. Do not log credentials or other secrets. Recommend HTTPS with a trusted proxy for public deployment; HTTP is an explicit operator choice for trusted networks and testing. No TLS implementation, new environment switch or database migration is required.
+- Keep the default Compose port publication loopback-only; document how the operator can explicitly publish a port for trusted NAT/LAN access. Preserve the existing Compose ENVSHELF_ORIGIN passthrough, data volume, master key and GOPROXY option. Example: `ENVSHELF_ORIGIN=http://192.168.180.200:18080` with Docker `-p 18080:8080`. Do not hardcode the example as a default.
+
+### Additional required evidence (P02-AC06 and P02-AC13)
+
+1. Config tests cover absent/empty, valid HTTP and HTTPS origins and invalid inputs, including IPv4/IPv6/host/port cases.
+2. HTTP integration tests verify explicit HTTP login, me, authenticated mutation and logout, with non-Secure HttpOnly Strict cookies; HTTPS regression verifies Secure cookies, including deletion.
+3. Default non-loopback rejection, configured Host mismatch, scheme/port mismatch, forged forwarding headers and missing/duplicate/null/foreign Origin remain rejected. Test actual unauthenticated and session-revoked requests as before.
+4. Run a real browser or container HTTP-origin smoke test with an explicitly configured non-loopback origin. Verify account operations without weakening existing loopback/HTTPS or Phase 01 checks. Owner will independently verify the NAT VM case.
+5. Update README, configuration/security/API/OpenAPI documentation and test plan as applicable. Record actual commands, results, remaining limitations and commit in the Phase 02 report. Do not replace historical evidence with unexecuted claims.
+
+Keep the patch focused. No new runtime dependencies, account-policy changes, migration, Phase 03 features or release. Stop for independent acceptance after committing the fix.

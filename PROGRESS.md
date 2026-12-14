@@ -11,7 +11,7 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
-| 02 — users | Authorized and implemented, independent acceptance pending |
+| 02 — users | Implemented; independent acceptance in progress; explicit HTTP origin correction open |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
@@ -31,8 +31,9 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 - Owner Ubuntu build stalled during Go module download. Host probes: proxy.golang.org timed out after 10 seconds; goproxy.cn returned HTTP 200. Added optional build-time GOPROXY to Docker and Compose, with download tracing and unchanged integrity verification. Owner rerun on 76f1ecf231b89e85a948f7040c7eccef11ab3336 succeeded: dependency verification 4.4 s, Go build 15.2 s, container health/UID/graceful stop/recreation/persistence all passed. [CI run 49297463187](https://github.com/valuetodays/envshelf/actions/runs/49297463187) completed successfully. See the independent verification addendum in the Phase 01 report.
 - Owner confirmed D02 revision: initialize ID 1 from ENVSHELF_USERNAME and ENVSHELF_PASSWORD at first account initialization only; allow own username/password changes; ignore bootstrap values on restart. No Setup page/API, forced change or deployment configuration cleanup. Retain local CLI password recovery. The task, design and planned acceptance checks were updated at 9e57828 before implementation.
 - Phase 02 implemented migration 002, one-time bootstrap, authentication, sessions, equal user management, local recovery, audit events, English UI and OpenAPI. The [verification report](docs/testing/phase-02-report.md) maps all 14 checks. Clean clone of `2ac77b12bca3784ab91c2eee4cebe17b9c316949` passed Windows native smoke, Chrome, Go tests including race (88.3% aggregate statement coverage in the coverage run), local TLS proxy, Windows pseudo-console recovery and Linux amd64 cross-build. Docker execution and hosted CI remain unverified for this revision.
+- On `a6d9f68d3b60ac2f19772d931374e64c22f6753b`, hosted [CI run 49306376597](https://github.com/valuetodays/envshelf/actions/runs/49306376597) passed both Ubuntu and Windows jobs, including Chrome and Linux Docker. The owner's independent EXP-01 Docker build and smoke also passed, including sign-in after recreation without bootstrap credentials. EXP-02 initialized a healthy container on port 18080; initial Docker memory snapshot 67.12 MiB, image disk usage 38.3 MB/content size 13.1 MB. These are observations, not formal performance acceptance. NAT browser access at http://192.168.180.200:18080 loaded the page and showed Connected, but account access was rejected under the existing HTTP origin policy. The owner approved explicit HTTP origin support; section 12 of the Phase 02 task records the correction. Runtime changes and retests remain pending.
 - Only the password KDF has been benchmarked. No overall performance or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Independent Phase 02 acceptance is required before Phase 03.
+Complete the owner-approved Phase 02 HTTP origin correction and regression tests, then repeat independent browser/account and CLI recovery verification before accepting Phase 02. Do not begin Phase 03.
