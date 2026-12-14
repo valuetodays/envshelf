@@ -133,3 +133,37 @@ Each command group above records actual execution or explicitly outstanding work
 | P01-AC13 | D, E | **Verification gap.** Docker unavailable. Build, execution and recreation require a Docker host. |
 | P01-AC14 | A–D | Locally applicable automated checks passed. Hosted CI and container execution outstanding. |
 | P01-AC15 | B–D | Pass within checked scope. Synthetic fixtures, output marker checks, verifier file inspection, Git review and Gitleaks found no real credentials. |
+
+
+## Independent verification and technical closure
+
+Date: 2026-12-14. Tested revision: `76f1ecf231b89e85a948f7040c7eccef11ab3336`.
+
+The owner supplied Ubuntu VM console output for the following commands:
+
+```sh
+git rev-parse HEAD
+export GOPROXY=https://goproxy.cn,direct
+docker build --progress=plain --build-arg GOPROXY="$GOPROXY" -f deploy/Dockerfile -t envshelf:dev .
+bash deploy/smoke.sh
+```
+
+The initial default-proxy build had stalled for over 2270 seconds during dependency retrieval. Host HTTPS probes subsequently showed a 10-second timeout for proxy.golang.org and HTTP 200 for goproxy.cn. The follow-up revision adds an optional build-time proxy argument with unchanged dependency integrity verification. The owner reran the build with the alternative proxy.
+
+| Observation | Result |
+| --- | --- |
+| Go dependency download and verification | 4.4 s; all modules verified |
+| Go compilation | 15.2 s |
+| Image export | 0.6 s; envshelf:dev created |
+| Compose cached build | 0.2 s |
+| Initial container health | 5.7 s; healthy |
+| Container stop | 0.2 s |
+| Recreated container health | 5.7 s; healthy |
+| Smoke script | Docker health, UID, graceful stop and persistence verified. |
+| Cleanup | Test container, volume and network removed |
+
+The script reached its final success message, which requires HTTP response validation, UID 10001, nonempty database, zero exit code on stop, changed container ID and unchanged database digest. The owner did not separately provide Docker version output. No resource consumption benchmark is inferred from these timings.
+
+Hosted [Foundation CI run 49297463187](https://github.com/valuetodays/envshelf/actions/runs/49297463187) for the tested revision completed successfully, independently checked through GitHub. The earlier CI run 49288329564 also passed on the pre-proxy revision. P01-AC13 and the hosted-CI gap in P01-AC14 are now closed by actual evidence. Earlier report sections retain their historical scope; the latest evidence supersedes their outstanding Docker/CI status. All 15 Phase 01 criteria have supporting pass evidence. No new runtime testing was performed by the reviewer personally; this review combines repository inspection, reported developer tests, owner console evidence and hosted CI results.
+
+Technical gate AC01: PASS. Formal owner acceptance and authorization of Phase 02 remain distinct. No Phase 02 implementation is authorized by this report alone. Resource benchmarks, further platforms and future product features remain outside this gate.

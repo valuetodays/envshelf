@@ -2,7 +2,7 @@
 
 ## Current state
 
-Phase 01 infrastructure implemented. Owner verification and acceptance pending. Task specification: [Phase 01](docs/tasks/phase-01-infrastructure.md).
+Phase 01 infrastructure technically verified (AC01 PASS). Formal owner acceptance and Phase 02 authorization pending. Task specification: [Phase 01](docs/tasks/phase-01-infrastructure.md).
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 Phase 01 design sections describe implemented behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
@@ -10,8 +10,8 @@ Phase 01 design sections describe implemented behavior. Later sections remain pr
 | Phase | Status |
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
-| 01 — foundations | Implemented; Windows local and hosted Linux/Windows CI passed at f42822c; owner Docker retest pending |
-| 02 — users | Not started |
+| 01 — foundations | Technical acceptance PASS; all 15 criteria evidenced, owner confirmation pending |
+| 02 — users | Task prepared; not authorized or started |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
@@ -28,9 +28,9 @@ Phase 01 design sections describe implemented behavior. Later sections remain pr
 - Phase 01 implementation `02d1829ca528e052a03bbaf03a32e41dd881fdaa`, based on `92e1f4dc1a98de480fbed2d10ebe712fc0a727f4`. A clean local clone rejected a backend-only build and then passed frontend-first installation, type checking, build, Go formatting, vet, normal and race tests, native smoke and Linux amd64 cross-build. Windows amd64 coverage was 89.0% across packages.
 - The browser showed Connected and the native CLI and health checks passed. Invalid key inputs failed, and rejected database starts preserved the file. Gitleaks found no leaks. See the report for exact commands, tests, hashes and limitations.
 - Hosted [Foundation CI run 49288329564](https://github.com/valuetodays/envshelf/actions/runs/49288329564) on `f42822c089a57c4dac2fd3ebc4f6ed38eeb41054` passed both Ubuntu and Windows jobs, including Linux native smoke and Docker build/recreation. The original developer report remains historical evidence.
-- Owner Ubuntu build stalled during Go module download. Host probes: proxy.golang.org timed out after 10 seconds; goproxy.cn returned HTTP 200. Added optional build-time GOPROXY to Docker and Compose, with download tracing and unchanged integrity verification. This follow-up is not yet runtime-verified; owner rerun and CI on the new revision remain pending.
+- Owner Ubuntu build stalled during Go module download. Host probes: proxy.golang.org timed out after 10 seconds; goproxy.cn returned HTTP 200. Added optional build-time GOPROXY to Docker and Compose, with download tracing and unchanged integrity verification. Owner rerun on 76f1ecf231b89e85a948f7040c7eccef11ab3336 succeeded: dependency verification 4.4 s, Go build 15.2 s, container health/UID/graceful stop/recreation/persistence all passed. [CI run 49297463187](https://github.com/valuetodays/envshelf/actions/runs/49297463187) completed successfully. See the independent verification addendum in the Phase 01 report.
 - No performance measurements or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Owner to independently verify the [Phase 01 criteria](docs/tasks/phase-01-infrastructure.md), review evidence and repeat Docker build/smoke with the accessible proxy. Stop before Phase 02 until explicitly authorized.
+Owner to confirm Phase 01 acceptance and explicitly authorize the proposed [Phase 02 task](docs/tasks/phase-02-user-management.md). Do not begin Phase 02 implementation before authorization.

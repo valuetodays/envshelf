@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-Phase 00 design baseline has been delivered. The owner authorized Phase 01 continuation; detailed implementation proposals are still subject to review. Follow docs/tasks/phase-01-infrastructure.md. Do not begin Phase 02 or claim owner acceptance of Phase 01.
+Phase 01 technical verification has passed; see docs/testing/phase-01-report.md. The proposed next task is docs/tasks/phase-02-user-management.md. Do not begin Phase 02 or claim formal owner acceptance until the owner explicitly authorizes continuation.
 
 ## Handoff
 

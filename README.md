@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-**Status:** Phase 01 infrastructure implemented, pending owner verification. This development build provides a status page, encrypted key check and SQLite infrastructure. Business features are planned.
+**Status:** Phase 01 infrastructure technically verified; owner acceptance pending. This development build provides a status page, encrypted key check and SQLite infrastructure. Business features are planned.
 
 ## Build from a clean checkout
 
@@ -119,6 +119,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Acceptance criteria](docs/testing/02-acceptance-criteria.md)
 - [Roadmap](docs/roadmap/01-development-roadmap.md)
 - [Phase 01 implementation task](docs/tasks/phase-01-infrastructure.md)
+- [Phase 01 verification report](docs/testing/phase-01-report.md)
+- [Proposed Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Progress](PROGRESS.md)
 - [Agent instructions](AGENTS.md)
 
