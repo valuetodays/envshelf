@@ -11,7 +11,7 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
-| 02 — users | HTTP origin correction implemented and verified locally, independent acceptance pending |
+| 02 — users | HTTP origin correction and hosted CI passed; NAT user-management verification passed; final independent checks pending |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
@@ -33,8 +33,9 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 - Phase 02 implemented migration 002, one-time bootstrap, authentication, sessions, equal user management, local recovery, audit events, English UI and OpenAPI. The [verification report](docs/testing/phase-02-report.md) maps all 14 checks. Clean clone of `2ac77b12bca3784ab91c2eee4cebe17b9c316949` passed Windows native smoke, Chrome, Go tests including race (88.3% aggregate statement coverage in the coverage run), local TLS proxy, Windows pseudo-console recovery and Linux amd64 cross-build. Docker execution and hosted CI remain unverified for this revision.
 - On `a6d9f68d3b60ac2f19772d931374e64c22f6753b`, hosted [CI run 49306376597](https://github.com/valuetodays/envshelf/actions/runs/49306376597) passed both Ubuntu and Windows jobs, including Chrome and Linux Docker. The owner's independent EXP-01 Docker build and smoke also passed, including sign-in after recreation without bootstrap credentials. EXP-02 initialized a healthy container on port 18080; initial Docker memory snapshot 67.12 MiB, image disk usage 38.3 MB/content size 13.1 MB. These are observations, not formal performance acceptance. NAT browser access at http://192.168.180.200:18080 loaded the page and showed Connected, but account access was rejected under the existing HTTP origin policy. The owner approved explicit HTTP origin support; section 12 of the Phase 02 task records the correction. Runtime changes and retests were pending at that checkpoint.
 - The [section 12 correction](docs/testing/phase-02-report.md#phase-02-http-origin-correction) at `d1c059922c9b3f522cbd831fbeb697a46ea112ae` adds exact HTTP origins alongside HTTPS, retains loopback defaults and derives Secure from the external scheme. A clean Windows clone passed frontend checks, Go tests including race, native smoke, Chrome on loopback and the reported VM origin through a local proxy, and Linux amd64 cross-compilation. Separate local TLS checks passed. Aggregate Go statement coverage was 88.6%. Docker, hosted CI, real NAT and Linux interactive recovery remain unverified for the correction.
+- Hosted [CI run 49311949188](https://github.com/valuetodays/envshelf/actions/runs/49311949188) on d78f5351f0ad785f26e4a6d7f99a3998d8cf23df passed Windows/Ubuntu, Chrome and Linux Docker/race. Independent NAT browser login, ordinary-user creation/sign-in, protected controls, peer management and owner-confirmed disable/session invalidation passed. The exact corrected deployed image revision was not separately attested. Password paste rejection (manual typing succeeds) and an unsuccessful initial Linux interactive recovery attempt are recorded in the Phase 02 report; causes not established. Self-credential change/restart and successful Linux interactive recovery remain to be confirmed.
 - Only the password KDF has been benchmarked. No overall performance or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Repeat Docker and NAT browser/account checks and interactive CLI recovery on the target VM. Record independent Phase 02 acceptance before any Phase 03 work.
+Complete independent self-credential change/restart and Linux interactive recovery checks; investigate the password paste observation and record limitations. Record independent Phase 02 acceptance before any Phase 03 work.
