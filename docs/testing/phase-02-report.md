@@ -235,3 +235,57 @@ The checkout advanced from `d78f535` to `66da1ccb46479a2bda95537d2bd00c95c3b27a7
 - `backend/cmd/envshelf` adds startup guidance, distinct hidden prompts, a three-attempt limit and cancellation by empty entry. Recovery releases the SQLite lock while prompting and rechecks state before writing. The Linux terminal test imports the existing BSD-3-Clause `golang.org/x/sys` v0.51.0 directly. Only its classification changed in `go.mod`. No module version, checksum or runtime dependency changed.
 - `frontend/src` and `frontend/test/browser.mjs` cover current identity, live required checks, the separate optional symbol recommendation, localized validation and keyboard paste. `deploy/smoke.ps1` and `deploy/smoke.sh` generate compliant synthetic credentials. The Docker script retains the original persistence checks and adds rejection, password change, revocation and another recreation with stale bootstrap settings.
 - Updated the README, design documents, account OpenAPI, test plan and progress. The task specification and D01–D10 remain unchanged.
+
+### Local verification of sections 13–14
+
+Tested implementation `6f843995041172bf9fcfd176f4953f6f429bf61d` from a clean local clone on Windows amd64 with Go 1.26.12, Node.js 24.24.0 and npm 11.21.3. Use `git diff --name-status 66da1cc 6f84399` for the file list. The follow-up commit records verification only.
+
+```powershell
+$dir = [IO.Directory]::CreateTempSubdirectory('envshelf-correction-').FullName
+git clone --no-local . $dir
+Set-Location $dir
+git rev-parse HEAD
+git status --porcelain
+Set-Location frontend
+npm.cmd ci --offline --no-audit --registry=https://registry.npmjs.org
+npm.cmd run typecheck
+npm.cmd run build
+Set-Location ..
+go mod verify
+go mod tidy -diff
+gofmt -l backend
+go vet ./...
+go test -count=1 ./...
+go test -race -count=1 ./...
+go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
+./bin/envshelf.exe version
+./bin/envshelf.exe --help
+pwsh -NoProfile -File deploy/smoke.ps1 -Binary bin/envshelf.exe
+Set-Location frontend
+npm.cmd run test:browser
+Set-Location ..
+actionlint
+& 'D:/ws/Scoop/apps/git/current/bin/bash.exe' -n deploy/smoke.sh
+$env:GOOS = 'linux'
+$env:CGO_ENABLED = '0'
+go build -mod=readonly -trimpath -o bin/envshelf ./backend/cmd/envshelf
+go test -c -o bin/recovery-linux.test ./backend/cmd/envshelf
+git status -sb
+gitleaks git --log-opts='66da1cc..HEAD' --redact --no-banner
+```
+
+The commands above passed using the populated npm cache. Formatting and tidy produced no changes. Six Go packages passed both runs. The embedded UI package has no standalone tests. The native smoke passed all startup, health, database digest and log checks. Additional workspace checks passed `git diff --check` and Linux-targeted `go vet ./...`. An inline PyYAML 6.0.1 check resolved OpenAPI references, checked the credential schema bindings and compared error codes with Go and the English message keys. The initial staged Gitleaks scan flagged a synthetic test literal. Naming that fixture also allowed an explicit log redaction check. The staged rescan and implementation commit scan found no leaks.
+
+| Criteria | Evidence for this correction |
+| --- | --- |
+| P02-AC02/03 | `TestStartupErrors` and `TestInitializeAtomicAndConcurrent` cover safe first-start failure, retries and ignored bootstrap values. `TestNewPasswordPolicy` checks 11/12/128/129 Unicode code points, 256/257 bytes, non-BMP input, each missing ASCII class, control and whitespace rejection, malformed UTF-8 and optional symbols. |
+| P02-AC04/05/07/08/09 | `TestPasswordErrors` checks authenticated failures for create, change and reset, generic login errors, malformed JSON, surrogate escapes and continued access after rejection. `TestUserAPI` retains protected-account, origin, cookie and session assertions. `TestLegacyCredential` verifies the existing hash stays unchanged through login and rename, a weak replacement fails, and a compliant change preserves exact spaces and combining marks. |
+| P02-AC10 | `TestRecoveryPrompts`, `TestRecovery`, `TestHiddenInputRejectsPipe` and `TestRecoveryRechecksState` cover distinct prompts, retries, cancellation, exhaustion, EOF, terminal errors, rejection of redirected input, key checks, state changes while unlocked, audit rollback and successful revocation. Linux `TestHiddenTerminalInput` cross-compiled only. |
+| P02-AC11 | Chrome passed on default loopback and the explicit LAN origin via the existing local proxy. Both ordinary and protected accounts showed read-only usernames before and after self-rename. Add, reset and self-change showed live required and optional checks. Wrong current passwords, invalid usernames and weak new passwords produced distinct messages. |
+| P02-AC12/13/14 | The full Go suite includes audit and storage regression tests. Native smoke, Windows browser checks, Linux cross-build and Bash syntax passed. Container and hosted CI results remain outstanding for this revision. |
+
+**Clipboard investigation.** The Chrome tests use keyboard copy and paste with synthetic punctuation, Chinese characters, a supplementary symbol, a decomposed accent and surrounding spaces. Exact input, reset and subsequent login passed. Pasted line breaks triggered an explicit rejection without inserting a shortened password. The original failure with a reportedly valid password did not recur. Its cause remains unknown.
+
+**Upgrade and recovery exercise.** A temporary Python 3.12.7 harness used the backend from `git archive 66da1cc backend go.mod go.sum` with the current embedded assets to create a disposable database using a lowercase hexadecimal credential. The corrected binary signed in, renamed ID 1 and changed the password using that legacy current password. Restarting with stale bootstrap values preserved the new credentials and rejected the old password. A Windows pseudo-console using external pywinpty 3.0.2 verified empty-entry cancellation and unchanged session access. A second run rejected a short input, rejected a mismatch, accepted a matching pair on the third attempt, showed no credential echo, revoked the old session and allowed sign-in after restart.
+
+**Remaining checks.** Docker was unavailable and the WSL service was disabled. The new curl assertions passed separately against the native server with a temporary synthetic cookie jar because Windows curl could not open Git Bash process substitution. This exercise omitted container operations and recreation. No Linux execution, real NAT rerun or hosted CI result is claimed. On a disposable Linux deployment run `bash deploy/smoke.sh` and `go test -count=1 ./backend/cmd/envshelf` after the frontend build. Repeat section D with the same original volume and key. Confirm self-rename identity, legitimate paste and login after a password change and restart. With the service stopped, check cancellation, invalid and mismatched entries, hidden successful recovery and session revocation after restart. Record independent acceptance before Phase 03.
