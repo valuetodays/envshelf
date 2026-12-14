@@ -10,7 +10,7 @@ Phase 01 design sections describe implemented behavior. Later sections remain pr
 | Phase | Status |
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
-| 01 — foundations | Implemented and verified locally on Windows, Docker unverified, owner acceptance pending |
+| 01 — foundations | Implemented; Windows local and hosted Linux/Windows CI passed at f42822c; owner Docker retest pending |
 | 02 — users | Not started |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
@@ -27,9 +27,10 @@ Phase 01 design sections describe implemented behavior. Later sections remain pr
 - Go service, SQLite migrations and master key verification, embedded Vue status page, Docker packaging and CI implemented. See the [build instructions](README.md) and [configuration](docs/design/07-configuration.md).
 - Phase 01 implementation `02d1829ca528e052a03bbaf03a32e41dd881fdaa`, based on `92e1f4dc1a98de480fbed2d10ebe712fc0a727f4`. A clean local clone rejected a backend-only build and then passed frontend-first installation, type checking, build, Go formatting, vet, normal and race tests, native smoke and Linux amd64 cross-build. Windows amd64 coverage was 89.0% across packages.
 - The browser showed Connected and the native CLI and health checks passed. Invalid key inputs failed, and rejected database starts preserved the file. Gitleaks found no leaks. See the report for exact commands, tests, hashes and limitations.
-- P01-AC13 is open. Docker was unavailable locally. Linux execution and hosted GitHub Actions remain unverified.
+- Hosted [Foundation CI run 49288329564](https://github.com/valuetodays/envshelf/actions/runs/49288329564) on `f42822c089a57c4dac2fd3ebc4f6ed38eeb41054` passed both Ubuntu and Windows jobs, including Linux native smoke and Docker build/recreation. The original developer report remains historical evidence.
+- Owner Ubuntu build stalled during Go module download. Host probes: proxy.golang.org timed out after 10 seconds; goproxy.cn returned HTTP 200. Added optional build-time GOPROXY to Docker and Compose, with download tracing and unchanged integrity verification. This follow-up is not yet runtime-verified; owner rerun and CI on the new revision remain pending.
 - No performance measurements or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Owner to independently verify the [Phase 01 criteria](docs/tasks/phase-01-infrastructure.md), review evidence and resolve the Docker verification gap. Stop before Phase 02 until explicitly authorized.
+Owner to independently verify the [Phase 01 criteria](docs/tasks/phase-01-infrastructure.md), review evidence and repeat Docker build/smoke with the accessible proxy. Stop before Phase 02 until explicitly authorized.

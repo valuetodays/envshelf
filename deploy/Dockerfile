@@ -8,11 +8,12 @@ RUN npm run typecheck && npm run build
 
 FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 WORKDIR /src
+ARG GOPROXY=https://proxy.golang.org,direct
 COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+RUN GOPROXY="${GOPROXY}" go mod download -x && go mod verify
 COPY backend/ backend/
 COPY --from=ui /src/backend/internal/webui/dist backend/internal/webui/dist
-RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /envshelf ./backend/cmd/envshelf
+RUN GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -mod=readonly -trimpath -o /envshelf ./backend/cmd/envshelf
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN addgroup -g 10001 envshelf && adduser -D -H -u 10001 -G envshelf envshelf \

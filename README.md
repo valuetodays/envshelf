@@ -73,6 +73,18 @@ curl -fsS http://127.0.0.1:8080/healthz
 docker compose -f deploy/compose.yaml down
 ```
 
+### Go dependency download troubleshooting
+
+The Docker build defaults to the standard Go module proxy. If the build stalls at dependency download, cancel it and use plain progress output. In a network where the default proxy is unreachable, an operator may select an accessible trusted HTTPS module proxy, for example:
+
+```sh
+export GOPROXY=https://goproxy.cn,direct
+docker build --progress=plain --build-arg GOPROXY="$GOPROXY" -f deploy/Dockerfile -t envshelf:dev .
+bash deploy/smoke.sh
+```
+
+The Compose build (including the smoke test) inherits the exported GOPROXY. Unset it to restore the default. This setting is build-time only and does not change the runtime image configuration. Module download tracing is enabled; do not include credentials in the proxy URL. Go checksum database defaults, go.sum and go mod verify remain unchanged. If downloads or checksum lookups fail, inspect the detailed error rather than disabling integrity checks.
+
 Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. Use a trusted HTTPS reverse proxy for network access. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
 
 ## Planned features

@@ -17,6 +17,10 @@ The [Dockerfile](../../deploy/Dockerfile) sets `/data` and `0.0.0.0:8080` inside
 
 Restrict direct HTTP access to a trusted network. Terminate HTTPS at a reverse proxy forwarding the original paths to the loopback port. No forwarded identity or scheme headers are trusted. No public origin is needed for the status page. Allow at least 15 seconds for termination. See the [run commands](../../README.md).
 
+## Build-time network configuration
+
+The Dockerfile accepts the optional GOPROXY build argument (default https://proxy.golang.org,direct). Compose forwards the host GOPROXY variable with the same default, including during container smoke tests. This is not an EnvShelf runtime setting; it applies only in the Go build stage. Dependency download traces are enabled and checksum verification remains enabled. Do not put secrets in build arguments. See the README for network troubleshooting.
+
 ## Failure handling
 
 1. Stop all instances. Confirm the intended directory, volume, file permissions and original key source without displaying its contents. An occupied port can fail after database initialization. Retry with the same key.
