@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
-import { Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
+import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
@@ -25,6 +25,33 @@ const target = ref<User>()
 const username = ref('')
 const password = ref('')
 const current = ref('')
+const setsPassword = computed(() => ['create', 'reset', 'changePassword'].includes(action.value))
+const encoder = new TextEncoder()
+const controls = /\p{Cc}/u
+const rules = computed(() => {
+  const value = password.value
+  const length = [...value].length
+  return {
+    password_length: length >= 12 && length <= 128,
+    password_bytes: encoder.encode(value).length <= 256,
+    password_upper: /[A-Z]/.test(value),
+    password_lower: /[a-z]/.test(value),
+    password_digit: /[0-9]/.test(value),
+    password_control: !controls.test(value),
+    password_blank: /[^\p{White_Space}]/u.test(value),
+  }
+})
+const hasSymbol = computed(() => /[\p{P}\p{S}]/u.test(password.value))
+
+function checkPaste(event: ClipboardEvent) {
+  // Single-line password fields silently discard pasted CR/LF.
+  if (controls.test(event.clipboardData?.getData('text/plain') ?? '')) {
+    event.preventDefault()
+    error.value = t('errors.password_control')
+  } else {
+    error.value = ''
+  }
+}
 
 async function check() {
   status.value = 'checking'
@@ -62,7 +89,10 @@ async function run(task: () => Promise<void>) {
   try {
     await task()
   } catch (e) {
-    const key = e instanceof Error ? 'errors.' + e.message : ''
+    let key = e instanceof Error ? 'errors.' + e.message : ''
+    if (key === 'errors.invalid_credentials' && editing.value) {
+      key = 'errors.current_password'
+    }
     if (key === 'errors.invalid_session') {
       signedOut()
       if (starting.value) {
@@ -117,6 +147,13 @@ async function edit(next: Action, user?: User) {
 }
 
 function save() {
+  if (setsPassword.value) {
+    const failed = Object.entries(rules.value).find(([, met]) => !met)
+    if (failed) {
+      error.value = t('errors.' + failed[0])
+      return
+    }
+  }
   run(async () => {
     const name = username.value
     const secret = password.value
@@ -186,7 +223,7 @@ onMounted(() => {
       <form v-if="!me" @submit.prevent="login">
         <h1>{{ t('login') }}</h1>
         <label>{{ t('username') }}<input v-model="username" autocomplete="username" required maxlength="32" /></label>
-        <label>{{ t('password') }}<input v-model="password" type="password" required autocomplete="current-password" /></label>
+        <label>{{ t('password') }}<input v-model="password" type="password" required autocomplete="current-password" @paste="checkPaste" @input="error = ''" /></label>
         <NButton attr-type="submit" type="primary" size="large" :loading="busy">{{ t('login') }}</NButton>
       </form>
       <template v-else-if="page === 'overview'">
@@ -241,17 +278,37 @@ onMounted(() => {
       <p v-if="target">{{ t('forUser', { name: target.username }) }}</p>
       <p v-if="action === 'remove'">{{ t('confirmDelete') }}</p>
       <p v-if="action === 'disable'">{{ t('confirmDisable') }}</p>
+      <label v-if="action === 'changeName'">
+        {{ t('currentUsername') }}<input :value="me?.username" readonly autocomplete="username" />
+      </label>
       <p v-if="['changeName','changePassword'].includes(action)">
-        <label>{{ t('currentPassword') }}<input v-model="current" type="password" required autocomplete="current-password" /></label>
+        <label>{{ t('currentPassword') }}<input v-model="current" type="password" required autocomplete="current-password" @paste="checkPaste" @input="error = ''" /></label>
       </p>
       <label v-if="['create','rename','changeName'].includes(action)">
-        {{ t('newUsername') }}<input v-model="username" required maxlength="32" autocomplete="off" />
+        {{ t('newUsername') }}<input v-model="username" required autocomplete="off" @input="error = ''" />
         <small>{{ t('nameHint') }}</small>
       </label>
-      <label v-if="['create','reset','changePassword'].includes(action)">
-        {{ t('newPassword') }}<input v-model="password" type="password" required autocomplete="new-password" />
-        <small>{{ t('passwordHint') }}</small>
-      </label>
+      <div v-if="setsPassword">
+        <label>
+          {{ t('newPassword') }}
+          <input v-model="password" type="password" required autocomplete="new-password"
+            aria-describedby="password-rules" @paste="checkPaste" @input="error = ''" />
+        </label>
+        <div id="password-rules" aria-live="polite">
+          <strong>{{ t('required') }}</strong>
+          <ul>
+            <li v-for="(met, key) in rules" :key="key" :class="{ met }">
+              <component :is="met ? Check : Circle" role="img" :aria-label="t(met ? 'met' : 'unmet')" />
+              {{ t('errors.' + key) }}
+            </li>
+          </ul>
+          <strong>{{ t('recommended') }}</strong>
+          <div :class="{ met: hasSymbol }">
+            <component :is="hasSymbol ? Check : Circle" role="img" :aria-label="t(hasSymbol ? 'met' : 'unmet')" />
+            {{ t('special') }}
+          </div>
+        </div>
+      </div>
       <p v-if="['reset','changePassword'].includes(action)">{{ t('signOutWarning') }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions">

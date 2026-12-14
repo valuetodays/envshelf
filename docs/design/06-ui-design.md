@@ -8,6 +8,8 @@ The single status page displays the product name, description, development versi
 
 The English Vue application checks the current session on mount. Signed-out visitors see Sign in with a backend health indicator. Signed-in visitors see Overview with version and health, Settings → Users and My account. The user list marks protected, current and disabled accounts. Controls for other ordinary users open native modal dialogs, including confirmations for reset, disable and delete. Escape cancels while idle. Password fields use current-password or new-password autocomplete. The application clears password state after requests and on dismissal. Credentials never go into web storage or URLs. An invalid session returns the user to sign-in. Password changes also sign the user out. No onboarding step is required.
 
+Change username displays the signed-in username in a read-only field. Reopening the dialog reflects a successful rename. Add user, Change password and Reset password share a live checklist for [mandatory requirements](05-security-design.md#new-and-existing-passwords) and a separate optional symbol recommendation. Each item has a labeled status icon. Local checks help correct the entry before submission. Server validation remains authoritative. Password fields accept native paste and reject pasted control characters with a message before single-line inputs can discard line breaks. Sign-in and current-password fields have no new-password checklist.
+
 ## Future UI proposals
 
 English first; all UI strings use translation keys. Desktop-first responsive layout with accessible keyboard/focus controls. No need for a multi-language selector in first release.

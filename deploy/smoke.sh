@@ -3,7 +3,7 @@
 set -euo pipefail
 scratch=$(mktemp -d)
 export ENVSHELF_USERNAME=smoke
-initial_password=$(openssl rand -hex 24)
+initial_password=Aa1$(openssl rand -hex 24)
 export ENVSHELF_PASSWORD="$initial_password"
 export ENVSHELF_ORIGIN=''
 export ENVSHELF_MASTER_KEY_FILE="$scratch/key"
@@ -35,9 +35,44 @@ test "$first" != "$("${compose[@]}" ps -q envshelf)"
 verify
 test "$before" = "$("${compose[@]}" exec -T envshelf sha256sum /data/envshelf.db)"
 # Authenticate only after the byte-for-byte persistence check. Login writes a session.
-printf '{"username":"smoke","password":"%s"}' "$initial_password" |
-  curl -fsS -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' \
-    --data-binary @- http://127.0.0.1:8080/api/v1/auth/login |
-  grep -q '"id":1,'
+origin=http://127.0.0.1:8080
+api="$origin/api/v1"
+headers=(-H "Origin: $origin" -H 'Content-Type: application/json')
+login() {
+  local password=$1
+  shift
+  printf '{"username":"smoke","password":"%s"}' "$password" |
+    curl -sS "${headers[@]}" --data-binary @- "$api/auth/login" "$@"
+}
+login "$initial_password" -f | grep -q '"id":1,'
 echo 'Docker health, UID, graceful stop and persistence verified.'
 echo 'Original sign-in verified after recreation without bootstrap credentials.'
+
+# Keep credentials out of curl arguments and the session cookie in memory.
+cookies=$(login "$initial_password" -f -c - -o /dev/null)
+reject_password() {
+  local result
+  result=$(printf '{"username":"test","password":"%s"}' "$1" |
+    curl -sS "${headers[@]}" -b <(printf '%s\n' "$cookies") --data-binary @- "$api/users" -w '%{http_code}')
+  test "$result" = "$(printf '{"code":"%s"}\n400' "$2")"
+}
+reject_password 'Aa1short' password_length
+reject_password "Aa1$(printf '%0126d' 0)" password_length
+reject_password "Aa1xy$(printf '🔐%.0s' {1..63})" password_bytes
+reject_password 'synthetic-123' password_upper
+reject_password 'SYNTHETIC-123' password_lower
+reject_password 'synthetic-Abc' password_digit
+reject_password 'synthetic-A1\n' password_control
+reject_password '            ' password_blank
+changed_password="Aa1!$(openssl rand -hex 24)"
+status=$(printf '{"currentPassword":"%s","password":"%s"}' "$initial_password" "$changed_password" |
+  curl -fsS "${headers[@]}" -b <(printf '%s\n' "$cookies") -X PUT --data-binary @- "$api/auth/password" -o /dev/null -w '%{http_code}')
+test "$status" = 204
+test "$(curl -sS -b <(printf '%s\n' "$cookies") "$api/auth/me" -o /dev/null -w '%{http_code}')" = 401
+export ENVSHELF_USERNAME=smoke
+export ENVSHELF_PASSWORD="$initial_password"
+"${compose[@]}" up -d --force-recreate --wait --wait-timeout 90
+verify
+test "$(login "$initial_password" -o /dev/null -w '%{http_code}')" = 401
+login "$changed_password" -f | grep -q '"id":1,'
+echo 'Password policy, revocation and changed login after recreation verified.'

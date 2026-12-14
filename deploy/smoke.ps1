@@ -9,7 +9,7 @@ $random = [System.Security.Cryptography.RandomNumberGenerator]
 $key = [Convert]::ToBase64String($random::GetBytes(32))
 $other = [Convert]::ToBase64String($random::GetBytes(32))
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-$password = [Convert]::ToBase64String($random::GetBytes(24))
+$password = 'Aa1' + [Convert]::ToBase64String($random::GetBytes(24))
 $listener.Start()
 $address = $listener.LocalEndpoint.ToString()
 $listener.Stop()

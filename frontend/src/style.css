@@ -51,3 +51,9 @@ section strong { margin-right: auto; }
 dialog .actions { justify-content: flex-end; }
 svg.lucide:not(.logo svg) { width: 16px; height: 16px; }
 .n-button__content { gap: 6px; }
+input[readonly] { background: #f5f8f7; color: #405851; }
+#password-rules { margin-top: 10px; font-size: 13px; }
+#password-rules ul { padding: 0; margin: 2px 0 8px; }
+#password-rules :is(li, div) { display: flex; align-items: baseline; gap: 7px; padding-block: 1px; }
+#password-rules svg { flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+#password-rules .met { color: #106753; }

@@ -38,7 +38,9 @@ With Google Chrome installed, run `npm run test:browser` in `frontend` after the
 
 Supply both on first startup, including an upgrade from Phase 01. Use your original data directory and master key on upgrade. Keep deployment secrets private and out of source control, shell history and logs. You may leave both settings configured. There is no Setup page or API and no mandatory credential change.
 
-Usernames are case-sensitive, 3–32 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. Choose a strong password of 12–128 characters, at most 256 UTF-8 bytes, without control characters or all-whitespace input.
+Usernames are case-sensitive, 3–32 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit.
+
+New passwords must contain 12–128 Unicode code points and fit within 256 UTF-8 bytes. Include at least one ASCII uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). Control characters and whitespace-only passwords are invalid. Special characters are recommended but optional. EnvShelf preserves spaces, case and Unicode spelling. Existing passwords still work for sign-in and account changes without a forced reset.
 
 All users can change their own credentials in **My account** with their current password. **Settings → Users** lets everyone manage other ordinary accounts. ID 1 is protected. If its password is lost, stop the service and use [offline recovery](docs/design/07-configuration.md#offline-password-recovery) with `envshelf user reset-password --id 1`.
 

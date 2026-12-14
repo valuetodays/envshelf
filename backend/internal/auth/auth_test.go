@@ -13,8 +13,8 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
-const fixture = "synthetic-credential-42"
-const updated = "second-synthetic-value"
+const fixture = "synthetic-Credential-42"
+const updated = "second-Synthetic-value2"
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -62,12 +62,12 @@ func TestPolicy(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"", "short", strings.Repeat(" ", 12), fixture + "\n", fixture + "\x00", strings.Repeat("x", 129), strings.Repeat("字", 86), fixture + "\xff"} {
-		if validPassword(p) {
+		if credentialBounds(p) == nil {
 			t.Fatal("invalid password accepted")
 		}
 	}
 	for _, p := range []string{" 0123456789 ", strings.Repeat("x", 128), strings.Repeat("é", 128)} {
-		if !validPassword(p) {
+		if credentialBounds(p) != nil {
 			t.Fatal("valid password rejected")
 		}
 	}
@@ -82,6 +82,81 @@ func TestPolicy(t *testing.T) {
 	}
 }
 
+func TestNewPasswordPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		password string
+		want     error
+	}{
+		{"Aa1" + strings.Repeat("a", 8), ErrPasswordLength},
+		{"Aa1" + strings.Repeat("a", 9), nil},
+		{"Aa1" + strings.Repeat("a", 125), nil},
+		{"Aa1" + strings.Repeat("a", 126), ErrPasswordLength},
+		{"Aa1" + strings.Repeat("🔐", 8), ErrPasswordLength},
+		{"Aa1" + strings.Repeat("🔐", 9), nil},
+		{"Aa1x" + strings.Repeat("🔐", 63), nil},
+		{"Aa1xy" + strings.Repeat("🔐", 63), ErrPasswordBytes},
+		{"abcdefghi12Ä", ErrPasswordUpper},
+		{"ABCDEFGHI12ä", ErrPasswordLower},
+		{"Abcdefghijk１", ErrPasswordDigit},
+		{strings.Repeat("　", 12), ErrPasswordBlank},
+		{fixture + "\xff", ErrPasswordEncoding},
+		{fixture + "\t", ErrPasswordControl},
+		{fixture + "\x00", ErrPasswordControl},
+		{fixture + "\u0085", ErrPasswordControl},
+		{" Aa1#中文e\u0301🔐$ ", nil},
+	} {
+		if err := ValidateNewPassword(tc.password); err != tc.want {
+			t.Fatalf("policy returned %v, want %v", err, tc.want)
+		}
+	}
+}
+
+func TestLegacyCredential(t *testing.T) {
+	s := setup(t)
+	const legacy = "legacy password"
+	// Simulate a stored hash created before the class requirements.
+	hash := hashPassword(legacy)
+	exec(t, s.db, "UPDATE users SET password_hash=? WHERE id=?", hash, 1)
+	t.Setenv("ENVSHELF_PASSWORD", legacy)
+	check(t, Initialize(s.db))
+	_, token, err := s.Login("", "first", legacy)
+	check(t, err)
+	name := "renamed"
+	check(t, s.ChangeOwn(token, legacy, &name, nil))
+	weak := legacy
+	if s.ChangeOwn(token, legacy, nil, &weak) != ErrPasswordUpper {
+		t.Fatal("legacy credential allowed as a new password")
+	}
+	count(t, s.db, "SELECT count(*) FROM users WHERE password_hash=?", 1, hash)
+	next := " Aa1#中文e\u0301🔐$ "
+	check(t, s.ChangeOwn(token, legacy, nil, &next))
+	if _, err := s.Me(token); err != ErrSession {
+		t.Fatal("session survived password change")
+	}
+	for _, wrong := range []string{legacy, strings.TrimSpace(next), strings.ReplaceAll(next, "e\u0301", "é")} {
+		if _, _, err := s.Login("", name, wrong); err != ErrCredentials {
+			t.Fatal("old or transformed password accepted")
+		}
+	}
+	_, _, err = s.Login("", name, next)
+	check(t, err)
+}
+
+func TestRecoveryRechecksState(t *testing.T) {
+	s := setup(t)
+	err := Recover(s.db, func() ([]byte, error) {
+		if s.db.Stats().InUse != 0 {
+			t.Fatal("database held while prompting")
+		}
+		exec(t, s.db, "UPDATE system_metadata SET value=? WHERE key=?", []byte{0}, marker)
+		return []byte(updated), nil
+	})
+	if err != ErrState {
+		t.Fatal("recovery ignored changed state")
+	}
+	count(t, s.db, "SELECT count(*) FROM activity_events WHERE action=?", 0, "recover")
+}
+
 func BenchmarkPassword(b *testing.B) {
 	for b.Loop() {
 		hashPassword(fixture)
@@ -91,7 +166,7 @@ func BenchmarkPassword(b *testing.B) {
 func TestInitializeAtomicAndConcurrent(t *testing.T) {
 	dir := t.TempDir()
 	db := openTest(t, dir)
-	for _, pair := range [][2]string{{"", fixture}, {"first", ""}, {"invalid name", fixture}, {"first", "short"}} {
+	for _, pair := range [][2]string{{"", fixture}, {"first", ""}, {"invalid name", fixture}, {"first", "legacy-password"}, {"first", "short"}} {
 		t.Setenv("ENVSHELF_USERNAME", pair[0])
 		t.Setenv("ENVSHELF_PASSWORD", pair[1])
 		if Initialize(db) != ErrInvalid {

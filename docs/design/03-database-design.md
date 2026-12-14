@@ -17,7 +17,7 @@ The [initial migration](../../backend/internal/storage/migrations/001_foundation
 
 Migration 002 inserts a pending marker (one zero byte). A separate immediate transaction after key verification and migration checks this marker and the absence of users, history, user sequence and sessions. Only then does it read the bootstrap environment. It commits enabled ID 1, the completed marker (one byte of value 1) and the initialization event together. Failure leaves a retryable pending database. A missing or invalid marker, inconsistent pending state, or missing, disabled or malformed initialized ID 1 fails closed. A valid hash format cannot detect substitution of another well-formed hash by someone with host write access.
 
-Session validation and account writes share the immediate transaction, including revocation and audit. Expired sessions fail at read time and are removed on successful login. Password recovery opens only an existing, key-verified, current schema in read/write mode after read-only verification. It never creates or migrates.
+Session validation and account writes share the immediate transaction, including revocation and audit. Expired sessions fail at read time and are removed on successful login. Password recovery opens only an existing, key-verified, current schema in read/write mode after read-only verification. It never creates or migrates. Recovery releases its initial transaction before prompting, then checks the marker and protected account again in the transaction that updates the hash, revokes sessions and records the operator event.
 
 ## Future schema proposals
 

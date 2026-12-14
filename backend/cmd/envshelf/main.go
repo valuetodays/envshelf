@@ -17,7 +17,6 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/httpapi"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 	"github.com/valuetodays/envshelf/backend/internal/webui"
-	"golang.org/x/term"
 )
 
 const usage = "Usage: envshelf serve | version | --help | user reset-password --id 1"
@@ -28,12 +27,7 @@ func main() {
 
 func run(args []string, out, errOut io.Writer) int {
 	if slices.Equal(args, []string{"user", "reset-password", "--id", "1"}) {
-		return recoverPassword(errOut, func() ([]byte, error) {
-			fmt.Fprint(errOut, "Enter new password (same value twice): ")
-			password, err := term.ReadPassword(int(os.Stdin.Fd()))
-			fmt.Fprintln(errOut)
-			return password, err
-		})
+		return recoverPassword(errOut, hiddenReader(os.Stdin))
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(errOut, usage)
@@ -59,6 +53,8 @@ func run(args []string, out, errOut io.Writer) int {
 		if err := auth.Initialize(db); err != nil {
 			if errors.Is(err, auth.ErrInvalid) {
 				fmt.Fprintln(errOut, "First start requires valid ENVSHELF_USERNAME and ENVSHELF_PASSWORD.")
+				fmt.Fprintln(errOut, "Username: 3–32 case-sensitive ASCII letters, digits, dots, underscores or hyphens. Start with a letter or digit.")
+				fmt.Fprintln(errOut, passwordRules)
 			} else {
 				fmt.Fprintln(errOut, "Account verification or initialization failed.")
 			}
@@ -83,25 +79,5 @@ func run(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, usage)
 		return 2
 	}
-	return 0
-}
-
-func recoverPassword(out io.Writer, read func() ([]byte, error)) int {
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintln(out, err)
-		return 1
-	}
-	db, err := storage.OpenExisting(cfg.DataDir, cfg.Key)
-	if err != nil {
-		fmt.Fprintln(out, "Cannot verify existing database with the configured key.")
-		return 1
-	}
-	defer db.Close()
-	if err := auth.Recover(db, read); err != nil {
-		fmt.Fprintln(out, "Recovery failed. Check account state, terminal and matching passwords.")
-		return 1
-	}
-	fmt.Fprintln(out, "Password reset for ID 1. Sessions revoked.")
 	return 0
 }

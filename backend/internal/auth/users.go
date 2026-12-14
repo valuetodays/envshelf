@@ -4,7 +4,7 @@ import "database/sql"
 
 func available(tx *sql.Tx, name string, id int64) error {
 	if !usernamePattern.MatchString(name) {
-		return ErrInvalid
+		return ErrUsername
 	}
 	var taken bool
 	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM users WHERE username=? AND id<>?)", name, id).Scan(&taken); err != nil {
@@ -22,8 +22,8 @@ func revoke(tx *sql.Tx, id int64) error {
 }
 
 func setPassword(tx *sql.Tx, id int64, password string, now int64) error {
-	if !validPassword(password) {
-		return ErrInvalid
+	if err := ValidateNewPassword(password); err != nil {
+		return err
 	}
 	if _, err := tx.Exec("UPDATE users SET password_hash=?,updated_at=? WHERE id=?", hashPassword(password), now, id); err != nil {
 		return err
@@ -55,7 +55,7 @@ func (s *Service) ChangeOwn(token, current string, username, password *string) e
 		if password != nil {
 			action = "change_password"
 		}
-		if !validPassword(current) || !matches(hash, current) {
+		if credentialBounds(current) != nil || !matches(hash, current) {
 			return finish(tx, now, u, action, u.ID, ErrCredentials)
 		}
 		var err error
@@ -74,8 +74,8 @@ func (s *Service) ChangeOwn(token, current string, username, password *string) e
 func (s *Service) Create(token, name, password string) (User, error) {
 	var u User
 	err := s.authorized(token, func(tx *sql.Tx, actor User, now int64) error {
-		if !validPassword(password) {
-			return ErrInvalid
+		if err := ValidateNewPassword(password); err != nil {
+			return err
 		}
 		if err := available(tx, name, 0); err != nil {
 			return err

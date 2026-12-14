@@ -127,7 +127,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Credentials' }
+            schema: { $ref: '#/components/schemas/CreateUser' }
       responses:
         '200':
           description: Success
@@ -224,7 +224,10 @@ components:
             properties:
               code:
                 type: string
-                enum: [invalid_input, invalid_credentials, invalid_session, forbidden, user_not_found, username_taken, rate_limited, internal_error]
+                enum: [invalid_input, invalid_username, invalid_credentials, invalid_session,
+                       password_bytes, password_encoding, password_control, password_length,
+                       password_blank, password_upper, password_lower, password_digit,
+                       forbidden, user_not_found, username_taken, rate_limited, internal_error]
   schemas:
     Username:
       type: string
@@ -235,7 +238,14 @@ components:
       writeOnly: true
       minLength: 12
       maxLength: 128
-      description: At most 256 UTF-8 bytes, no control characters or all-whitespace values
+      description: 12–128 Unicode code points, at most 256 UTF-8 bytes, no control characters or all-whitespace values. Spaces and case are preserved.
+    NewPassword:
+      allOf:
+        - $ref: '#/components/schemas/Password'
+        - pattern: '[A-Z]'
+        - pattern: '[a-z]'
+        - pattern: '[0-9]'
+      description: Include an ASCII uppercase letter, lowercase letter and digit. A special character is optional and recommended.
     User:
       type: object
       additionalProperties: false
@@ -254,6 +264,13 @@ components:
       properties:
         username: { $ref: '#/components/schemas/Username' }
         password: { $ref: '#/components/schemas/Password' }
+    CreateUser:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        password: { $ref: '#/components/schemas/NewPassword' }
     ChangeUsername:
       type: object
       additionalProperties: false
@@ -267,13 +284,13 @@ components:
       required: [currentPassword, password]
       properties:
         currentPassword: { $ref: '#/components/schemas/Password' }
-        password: { $ref: '#/components/schemas/Password' }
+        password: { $ref: '#/components/schemas/NewPassword' }
     Reset:
       type: object
       additionalProperties: false
       required: [password]
       properties:
-        password: { $ref: '#/components/schemas/Password' }
+        password: { $ref: '#/components/schemas/NewPassword' }
     Update:
       type: object
       additionalProperties: false

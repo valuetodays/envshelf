@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode"
@@ -14,12 +15,56 @@ import (
 
 var usernamePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$")
 
-func validPassword(p string) bool {
-	if len(p) > 256 || !utf8.ValidString(p) || strings.TrimSpace(p) == "" || strings.IndexFunc(p, unicode.IsControl) >= 0 {
-		return false
+var (
+	ErrUsername         = errors.New("invalid_username")
+	ErrPasswordBytes    = errors.New("password_bytes")
+	ErrPasswordEncoding = errors.New("password_encoding")
+	ErrPasswordLength   = errors.New("password_length")
+	ErrPasswordControl  = errors.New("password_control")
+	ErrPasswordBlank    = errors.New("password_blank")
+	ErrPasswordUpper    = errors.New("password_upper")
+	ErrPasswordLower    = errors.New("password_lower")
+	ErrPasswordDigit    = errors.New("password_digit")
+)
+
+// Preserve the original input bounds for login and current-password checks.
+func credentialBounds(p string) error {
+	switch {
+	case len(p) > 256:
+		return ErrPasswordBytes
+	case !utf8.ValidString(p):
+		return ErrPasswordEncoding
+	case strings.IndexFunc(p, unicode.IsControl) >= 0:
+		return ErrPasswordControl
 	}
-	n := utf8.RuneCountInString(p)
-	return n >= 12 && n <= 128
+	if n := utf8.RuneCountInString(p); n < 12 || n > 128 {
+		return ErrPasswordLength
+	}
+	if strings.TrimSpace(p) == "" {
+		return ErrPasswordBlank
+	}
+	return nil
+}
+
+func ValidateNewPassword(p string) error {
+	if err := credentialBounds(p); err != nil {
+		return err
+	}
+	var upper, lower, digit bool
+	for _, r := range p {
+		upper = upper || ('A' <= r && r <= 'Z')
+		lower = lower || ('a' <= r && r <= 'z')
+		digit = digit || ('0' <= r && r <= '9')
+	}
+	switch {
+	case !upper:
+		return ErrPasswordUpper
+	case !lower:
+		return ErrPasswordLower
+	case !digit:
+		return ErrPasswordDigit
+	}
+	return nil
 }
 
 const profile = "$argon2id$v=19$m=65536,t=3,p=4$"

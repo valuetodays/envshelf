@@ -30,7 +30,6 @@ func TestCLI(t *testing.T) {
 
 func TestStartupErrors(t *testing.T) {
 	t.Setenv("ENVSHELF_USERNAME", "synthetic")
-	t.Setenv("ENVSHELF_PASSWORD", "synthetic-fixture")
 	t.Setenv("ENVSHELF_ORIGIN", "")
 	dir := t.TempDir()
 	t.Setenv("ENVSHELF_DATA_DIR", dir)
@@ -44,6 +43,21 @@ func TestStartupErrors(t *testing.T) {
 	}
 	defer ln.Close()
 	t.Setenv("ENVSHELF_LISTEN_ADDR", ln.Addr().String())
+	t.Setenv("ENVSHELF_MASTER_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	for _, password := range []string{"", "synthetic-invalid"} {
+		t.Setenv("ENVSHELF_PASSWORD", password)
+		var buf bytes.Buffer
+		if run([]string{"serve"}, &buf, &buf) != 1 || strings.Contains(buf.String(), "synthetic") {
+			t.Fatal("unsafe first-start failure")
+		}
+		for _, hint := range []string{"ENVSHELF_USERNAME", "ENVSHELF_PASSWORD", "3–32", "12–128", "256 UTF-8", "A–Z", "a–z", "0–9", "control", "optional"} {
+			if !strings.Contains(buf.String(), hint) {
+				t.Fatalf("missing first-start guidance for %s", hint)
+			}
+		}
+	}
+	const fixture = "synthetic-A1fixture"
+	t.Setenv("ENVSHELF_PASSWORD", fixture)
 	for _, tc := range []struct{ key, prefix string }{
 		{"synthetic", "invalid master key"},
 		{base64.StdEncoding.EncodeToString(make([]byte, 32)), "Cannot listen"},
@@ -53,7 +67,7 @@ func TestStartupErrors(t *testing.T) {
 		var buf bytes.Buffer
 		code := run([]string{"serve"}, &buf, &buf)
 		msg := buf.String()
-		if code != 1 || !strings.HasPrefix(msg, tc.prefix) || strings.Contains(msg, dir) || strings.Contains(msg, tc.key) || strings.Contains(msg, ln.Addr().String()) {
+		if code != 1 || !strings.HasPrefix(msg, tc.prefix) || strings.Contains(msg, fixture) || strings.Contains(msg, dir) || strings.Contains(msg, tc.key) || strings.Contains(msg, ln.Addr().String()) {
 			t.Fatal("unexpected or unsafe startup error")
 		}
 	}

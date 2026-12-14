@@ -19,8 +19,8 @@ const origin = lan ? 'http://192.168.180.200:18080' : 'http://' + address
 port.close()
 await once(port, 'close')
 const data = await mkdtemp(join(tmpdir(), 'envshelf-ui-'))
-const password = randomBytes(18).toString('hex')
-const changed = randomBytes(18).toString('hex')
+const password = 'Aa1' + randomBytes(18).toString('hex')
+const changed = ' Aa1!#$%&*+=中文🔐e\u0301' + randomBytes(18).toString('hex') + ' '
 const env = {
   ...process.env,
   ENVSHELF_DATA_DIR: data,
@@ -69,17 +69,82 @@ try {
   const visible = text => page.getByText(text, { exact: true }).first().waitFor()
   const dialog = page.getByRole('dialog')
   async function submit(name, values = []) {
-    const inputs = dialog.locator('input')
+    const inputs = dialog.locator('input:not([readonly])')
     for (const [i, value] of values.entries()) {
       await inputs.nth(i).fill(value)
     }
     await click(name, dialog)
     await dialog.waitFor({ state: 'hidden' })
   }
+  const newPassword = dialog.locator('input[autocomplete=new-password]')
+  async function paste(input, value) {
+    // Exercise Chrome's keyboard clipboard path even on insecure LAN origins.
+    await page.evaluate(() => {
+      const source = document.createElement('textarea')
+      source.id = 'synthetic-copy-source'
+      document.querySelector('dialog[open] form, main form').append(source)
+    })
+    const source = page.locator('#synthetic-copy-source')
+    await source.fill(value)
+    await source.selectText()
+    await page.keyboard.press('ControlOrMeta+c')
+    await source.evaluate(element => element.remove())
+    await input.focus()
+    await input.press('ControlOrMeta+a')
+    await input.press('ControlOrMeta+v')
+  }
+  async function checkRules() {
+    await visible('Required')
+    await visible('Recommended (optional)')
+    assert.equal(await newPassword.getAttribute('type'), 'password')
+    const mandatory = dialog.locator('#password-rules li')
+    const optional = dialog.locator('#password-rules > div')
+    assert.equal(await mandatory.count(), 7)
+    for (const [value, reason] of [
+      ['Aa1' + 'a'.repeat(8), '12–128'],
+      ['Aa1' + 'a'.repeat(126), '12–128'],
+      ['Aa1x' + '🔐'.repeat(63) + 'x', '256 UTF-8'],
+      ['abcdefghi12Ä', 'uppercase'],
+      ['ABCDEFGHI12ä', 'lowercase'],
+      ['Abcdefghijk１', 'digit'],
+      ['Abcdefghij1\t', 'control'],
+      [' '.repeat(12), 'non-whitespace'],
+    ]) {
+      await newPassword.fill(value)
+      const failing = mandatory.filter({ hasText: reason })
+      assert.equal(await failing.locator('[aria-label=Unmet]').count(), 1, reason)
+    }
+    await newPassword.fill('Aa1' + 'x'.repeat(125))
+    assert.equal(await mandatory.locator('[aria-label=Met]').count(), 7)
+    assert.equal(await optional.locator('[aria-label=Unmet]').count(), 1)
+    await paste(newPassword, 'Aa1x' + '🔐'.repeat(63))
+    assert.equal(await mandatory.locator('[aria-label=Met]').count(), 7)
+    assert.equal(await optional.locator('[aria-label=Met]').count(), 1)
+    await newPassword.fill('')
+    await paste(newPassword, changed + '\n')
+    await dialog.getByRole('alert').filter({ hasText: 'control characters' }).waitFor()
+    assert.equal(await newPassword.inputValue(), '')
+    await paste(newPassword, changed)
+    assert.ok(await newPassword.inputValue() === changed, 'Password paste altered input')
+    assert.equal(await mandatory.locator('[aria-label=Met]').count(), 7)
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+  }
+  async function renameSelf(before, after, secret) {
+    const identity = dialog.getByLabel('Current username', { exact: true })
+    await click('Change username')
+    assert.equal(await identity.inputValue(), before)
+    assert.equal(await identity.isEditable(), false)
+    await submit('Change username', [secret, after])
+    await click('Change username')
+    assert.equal(await identity.inputValue(), after)
+    assert.equal(await identity.isEditable(), false)
+    await click('Cancel', dialog)
+  }
   async function login(name, secret) {
     await page.getByLabel('Username', { exact: true }).fill(name)
     const input = page.locator('main input[type=password]')
-    await input.fill(secret)
+    await paste(input, secret)
+    assert.ok(await input.inputValue() === secret, 'Sign-in paste altered input')
     await input.press('Enter')
     await visible('Welcome, ' + name)
   }
@@ -88,6 +153,10 @@ try {
   await visible('Connected')
   await click('Check again')
   await visible('Connected')
+  await page.getByLabel('Username', { exact: true }).fill('first')
+  await page.locator('main input[type=password]').fill('short')
+  await click('Sign in')
+  await visible('Incorrect username or password.')
   await login('first', password)
   await page.reload()
   await visible('Welcome, first')
@@ -96,6 +165,14 @@ try {
   const protectedRow = page.locator('article').filter({ hasText: 'Protected' })
   assert.equal(await protectedRow.locator('button').count(), 0)
   await click('Add user')
+  await checkRules()
+  await dialog.locator('input').first().fill('invalid name')
+  await newPassword.fill('abcdefghi12Ä')
+  await click('Add user', dialog)
+  await dialog.getByRole('alert').filter({ hasText: 'uppercase' }).waitFor()
+  await newPassword.fill(password)
+  await click('Add user', dialog)
+  await dialog.getByRole('alert').filter({ hasText: 'Invalid username. Use 3–32' }).waitFor()
   await submit('Add user', ['second', password])
   await visible('second')
   await click('Add user')
@@ -111,7 +188,10 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   for (const action of ['Disable', 'Enable', 'Reset password', 'Rename']) {
     await click(action)
-    await submit(action, action === 'Rename' ? ['third'] : action === 'Reset password' ? [changed] : [])
+    if (action === 'Reset password') {
+      await checkRules()
+    }
+    await submit(action, action === 'Rename' ? ['third'] : [])
   }
   await visible('third')
   await click('Sign out')
@@ -122,10 +202,18 @@ try {
   await visible('Protected')
   assert.equal(await protectedRow.locator('button').count(), 0)
   await click('My account')
-  await click('Change username')
-  await submit('Change username', [changed, 'fourth'])
+  await renameSelf('third', 'fourth', changed)
   await click('Change password')
-  await submit('Change password', [changed, password])
+  await checkRules()
+  const current = dialog.locator('input[autocomplete=current-password]')
+  await current.fill('wrong')
+  await click('Change password', dialog)
+  await visible('Incorrect current password.')
+  assert.equal(await current.inputValue(), '')
+  assert.equal(await newPassword.inputValue(), '')
+  await paste(current, changed)
+  await paste(newPassword, password)
+  await submit('Change password')
   await visible('Password changed. Sign in again.')
   assert.equal((await page.context().cookies(origin)).length, 0)
   await login('fourth', password)
@@ -142,6 +230,10 @@ try {
   await submit('Delete')
   await visible('Protected')
   assert.equal(await page.locator('article').count(), 1)
+  await click('My account')
+  await renameSelf('first', 'owner', password)
+  await page.reload()
+  await visible('Welcome, owner')
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning : ''), 'Unexpected startup diagnostics')

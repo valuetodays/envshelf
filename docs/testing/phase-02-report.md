@@ -226,3 +226,12 @@ The owner confirmed that the screenshot showing admin03 with Protected and You w
 ### Revised new-password policy
 
 The owner revised the new-password policy: require 12–128 Unicode code points, maximum 256 UTF-8 bytes, at least one ASCII uppercase letter (A–Z), one ASCII lowercase letter (a–z), and one ASCII digit (0–9). Special characters are recommended, not required. No control characters or whitespace-only passwords. Apply at creation and password replacement, not to verification of previously accepted credentials. The owner requested clear Web and CLI guidance. Section 14 now records the revised requirements. Prior verification describes the previous policy; implementation and tests for the revised policy are pending.
+
+## Phase 02 account and password correction
+
+The checkout advanced from `d78f535` to `66da1ccb46479a2bda95537d2bd00c95c3b27a70` with `git fetch origin main` and `git merge --ff-only origin/main`. This correction covers [section 13](../tasks/phase-02-user-management.md#13-owner-requested-self-rename-clarity) and section 14. Earlier evidence applies to its original revisions. Independent Phase 02 acceptance remains pending.
+
+- `backend/internal/auth` separates existing credential checks from the shared new-password validator. `backend/internal/httpapi` returns fixed validation codes and rejects unpaired JSON surrogate escapes before decoding. No changes to stored hashes, Argon2id, migrations, login limits, cookie policy or the one-time initialization marker.
+- `backend/cmd/envshelf` adds startup guidance, distinct hidden prompts, a three-attempt limit and cancellation by empty entry. Recovery releases the SQLite lock while prompting and rechecks state before writing. The Linux terminal test imports the existing BSD-3-Clause `golang.org/x/sys` v0.51.0 directly. Only its classification changed in `go.mod`. No module version, checksum or runtime dependency changed.
+- `frontend/src` and `frontend/test/browser.mjs` cover current identity, live required checks, the separate optional symbol recommendation, localized validation and keyboard paste. `deploy/smoke.ps1` and `deploy/smoke.sh` generate compliant synthetic credentials. The Docker script retains the original persistence checks and adds rejection, password change, revocation and another recreation with stale bootstrap settings.
+- Updated the README, design documents, account OpenAPI, test plan and progress. The task specification and D01–D10 remain unchanged.

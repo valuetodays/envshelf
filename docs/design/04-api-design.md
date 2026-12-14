@@ -25,6 +25,10 @@ All routes except login require a valid session for an enabled user. Responses u
 | PATCH, DELETE | /api/v1/users/{id} | Update/disable/delete ordinary user; protected account rules |
 | POST | /api/v1/users/{id}/reset-password | Reset ordinary user password |
 
+The `password` field on creation, self change and peer reset follows the [new-password policy](05-security-design.md#new-and-existing-passwords). Login and `currentPassword` retain the original credential bounds. Login failures use the same `invalid_credentials` response for unknown, disabled and incorrect credentials. Malformed input, including invalid UTF-8 and unpaired JSON surrogate escapes, returns `400 invalid_input`.
+
+For authenticated edits, an invalid username returns `400 invalid_username`. Invalid new passwords return HTTP 400 with a fixed code for the first failed check. The codes are `password_bytes`, `password_encoding`, `password_control`, `password_length`, `password_blank`, `password_upper`, `password_lower` and `password_digit`. Diagnostics contain no submitted values.
+
 Ordinary account actions exclude the current account and ID 1. PATCH accepts username, enabled or both. Self edits require currentPassword. Password changes revoke all affected sessions. No role or permission fields exist.
 
 ## Future API proposals

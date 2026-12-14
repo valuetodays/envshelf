@@ -91,7 +91,7 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 	if !usernamePattern.MatchString(name) {
 		name = ""
 	}
-	if !validPassword(password) {
+	if credentialBounds(password) != nil {
 		password = ""
 	}
 	if !s.allow(name) {

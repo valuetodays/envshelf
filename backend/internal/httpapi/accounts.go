@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
@@ -21,13 +22,41 @@ type credentials struct {
 	Password string `json:"password"`
 }
 
+// encoding/json silently replaces unpaired UTF-16 escapes with U+FFFD.
+// Reject those requests so a credential cannot change during decoding.
+func validSurrogates(body []byte) bool {
+	for i := 0; i+1 < len(body); i++ {
+		if body[i] != '\\' {
+			continue
+		}
+		i++
+		if body[i] != 'u' || i+5 > len(body) {
+			continue
+		}
+		first, _ := strconv.ParseUint(string(body[i+1:i+5]), 16, 16)
+		i += 4
+		if !utf16.IsSurrogate(rune(first)) {
+			continue
+		}
+		if i+7 > len(body) || body[i+1] != '\\' || body[i+2] != 'u' {
+			return false
+		}
+		second, _ := strconv.ParseUint(string(body[i+3:i+7]), 16, 16)
+		if utf16.DecodeRune(rune(first), rune(second)) == utf8.RuneError {
+			return false
+		}
+		i += 6
+	}
+	return true
+}
+
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || typ != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return auth.ErrInvalid
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
-	if err != nil || !utf8.Valid(body) {
+	if err != nil || !utf8.Valid(body) || !validSurrogates(body) || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
 		return auth.ErrInvalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -62,7 +91,9 @@ func sendError(w http.ResponseWriter, err error) {
 	switch err {
 	case auth.ErrCredentials, auth.ErrSession:
 		status = 401
-	case auth.ErrInvalid:
+	case auth.ErrInvalid, auth.ErrUsername, auth.ErrPasswordLength, auth.ErrPasswordBytes,
+		auth.ErrPasswordControl, auth.ErrPasswordEncoding, auth.ErrPasswordBlank,
+		auth.ErrPasswordUpper, auth.ErrPasswordLower, auth.ErrPasswordDigit:
 		status = 400
 	case auth.ErrForbidden:
 		status = 403

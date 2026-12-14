@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,9 +15,9 @@ import (
 
 const local = "http://127.0.0.1:8080"
 const lan = "http://192.168.180.200:18080"
-const loginBody = `{"username":"first","password":"synthetic-secret"}`
-const secondBody = `{"username":"second","password":"synthetic-secret"}`
-const resetBody = `{"password":"synthetic-changed"}`
+const loginBody = `{"username":"first","password":"synthetic-A1secret"}`
+const secondBody = `{"username":"second","password":"synthetic-A1secret"}`
+const resetBody = `{"password":"synthetic-A1changed"}`
 
 type client struct {
 	t       *testing.T
@@ -33,7 +34,7 @@ func api(t *testing.T, origin string) client {
 	}
 	t.Cleanup(func() { db.Close() })
 	t.Setenv("ENVSHELF_USERNAME", "first")
-	t.Setenv("ENVSHELF_PASSWORD", "synthetic-secret")
+	t.Setenv("ENVSHELF_PASSWORD", "synthetic-A1secret")
 	if err := auth.Initialize(db); err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +197,49 @@ func TestLoginLimitAndLogout(t *testing.T) {
 	}
 }
 
+func TestPasswordErrors(t *testing.T) {
+	c := api(t, "")
+	owner := c.login(loginBody, nil)
+	c.call("POST", "users", secondBody, owner, 200)
+	other := c.login(secondBody, nil)
+	expect := func(method, path, body string, cookie *http.Cookie, status int, code string) {
+		t.Helper()
+		w := c.call(method, path, body, cookie, status)
+		if w.Body.String() != "{\"code\":\""+code+"\"}\n" {
+			t.Fatalf("expected only %s on %s", code, path)
+		}
+	}
+	for _, body := range []string{"{", "null", `{"username":"third","password":"synthetic-A1\ud800"}`, `{"username":"third","password":"synthetic-A1\udc00"}`} {
+		expect("POST", "users", body, owner, 400, "invalid_input")
+	}
+	c.call("POST", "users", `{"username":"unicode","password":"synthetic-A1\ud83d\udd10\\ud800"}`, owner, 200)
+	c.login(`{"username":"unicode","password":"synthetic-A1🔐\\ud800"}`, nil)
+	expect("PATCH", "users/2", "{\"username\":\"!\"}", owner, 400, "invalid_username")
+	for _, tc := range []struct{ password, code string }{
+		{"short", "password_length"},
+		{"Aa1" + strings.Repeat("x", 126), "password_length"},
+		{"Aa1xy" + strings.Repeat("🔐", 63), "password_bytes"},
+		{"synthetic-123", "password_upper"},
+		{"SYNTHETIC-123", "password_lower"},
+		{"synthetic-Abc", "password_digit"},
+		{"synthetic-A1\n", "password_control"},
+		{strings.Repeat(" ", 12), "password_blank"},
+	} {
+		body, err := json.Marshal(credentials{"third", tc.password})
+		if err != nil {
+			t.Fatal(err)
+		}
+		expect("POST", "users", string(body), owner, 400, tc.code)
+		expect("POST", "auth/login", string(body), nil, 401, "invalid_credentials")
+	}
+	expect("POST", "users/2/reset-password", "{\"password\":\"synthetic-123\"}", owner, 400, "password_upper")
+	expect("PUT", "auth/password", "{\"currentPassword\":\"synthetic-A1secret\",\"password\":\"synthetic-Abc\"}", owner, 400, "password_digit")
+	c.call("GET", "auth/me", "", other, 200)
+	c.call("GET", "auth/me", "", owner, 200)
+	c.login(secondBody, nil)
+	c.login(loginBody, nil)
+}
+
 func TestUserAPI(t *testing.T) {
 	for name, origin := range map[string]string{"loopback": "", "http": lan, "https": "https://env.test:8443"} {
 		t.Run(name, func(t *testing.T) {
@@ -216,7 +260,7 @@ func testUserAPI(t *testing.T, origin string) {
 	owner := c.login(loginBody, nil)
 	c.call("POST", "users", secondBody, owner, 200)
 	c.call("POST", "users", secondBody, owner, 409)
-	c.call("POST", "users", `{"username":"invalid name","password":"synthetic-secret"}`, owner, 400)
+	c.call("POST", "users", `{"username":"invalid name","password":"synthetic-A1secret"}`, owner, 400)
 	c.call("POST", "users", `{"username":"third","password":"short"}`, owner, 400)
 	other := c.login(secondBody, nil)
 	c.call("GET", "users", "", other, 200)
@@ -231,11 +275,11 @@ func testUserAPI(t *testing.T, origin string) {
 	c.call("DELETE", "users/999", "", owner, 404)
 	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-wrong"}`, owner, 401)
 	c.call("PUT", "auth/password", resetBody, owner, 401)
-	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-secret"}`, owner, 204)
-	deletion := c.call("PUT", "auth/password", `{"password":"synthetic-changed","currentPassword":"synthetic-secret"}`, owner, 204)
+	c.call("PUT", "auth/username", `{"username":"new","currentPassword":"synthetic-A1secret"}`, owner, 204)
+	deletion := c.call("PUT", "auth/password", `{"password":"synthetic-A1changed","currentPassword":"synthetic-A1secret"}`, owner, 204)
 	c.sessionCookie(deletion, -1)
 	c.call("GET", "auth/me", "", owner, 401)
-	owner = c.login(`{"username":"new","password":"synthetic-changed"}`, nil)
+	owner = c.login(`{"username":"new","password":"synthetic-A1changed"}`, nil)
 	c.call("POST", "users", loginBody, other, 200)
 	third := c.login(loginBody, nil)
 	c.call("POST", "users/3/reset-password", resetBody, other, 204)
