@@ -58,7 +58,7 @@ Single reveal requires purpose reveal, edit or copy. Collection reveal takes no 
 
 The two import routes below have an owner-confirmed pre-implementation contract in [RES-04.04](08-import-preview-design.md), which supersedes earlier generic import proposals where they differ. Exact OpenAPI schemas and error-code naming remain task deliverables. No Phase 04 route is implemented yet.
 
-Use Bearer access tokens only for scoped export. Keep secrets out of URLs and logs.
+The owner-confirmed [RES-04.05 design](09-access-token-and-ip-whitelist-design.md) defines export authentication, token management lifecycle and runtime IP whitelist management. Exact management/recovery API schemas and route choices remain RES-04.06 work. Use Bearer access tokens only for scoped export. Keep secrets out of URLs and logs.
 
 | Method | Proposed path | Purpose |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Use Bearer access tokens only for scoped export. Keep secrets out of URLs and lo
 | POST | /api/v1/collections/{id}/import/apply | Confirm import |
 | GET | /api/v1/collections/{id}/export | Export one collection |
 | GET, POST | /api/v1/tokens | List/create |
-| PATCH, DELETE | /api/v1/tokens/{id} | Edit grants/revoke |
+| PATCH, DELETE | /api/v1/tokens/{id} | Edit/inactive deletion; separate revoke contract pending |
 | GET | /api/v1/activity | Paginated activity |
 
 Export example (synthetic):
@@ -76,6 +76,6 @@ curl -fsS -H "Authorization: Bearer $ENV_TOKEN" https://env.example.com/api/v1/c
 
 Scripts should write to a temporary file with restrictive permissions and replace the target only on success; never echo token or output to CI logs. Compose --env-file supplies interpolation; container environment injection depends on Compose configuration.
 
-Metadata list excludes value. Reveal/copy fetch and export return Cache-Control: no-store. Serialize completely before sending success. Reject unauthenticated requests, expired/revoked tokens and grants outside scope. Never accept bearer token in query strings. If both cookie and bearer supplied, use unambiguous rules (proposal: reject mixed credentials on export).
+Metadata list excludes value. Reveal/copy fetch and export return Cache-Control: no-store. Serialize completely before sending success. Reject unauthenticated requests, expired/revoked tokens and grants outside scope. Never accept bearer token in query strings. Reject mixed session cookie and bearer credentials on export with HTTP 400; no authentication fallback.
 
 Proposed error shape: code, message, requestId; no stack traces or secret fragments. Use 400/401/403/404/409/413/422/429 as applicable. Import preview binds to collection revision and input/mode; apply revalidates atomically; no plaintext persisted in preview storage. Exact payloads, pagination, size limits, token error disclosure and HTTP methods for protected edits remain to be specified.

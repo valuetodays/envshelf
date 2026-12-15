@@ -23,6 +23,8 @@ The product-level requirement is literal value round-trip; a single universal do
 
 On 2026-12-15, the owner confirmed all seven [RES-04.03 dotenv decisions](04-dotenv-decisions.md), binding clarifications of D05–D07: independent storage/export contracts, one Compatible Dotenv profile, whole-export rejection, deferred specialized profiles, strict import grammar and validation, and exact logical/byte round-trip. D01–D10 remain in force. No Phase 04 implementation is authorized by these decisions alone.
 
+On 2026-12-15, the owner confirmed all nine [RES-04.05 decisions](../design/09-access-token-and-ip-whitelist-design.md), including explicit approval to expand Phase 04 with global IP whitelist Web configuration, durable runtime policy, trusted proxies and offline recovery. These are binding clarifications/additions to D03, D04, D06 and D08; the original decisions otherwise remain in force. Implementation is not yet authorized.
+
 Collection grants are many-to-many (supersedes the earlier single-collection token proposal). The protected account rule supersedes the earlier last-active-user-only guard. Master key is mandatory (supersedes automatic generation).
 
 Resource targets are provisional until measurement methodology is approved. Product naming does not establish trademark availability.

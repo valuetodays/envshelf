@@ -27,12 +27,15 @@ The existing event table gains target_type (default user for account history) an
 
 ## Future schema proposals
 
+The owner-confirmed [RES-04.05 design](09-access-token-and-ip-whitelist-design.md) supersedes earlier token/grant proposals: migration 004 will add access_tokens, access_token_grants, system_settings and audit extensions. No creator or last-used columns; explicit revocation and updated timestamps; globally unique names and digest. Exact SQL and legacy audit backfill are RES-04.06 deliverables. Schema 003 remains current.
+
 SQLite, versioned transactional migrations. Enable foreign keys on every connection; use bounded busy handling and choose journal/synchronous settings by tests. Bind parameters. Store UTC instants consistently (proposed integer Unix milliseconds); null optional times. Never reuse external IDs.
 
 | Table | Proposed columns / constraints |
 | --- | --- |
-| access_tokens | id PK, name, token_hash UNIQUE, creator_id snapshot, creator_name snapshot, expires_at nullable, last_used_at nullable, created_at |
-| token_grants | token_id FK CASCADE, collection_id FK CASCADE; composite PK |
+| access_tokens | id PK, unique name, token_hash UNIQUE, nullable expires_at and revoked_at, created_at, updated_at |
+| access_token_grants | token_id FK CASCADE, collection_id FK CASCADE; composite PK, created_at |
+| system_settings | global runtime whitelist switch and entries, atomic updates |
 | activity_events | id PK, occurred_at, actor_kind, actor_id snapshot, actor_name snapshot, action, target_type/id/name snapshot, outcome, sanitized metadata |
 | system_metadata | key PK, value; initialization and encrypted master-key verifier |
 | schema_migrations | applied version and time |

@@ -2,7 +2,7 @@
 
 ## Current state
 
-The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Phase 03 implementation, automated verification and independent owner acceptance are complete as of 2026-12-15; see the [final acceptance record](docs/testing/phase-03-report.md#independent-exp-0307--final-acceptance-2026-12-15). Phase 04 implementation has not started. Pre-implementation dotenv research RES-04.01 and RES-04.02 is complete, and all seven [RES-04.03 dotenv decisions](docs/product/04-dotenv-decisions.md) are owner-confirmed. All seven [RES-04.04 import design decisions](docs/design/08-import-preview-design.md) are also owner-confirmed. RES-04.05–06 and implementation authorization remain pending.
+The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Phase 03 implementation, automated verification and independent owner acceptance are complete as of 2026-12-15; see the [final acceptance record](docs/testing/phase-03-report.md#independent-exp-0307--final-acceptance-2026-12-15). Phase 04 implementation has not started. Pre-implementation dotenv research RES-04.01 and RES-04.02 is complete, and all seven [RES-04.03 dotenv decisions](docs/product/04-dotenv-decisions.md) are owner-confirmed. All seven [RES-04.04 import design decisions](docs/design/08-import-preview-design.md) are also owner-confirmed. All nine [RES-04.05 decisions](docs/design/09-access-token-and-ip-whitelist-design.md), including the owner-requested global runtime IP whitelist, are confirmed. RES-04.06 and implementation authorization remain pending.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 Phase 01 through 03 implementation sections describe current behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
@@ -13,7 +13,7 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
 | 02 — users | Owner accepted; all 14 criteria evidenced, final manual checks and hosted CI passed |
 | 03 — core collections | Owner accepted; all 14 criteria evidenced, seven independent experiments complete |
-| 04 — import/export and tokens | Pre-implementation research: RES-04.01–04 complete; RES-04.05 pending; implementation not authorized |
+| 04 — import/export and tokens | Pre-implementation research: RES-04.01–05 complete; RES-04.06 pending; implementation not authorized |
 | 05 — operations | Not started |
 | 06 — UX | Not started |
 | 07 — quality | Not started |
@@ -78,6 +78,8 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 
 - On 2026-12-15, the owner confirmed all seven [RES-04.04 import design decisions](docs/design/08-import-preview-design.md): differential modes preserving existing identity/remarks, transient preview, 15-minute signed session-bound preview token, collection-level optimistic concurrency, atomic import and single revision bump, bounded import requests and two import endpoints with explicit validation/conflict behavior. Exact implementation details and test acceptance remain pending; no application changes or new tests are claimed.
 
+- On 2026-12-15, the owner confirmed all nine [RES-04.05 decisions](docs/design/09-access-token-and-ip-whitelist-design.md): independent opaque tokens, data model, global Web-managed runtime IP whitelist with trusted proxies and offline recovery, credential generation, explicit grants, lifecycle, export authorization, UI and audit. The whitelist is an explicitly approved expansion of Phase 04 scope; remaining implementation details and acceptance tests are RES-04.06 work. No application code or tests changed.
+
 ## Next gate
 
-Phase 03 closed. RES-04.01–04 are complete and archived. Next: RES-04.05 (access tokens and grants), then RES-04.06 (task specification and acceptance criteria). Await explicit owner authorization and an approved task specification; do not implement yet. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Keep the old Phase 03 container stopped. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.
+Phase 03 closed. RES-04.01–05 are complete and archived. Next: RES-04.06 (task specification and acceptance criteria). Await explicit owner authorization and an approved task specification; do not implement yet. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Keep the old Phase 03 container stopped. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.

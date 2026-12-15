@@ -63,6 +63,10 @@ Every account request must use the allowed Host, including the non-default port.
 - With `docker run`, add `-e ENVSHELF_ORIGIN=http://192.168.180.200:18080 -p 18080:8080` to the existing container options before the image name. This publishes on all host interfaces. Prefer `-p 192.168.180.200:18080:8080` when the host owns that address. If a NAT gateway owns it, forward the external port to the VM's published port and bind to the VM's own interface.
 - For a native process on that host, set `ENVSHELF_LISTEN_ADDR=192.168.180.200:18080`. Adjust the listener for a different internal address or port behind NAT. Keep the origin equal to the URL visible to the browser.
 
+## Phase 04 confirmed configuration additions (not implemented)
+
+See [RES-04.05-02A](09-access-token-and-ip-whitelist-design.md#res-0405-02a--global-runtime-ip-whitelist). The global IP whitelist is stored in SQLite and managed dynamically through Settings -> Security, not startup environment variables. Optional ENVSHELF_TRUSTED_PROXIES is a deployment trust boundary requiring restart and strict parsing. Forwarded IP handling must never override Host/Origin. Whitelist covers health probes; no automatic exemption. Offline recovery command envshelf security disable-ip-whitelist requires stopped service, existing current schema and original master key; preserves entries. Exact proxy header and configuration grammar remain task deliverables.
+
 ## Build-time network configuration
 
 The Dockerfile accepts the optional GOPROXY build argument (default https://proxy.golang.org,direct). Compose forwards the host GOPROXY variable with the same default, including during container smoke tests. This is not an EnvShelf runtime setting; it applies only in the Go build stage. Dependency download traces are enabled and checksum verification remains enabled. Do not put secrets in build arguments. See the README for network troubleshooting.

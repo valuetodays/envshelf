@@ -39,7 +39,7 @@ The browser drops plaintext references on hide, workspace changes, dialog dismis
 
 ## Future security proposals
 
-The owner-confirmed [RES-04.04 import design](08-import-preview-design.md) specifies stateless 15-minute session-bound authenticated preview tokens, independent ephemeral key material, bounded input and atomic revalidation. These are Phase 04 requirements, not implemented behavior. Access Token design remains RES-04.05 work.
+The owner-confirmed [RES-04.04 import design](08-import-preview-design.md) specifies stateless 15-minute session-bound authenticated preview tokens, independent ephemeral key material, bounded input and atomic revalidation. These are Phase 04 requirements, not implemented behavior. The owner-confirmed [RES-04.05 design](09-access-token-and-ip-whitelist-design.md) adds independent opaque Access Tokens, explicit grants, Web-managed global IP policy and audit actor/source-IP extensions; these are not implemented yet. The exact trusted-proxy header contract remains RES-04.06 work. Forwarded headers must not alter Host/Origin or cookie security decisions.
 
 For variables, bind AAD to a stable identity and re-encrypt on copy. Define that context before implementing variable storage.
 

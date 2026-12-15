@@ -34,7 +34,8 @@ Add/edit dialog: Key, Value, Remark; empty value allowed; do not overwrite a val
 - Import: Paste Content / Upload File, mode selector, preview of counts and keys (masked values), confirm.
 - Export: Download / Copy All and curl instructions with placeholder token and collection ID.
 - Settings -> Users: user management and protected-user indicators.
-- Settings -> Access Tokens: name/expiry, folder-grouped collection checkboxes, one-time token display, edit grants, revoke.
+- Settings -> Access Tokens: name/expiry, folder-grouped collection checkboxes, one-time token display, edit grants, revoke, inactive deletion and export command copy.
+- Settings -> Security: Web-managed global IP whitelist switch and entries, current effective client IP and self-lockout prevention. See [confirmed RES-04.05](09-access-token-and-ip-whitelist-design.md).
 - Settings -> Activity Log: paginated records with filters.
 - Account: change own username/password and logout. No forced first-login password change or dedicated onboarding screen.
 
