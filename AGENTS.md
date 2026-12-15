@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md and PROGRESS.md. Phase 04 implementation has not started. RES-04.01 and RES-04.02 pre-implementation research is archived under docs/research; proceed with RES-04.03 owner decisions, then prepare and agree the task scope and acceptance criteria before implementation, and obtain explicit owner authorization. Defer UI optimization to Phase 06; do not alter D01–D10.
+The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md and PROGRESS.md. Phase 04 implementation has not started. RES-04.01 and RES-04.02 research is archived under docs/research. All seven RES-04.03 decisions in docs/product/04-dotenv-decisions.md are owner-confirmed and binding clarifications of D05–D07. Read them before Phase 04 design or implementation. Proceed with RES-04.04–06, then obtain explicit owner authorization and an approved task scope and acceptance criteria before implementation. Defer UI optimization to Phase 06; do not alter D01–D10.
 
 ## Handoff
 

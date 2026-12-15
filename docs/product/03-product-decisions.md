@@ -21,6 +21,8 @@ D02 revised with owner approval on 2026-12-14: startup environment initializatio
 
 The product-level requirement is literal value round-trip; a single universal dotenv syntax is not assumed. If common serialization cannot preserve a value across supported parsers, report the incompatibility or propose a tool-specific export profile for owner review.
 
+On 2026-12-15, the owner confirmed all seven [RES-04.03 dotenv decisions](04-dotenv-decisions.md), binding clarifications of D05–D07: independent storage/export contracts, one Compatible Dotenv profile, whole-export rejection, deferred specialized profiles, strict import grammar and validation, and exact logical/byte round-trip. D01–D10 remain in force. No Phase 04 implementation is authorized by these decisions alone.
+
 Collection grants are many-to-many (supersedes the earlier single-collection token proposal). The protected account rule supersedes the earlier last-active-user-only guard. Master key is mandatory (supersedes automatic generation).
 
 Resource targets are provisional until measurement methodology is approved. Product naming does not establish trademark availability.

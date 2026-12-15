@@ -140,6 +140,7 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Requirements](docs/product/01-product-requirements.md)
 - [Scope](docs/product/02-functional-scope.md)
 - [Confirmed decisions](docs/product/03-product-decisions.md)
+- [RES-04.03 confirmed dotenv decisions](docs/product/04-dotenv-decisions.md)
 - [Domain model](docs/design/01-domain-model.md)
 - [Architecture](docs/design/02-system-architecture.md)
 - [Database design](docs/design/03-database-design.md)
