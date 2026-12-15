@@ -19,23 +19,26 @@ Migration 002 inserts a pending marker (one zero byte). A separate immediate tra
 
 Session validation and account writes share the immediate transaction, including revocation and audit. Expired sessions fail at read time and are removed on successful login. Password recovery opens only an existing, key-verified, current schema in read/write mode after read-only verification. It never creates or migrates. Recovery releases its initial transaction before prompting, then checks the marker and protected account again in the transaction that updates the hash, revokes sessions and records the operator event.
 
+## Phase 03 implementation
+
+[Migration 003](../../backend/internal/storage/migrations/003_core.sql) adds STRICT folders, collections and variables with positive AUTOINCREMENT IDs and update triggers protecting identity. Cascading foreign keys link both levels. Binary unique indexes on name, (folder_id, name) and (collection_id, key) support the ordered lookups. Timestamps are UTC Unix milliseconds. The variable envelope is a BLOB. Under the write lock, allocation inserts a temporary empty BLOB and replaces it using the generated ID before commit. The replacement must affect exactly one row. Quota accounting sums envelope sizes minus 29 bytes per row. During copy each decrypted value passes the same insertion checks.
+
+The existing event table gains target_type (default user for account history) and nullable affected. Business events use folder, collection or variable targets. No event FK can erase history. The startup migration sequence is also the source of the schema count for offline recovery. A 002 database must first upgrade via server startup.
+
 ## Future schema proposals
 
 SQLite, versioned transactional migrations. Enable foreign keys on every connection; use bounded busy handling and choose journal/synchronous settings by tests. Bind parameters. Store UTC instants consistently (proposed integer Unix milliseconds); null optional times. Never reuse external IDs.
 
 | Table | Proposed columns / constraints |
 | --- | --- |
-| folders | id PK, name UNIQUE, created_at, updated_at |
-| collections | id PK, folder_id FK, name, revision, created_at, updated_at; UNIQUE(folder_id,name) |
-| variables | id PK, collection_id FK CASCADE, key, value_envelope BLOB, remark, created_at, updated_at; UNIQUE(collection_id,key) |
 | access_tokens | id PK, name, token_hash UNIQUE, creator_id snapshot, creator_name snapshot, expires_at nullable, last_used_at nullable, created_at |
 | token_grants | token_id FK CASCADE, collection_id FK CASCADE; composite PK |
 | activity_events | id PK, occurred_at, actor_kind, actor_id snapshot, actor_name snapshot, action, target_type/id/name snapshot, outcome, sanitized metadata |
 | system_metadata | key PK, value; initialization and encrypted master-key verifier |
 | schema_migrations | applied version and time |
 
-Proposed for future entities, use AUTOINCREMENT for durable numeric identities. Folder deletion requires explicit confirmation and transactional child handling; exact UX to review. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
+Proposed for future entities, use AUTOINCREMENT for durable numeric identities. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
 
 Account initialization must occur after master-key authentication and before HTTP listening. Existing Phase 01 databases have no account marker and may initialize during upgrade. Missing or inconsistent account state in an already initialized database must fail closed; never recreate a missing protected account. On missing/invalid initial credentials, reject startup without committing partial account initialization. Later starts ignore the initialization variables and preserve account data.
 
-Index grant reverse lookups, session expiry, variable collection/key and chronological audit retrieval as needed. Validate migration safety, transaction rollback, duplicate races, backup consistency and foreign-key enforcement. Choose stable variable identity binding before variable migrations.
+Index grant reverse lookups, session expiry, variable collection/key and chronological audit retrieval as needed. Validate migration safety, transaction rollback, duplicate races, backup consistency and foreign-key enforcement.

@@ -1,0 +1,91 @@
+# Phase 03 verification report
+
+2026-12-15 · Engineering verification complete · Independent owner acceptance pending
+
+## Scope and revisions
+
+The owner authorized the [Phase 03 task](../tasks/phase-03-core-collections.md) after accepting Phase 02. The fetched main baseline was `d80a5fa85d38893b8bae848dc3dfc1064c5df54e`. The task, confirmed decisions, 001/002 SQL and dependency pins remain unchanged.
+
+- `ee8817e` adds migration 003, the authorized transaction boundary, [core operations](../../backend/internal/core), HTTP adapters and integration tests.
+- `d7cd04846b627491ecf0696810ec67dd9159f161` adds the Vue workspace, browser checks, terminal recovery and Compose persistence tests. [First CI run](https://github.com/valuetodays/envshelf/actions/runs/49447381585) passed.
+- `591e4dbeaea4bb717da762bbe6e8967ef3c4f3a8` is the tested runtime revision. It checks affected row counts even for silently skipped writes, validates copy sources before insertion and extends tests and [OpenAPI](../design/core.openapi.yaml). [Runtime CI](https://github.com/valuetodays/envshelf/actions/runs/49447985127) passed on Ubuntu 24.04 and Windows 2025. Race and Docker steps run on Linux only.
+- The handoff commit contains documentation and the standalone [upgrade check](../../deploy/upgrade.mjs). Use `git diff --name-status d80a5fa..HEAD` for all paths. No release or production deployment.
+
+## Reproduction and results
+
+A clean local Windows amd64 clone of the tested runtime passed the following sequence. Go 1.26.12 was obtained separately and its Windows archive SHA-256 matched the published digest. Node 24.23.0 with npm 11.21.3 produced an engine warning. Hosted builds use the repository pin of Node 24.24.0. The working tree remained clean.
+
+```powershell
+$dir = [IO.Directory]::CreateTempSubdirectory('envshelf-p03-').FullName
+git clone --quiet --no-local . $dir
+Set-Location $dir
+git rev-parse HEAD
+Set-Location frontend
+node -v
+npm.cmd -v
+npm.cmd ci --prefer-offline --no-audit
+npm.cmd run typecheck
+npm.cmd run build
+Set-Location ..
+go mod verify
+go mod tidy -diff
+gofmt -l backend
+go vet ./...
+go test -count=1 ./...
+go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
+pwsh -NoProfile -File deploy/smoke.ps1 -Binary bin/envshelf.exe
+Set-Location frontend
+npm.cmd run test:browser
+Set-Location ..
+& 'C:/Program Files/Git/bin/bash.exe' -n deploy/smoke.sh
+$env:GOOS='linux'
+go vet ./...
+go build -trimpath -o bin/envshelf ./backend/cmd/envshelf
+git status -sb
+```
+
+Module verification passed. Formatting and tidy produced no differences. Six Go packages passed. The core package is exercised through HTTP and the embedded UI through Chrome. Neither has a separate package test suite. Native smoke passed missing, malformed, short, conflicting and file-based key cases, account startup, wrong key, database digest and log checks. Chrome passed loopback and explicit HTTP LAN origin using an isolated local proxy. Linux vet and cross-build passed.
+
+The local `go test -race -count=1 ./...` attempt stopped because cgo was disabled and no Windows C compiler was available. Docker was unavailable locally. Hosted Linux passed `go test -count=1 ./...`, `go test -race -count=1 ./...` and `bash deploy/smoke.sh`, including CLI recovery and the encrypted value after container recreation. No separate frontend lint script exists. A one-off Node check parsed the OpenAPI YAML with the YAML parser bundled in the pinned Playwright installation, resolved 147 references and compared all 15 method/path pairs and request property sets against the Go registry. This was a structural check. No independent full OpenAPI conformance suite ran.
+
+The first offline npm install lacked a cached tarball. Normal lockfile installation succeeded. An initial local Go discovery run included the downloaded SDK's test sources until the SDK was isolated. An initial LAN test attempted Playwright request replay through an HTTP-only proxy. The final test delays the original Chrome request and releases it after navigation. Both corrected checks passed in a clean clone.
+
+### Two-binary upgrade
+
+Built the old executable from `git archive -o bin/p03/base.tar d80a5fa` in an isolated directory with its own `npm.cmd ci --prefer-offline --no-audit`, `npm.cmd run build` and `go build -trimpath -o ../old.exe ./backend/cmd/envshelf`. From the handoff tree the following passed with the clean clone's Windows executable.
+
+```powershell
+node deploy/upgrade.mjs bin/p03/old.exe "$dir/bin/envshelf.exe"
+```
+
+The script starts both executables on a private loopback port with a temporary directory and random synthetic credentials. After the 002 login, the new server upgrades without bootstrap credentials. The old session and original login work. A new value survives another restart. Files and captured process output contain no synthetic value marker. The storage and HTTP tests separately check wrong-key rejection and a live rollback journal.
+
+## Acceptance matrix
+
+Evidence covers engineering checks. The owner decides acceptance.
+
+| Criterion | Evidence and observed result |
+| --- | --- |
+| P03-AC01 | Fresh startup, TestPhaseOneUpgrade, TestPhaseTwoUpgrade, TestUpgradedCLI and the two-binary check passed. Account hashes, marker, verifier, session and historical event fields match. Failed SQL, old-schema recovery and wrong key leave prior file bytes intact. |
+| P03-AC02 | TestCoreLifecycle, TestCoreSecurity and TestCoreIntegrity passed exact-case names, scoped conflicts, forbidden nesting, rename, invalid input, immutable and nonreused IDs. |
+| P03-AC03 | Lifecycle and Chrome passed move, rename, conflicts, stale counts, copy and cascade. Integrity tests abort a partially attempted copy on a later corrupted value. |
+| P03-AC04 | Lifecycle and Chrome passed omission, empty replacement, metadata-only edits, binary order and exact round trips including CR/LF/CRLF, tabs, quotes, spaces, paths, JSON, literal references, Unicode, combining marks and inert markup. |
+| P03-AC05 | Duplicate, missing, empty and cross-collection selections fail atomically. Tests verify one revision per change, no-op stability, copy revision 1, filtered selection reset and cascading deletes. |
+| P03-AC06 | Cipher suite and TestCoreIntegrity passed tampering, wrong key, unknown version, cross-ID substitution, restart and journal scan. TestCoreLifecycle compares nonce bytes. Independent ID-bound fixtures decrypt during full copy. |
+| P03-AC07 | The HTTP client asserts no-store. Metadata and mutation responses exclude secrets. Single-purpose and complete collection reads succeed. Corruption and failed audit block disclosure. |
+| P03-AC08 | TestCoreSecurity exercises all registered routes with hostile Host, invalid Origin on writes, bearer-only and revoked cookies. Enabled peer writes, disabled and expired cases and malformed IDs are covered. Account regressions passed. |
+| P03-AC09 | TestCoreSecurity and TestCoreQuotaAndConcurrency passed encoding, surrogate, size, type and control failures, simultaneous duplicate creates, 65536-byte values, 1000 rows and 1 MiB total. Full copy and reveal passed at both limits. |
+| P03-AC10 | Typed actor snapshot, skipped envelope update, skipped and aborted audit writes, failed cascade and no partial plaintext passed. Live database and rollback journal plus separate process output scans passed. Keys and remarks are deliberately visible. |
+| P03-AC11 | Both Chrome runs passed empty/loading/error states, keyboard actions, tree, move/copy, masking, actual clipboard on loopback, manual HTTP fallback, filtered deletion, cascade and 390 px layout. |
+| P03-AC12 | Chrome passed mixed-line-ending paste and edit, metadata edit with zero reveal calls, Escape, hide, delayed response after selection change, Settings, session loss and logout. DOM and web storage checks passed. |
+| P03-AC13 | Earlier Go, native and browser regressions passed. Linux CI passed race, Docker recreation, private terminal echo checks and actual offline command against upgraded 002 data. |
+| P03-AC14 | Contract, README, design notes, test plan, progress, commands and runtime SHA recorded. Independent review remains open. |
+
+## Limits and owner verification
+
+- No live owner VM, physical NAT route, production credentials or production volume were used. The LAN proxy preserves Host and Origin. It cannot attest to port publication or firewall behavior.
+- Clipboard permissions and OS newline conversion vary. Tests use native keyboard paste for multiline text and a controlled ClipboardEvent for mixed raw endings. Memory reference cleanup cannot guarantee memory erasure. Session loss is detected on a protected request. HTTP offers no transport confidentiality.
+- Count checks reject changed totals. Same-count replacement and concurrent edits remain possible. List pages use independent snapshots. No performance guarantee, key rotation, token, dotenv, backup or restore feature is claimed.
+- The existing cipher has no recoverable encryption error return. Tests cover failed envelope persistence, authenticated decryption failures and audit errors. No OS entropy failure was induced.
+
+Stop the old service and preserve the original volume and key separately. Use a disposable copy of the existing 002 volume with that key. Check old sign-in and account settings, exact HTTP origin, real manual clipboard fallback, move/copy independence, stale confirmation and persistence after recreation. With the service stopped, repeat hidden CLI recovery for ID 1 and verify session revocation and unchanged values after restart. Never reset the original volume. Record independent acceptance before any further phase. No product decision changes are proposed.

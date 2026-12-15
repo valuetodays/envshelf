@@ -29,6 +29,14 @@ New passwords must contain 12–128 Unicode code points and fit within 256 UTF-8
 
 Recovery verifies account state before prompting and again under the write lock. Empty input cancels. Invalid or mismatched entries allow up to three attempts. A terminal error or EOF stops recovery. The CLI clears the input buffers and prints fixed diagnostics. The password update, session revocation and audit event commit together. See [Phase 02 section 14](../tasks/phase-02-user-management.md#14-owner-requested-password-guidance-and-recovery-usability).
 
+## Phase 03 value security
+
+The existing Cipher authenticates version 1 followed by ASCII `envshelf/variables/value/v1/` and the positive variable ID in canonical base 10. Moving a collection or editing metadata leaves ciphertext unchanged. Each new value, changed value and deep copy uses a fresh random nonce. Copy authenticates each original under its own ID. The startup verifier and its AAD are unchanged. Observe the 2^32 encryption ceiling across every use of a key, including clones, failed transactions and databases sharing a key. There is no automatic usage counter or rotation. This design detects ciphertext modification and cross-ID swaps. It cannot prevent host compromise, metadata rewriting, replay for one ID or whole-database rollback. Keys, remarks and approximate lengths remain visible to someone reading SQLite.
+
+Every changed operation and explicit value fetch must write a success event before commit. Audit records include actor and target identity, action, outcome and time. The affected count may describe variables copied, deleted or revealed. No names of business resources, remarks, values, envelopes or request data enter the event. On authenticated operation failure with a path ID, roll back the savepoint before attempting a generic operation_failed event against that path target. Failure logging is best effort. Parsing, authorization, missing path IDs, commit failures, unchanged edits and metadata reads have no new business event. Audit failure blocks disclosure. Reveal-all authenticates the entire set before responding.
+
+The browser drops plaintext references on hide, workspace changes, dialog dismissal, detected session loss and teardown. This cannot guarantee physical memory erasure, detect remote revocation before another request, or erase a system clipboard. Protect HTTP transport and proxy logs.
+
 ## Future security proposals
 
 For variables, bind AAD to a stable identity and re-encrypt on copy. Define that context before implementing variable storage.

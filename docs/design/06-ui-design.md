@@ -10,6 +10,14 @@ The English Vue application checks the current session on mount. Signed-out visi
 
 Change username displays the signed-in username in a read-only field. Reopening the dialog reflects a successful rename. Add user, Change password and Reset password share a live checklist for [mandatory requirements](05-security-design.md#new-and-existing-passwords) and a separate optional symbol recommendation. Each item has a labeled status icon. Local checks help correct the entry before submission. Server validation remains authoritative. Password fields accept native paste and reject pasted control characters with a message before single-line inputs can discard line breaks. Sign-in and current-password fields have no new-password checklist.
 
+## Phase 03 workspace
+
+Overview keeps the signed-in identity, navigation, account shortcuts and status. Expand one folder at a time to create or select collections. Collection actions appear beside the active title. Search matches key substrings without regard to ASCII case. Select visible rows applies only to matches. Changing the filter or collection clears selection. Confirmation includes selected keys and count or the latest displayed cascade counts. Refresh reloads metadata after conflicts. Empty library, empty folder, empty collection and no matches have separate guidance.
+
+Values show eight dots, including empty values. Reveal and Reveal all show plaintext temporarily. Hide all invalidates pending reads. Opening a dialog clears previous reveals. Copy key uses local metadata. Copy value always requests the real value. Only a resolved clipboard write shows Copied. On failure the manual dialog displays selectable text. Controls stay visible on touch or row hover and keyboard focus. Escape closes the dialog. After saving the refreshed heading gets focus. On small screens the tree stacks above a horizontally scrollable table.
+
+Edit metadata and Edit value are separate. Textarea offsets map back to raw CR, LF and CRLF in memory. Paste uses text/plain directly. Enter inserts LF. A browser or OS may normalize the clipboard before delivery, and the editor warns about this. Drops are blocked. Unchanged value edits send no replacement. Requests carry an in-memory generation number so delayed responses cannot repopulate a different view.
+
 ## Future UI proposals
 
 English first; all UI strings use translation keys. Desktop-first responsive layout with accessible keyboard/focus controls. No need for a multi-language selector in first release.

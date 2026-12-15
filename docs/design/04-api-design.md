@@ -31,11 +31,17 @@ For authenticated edits, an invalid username returns `400 invalid_username`. Inv
 
 Ordinary account actions exclude the current account and ID 1. PATCH accepts username, enabled or both. Self edits require currentPassword. Password changes revoke all affected sessions. No role or permission fields exist.
 
-## Future API proposals
+## Phase 03 workspace
 
-Use Bearer access tokens only for scoped export. All other resource routes reject machine tokens. No secret values in URLs or logs.
+[Core OpenAPI](core.openapi.yaml) defines all 15 operations, including required fields and response schemas. The existing Host, Origin, enabled cookie session and no-store rules apply. Authorization headers confer no rights. Send data only as UTF-8 JSON with application/json, up to 1 MiB. Reject unknown or repeated fields, null, wrong types, trailing JSON, malformed Unicode, noncanonical path IDs and empty patches. Omission preserves an editable field. An empty value or remark clears it. See the [domain constraints](01-domain-model.md#phase-03-invariants).
 
-| Method | Proposed path | Purpose |
+Only folder and collection lists accept queries. Use optional canonical unsigned decimal `limit` (1–200, default 100) and `offset` (default 0), each at most once. Ascending binary name then ID determines order. Continue until a short page. Pages are independent snapshots. Variable metadata and reveal-all use binary key then ID and return at most 1000 rows. There is no server-side value search. Empty lists return [].
+
+Folder DELETE requires collectionCount and variableCount. Collection DELETE requires variableCount. A changed count or duplicate scoped name/key returns 409 conflict. Count matching cannot detect replacements of equal size. Bulk delete requires distinct IDs belonging to the addressed collection. Missing targets or out-of-scope IDs return 404 not_found. Other errors include 400 invalid_input or limit_exceeded, 401 invalid_session, 403 forbidden and 500 internal_error. Responses use a single code field. Reads, creates, copy and reveals return 200. Other successes return 204.
+
+Single reveal requires purpose reveal, edit or copy. Collection reveal takes no body. Only these responses include values. Copy purpose records intent and cannot attest to a clipboard write.
+
+| Method | Implemented path | Purpose |
 | --- | --- | --- |
 | GET, POST | /api/v1/folders | List/create |
 | PATCH, DELETE | /api/v1/folders/{id} | Rename/delete |
@@ -47,6 +53,13 @@ Use Bearer access tokens only for scoped export. All other resource routes rejec
 | POST | /api/v1/collections/{id}/variables/bulk-delete | Delete selected |
 | POST | /api/v1/variables/{id}/reveal | Explicit plaintext fetch |
 | POST | /api/v1/collections/{id}/reveal | Reveal all |
+
+## Future API proposals
+
+Use Bearer access tokens only for scoped export. Keep secrets out of URLs and logs.
+
+| Method | Proposed path | Purpose |
+| --- | --- | --- |
 | POST | /api/v1/collections/{id}/import/preview | Preview input |
 | POST | /api/v1/collections/{id}/import/apply | Confirm import |
 | GET | /api/v1/collections/{id}/export | Export one collection |

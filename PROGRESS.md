@@ -2,7 +2,7 @@
 
 ## Current state
 
-The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Core implementation is under verification. Independent acceptance is pending.
+The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Phase 03 implementation and automated verification are complete. Independent acceptance is pending.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 Phase 01 through 03 implementation sections describe current behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
@@ -40,8 +40,9 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 - A clean local clone of `6f843995041172bf9fcfd176f4953f6f429bf61d` passed frontend install, typecheck and build, Go checks including race, native smoke, both Chrome runs, the older-backend upgrade exercise, Windows hidden recovery and Linux cross-compilation. Keyboard paste preserved valid Unicode, punctuation and spaces. The original paste failure remains unexplained. The Linux terminal test compiled only. Docker recreation, interactive Linux recovery, real NAT and hosted CI remain unverified for this revision.
 - Hosted [CI run 49321313738](https://github.com/valuetodays/envshelf/actions/runs/49321313738) on `b3b2c2c523ad86838edf4c044e13656b03d6a0dc` completed successfully for Windows and Ubuntu, including native smoke, Chrome account flows, Linux race and Docker build/recreation. On 2026-12-15 the owner explicitly confirmed all final acceptance checks, with all nine manual checklist items selected. This is owner-reported acceptance; no additional raw VM logs or image revision attestation were supplied. The historical paste failure remains unexplained but is not a release-blocking reproduction. Phase 02 is closed.
 - Only the password KDF has been benchmarked. No overall performance or dotenv compatibility results exist yet.
-
 - Phase 03 adds migration 003, session-bound workspace APIs and Vue workflows. [First CI run](https://github.com/valuetodays/envshelf/actions/runs/49447381585) passed on d7cd048. Follow-up checks cover skipped writes, full-size copies and session loss while values are visible.
+
+- [Runtime CI](https://github.com/valuetodays/envshelf/actions/runs/49447985127) passed on `591e4dbeaea4bb717da762bbe6e8967ef3c4f3a8`, including Linux race, real terminal recovery after upgrade and Docker recreation. A clean Windows clone and separate old/new executable upgrade passed. See the [Phase 03 report](docs/testing/phase-03-report.md) for commands, platform differences, limitations and the acceptance matrix. The owner's VM and independent review remain outstanding.
 
 ## Next gate
 

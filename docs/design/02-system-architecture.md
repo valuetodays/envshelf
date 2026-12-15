@@ -1,13 +1,15 @@
 # System architecture
 
-## Implemented through Phase 02
+## Implemented through Phase 03
 
 Browser → same-origin HTTP(S) → Go net/http → local SQLite. The single runtime process needs its data directory and deployment key. A reverse proxy can terminate HTTPS. See [configuration](07-configuration.md), [database](03-database-design.md) and [build instructions](../../README.md).
 
 - `backend/cmd/envshelf` implements `serve`, `version`, `--help` and offline `user reset-password --id 1`. Exit codes are 0 for success, 1 for startup/server failure and 2 for usage errors. Startup validates settings and completes database initialization before binding TCP. The HTTP server drains on interrupt or SIGTERM for up to ten seconds before closing connections. Database close follows HTTP shutdown.
-- `backend/internal` contains config, storage with embedded SQL, crypto, auth, httpapi and webui. The latter embeds Vite output inside its package and the shared development version from `version.txt`. Explicit embed patterns require HTML, JS and CSS. The Vue source imports the same version at build time. No additional version endpoint.
-- `frontend` provides English sign-in, account, user management and status views with same-origin health checks. `deploy` contains a multi-stage image, Compose example and disposable smoke tests. CI checks Linux and Windows, with race and Docker checks on Linux. There is no deployment or publishing workflow.
+- `backend/internal` contains config, storage with embedded SQL, crypto, auth, core, httpapi and webui. The latter embeds Vite output inside its package and the shared development version from `version.txt`. Explicit embed patterns require HTML, JS and CSS. The Vue source imports the same version at build time. No additional version endpoint.
+- `frontend` provides the collection workspace, English sign-in, account, user management and status views with same-origin health checks. `deploy` contains a multi-stage image, Compose example and disposable smoke tests. CI checks Linux and Windows, with race and Docker checks on Linux. There is no deployment or publishing workflow.
 - Later phases may add business modules and operations described in the [roadmap](../roadmap/01-development-roadmap.md). Those proposals are outside the implemented surface.
+
+The HTTP adapter parses bounded input and enters `auth.Service.Authorized`. One immediate SQLite transaction checks the session, loads the enabled actor and supplies a UTC millisecond timestamp to `core.Tx`. The operation and its audit write run under a savepoint. Only a committed result reaches the HTTP encoder. No second connection or nested transaction is needed. API integration tests exercise core through this boundary.
 
 ## Version selection and maintenance
 

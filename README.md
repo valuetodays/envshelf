@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-**Status:** The owner accepted Phase 01 and authorized Phase 02. This development build adds sign-in, account settings, user management and local password recovery. Independent Phase 02 acceptance is pending.
+Phase 02 is accepted. Phase 03 adds the shared collection workspace and awaits independent acceptance. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 
@@ -120,15 +120,15 @@ docker compose -f deploy/compose.lan.yaml up -d --build --wait
 
 Open `http://192.168.180.200:18080` and sign in. Use the exact address in the browser, including the non-default port. Changing the origin alone leaves the published port unchanged. See [configuration](docs/design/07-configuration.md#browser-origin-and-network-access) for Docker `-p 18080:8080`, NAT forwarding, native deployment and cookie behavior.
 
-## Planned features
+## Manage collections
 
-- Flat folders containing named collections of environment variables.
-- English web UI with masked values, search, editing, clipboard actions and bulk deletion.
-- Encrypted values at rest; a deployment-supplied master key.
-- Scoped, read-only access tokens for automated dotenv exports.
-- Dotenv import preview, merge and replacement; browser and curl export.
-- Activity logs and SQLite backup/restore.
-- One executable with embedded web UI; no external database or cache.
+Sign in and open Overview. Create a folder, expand it, and create a collection. Add variables one at a time. Keys and remarks are visible to every signed-in user and stored in plain text. Put secrets only in values. Values are encrypted with AES-256-GCM. Reveal, Edit value and Copy value each fetch plaintext explicitly. On HTTP, manual copy may be necessary. Use HTTPS for real secrets.
+
+Search filters keys locally. Select visible rows and use Delete selected for one or many. Move or rename keeps the collection ID. Copy collection creates independent variables with new IDs. Deleting a folder removes all its collections and variables. Confirm the displayed counts carefully. There is no undo.
+
+For a Phase 02 upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to schema 003. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
+
+Dotenv operations, access tokens, the activity viewer and backup/restore commands remain future work.
 
 ## Stack
 
@@ -154,6 +154,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 01 verification report](docs/testing/phase-01-report.md)
 - [Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Phase 02 verification report](docs/testing/phase-02-report.md)
+- [Phase 03 task](docs/tasks/phase-03-core-collections.md)
+- [Core API](docs/design/core.openapi.yaml)
 - [Progress](PROGRESS.md)
 - [Agent instructions](AGENTS.md)
 

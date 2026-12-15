@@ -22,6 +22,10 @@ Run the [Phase 02 report commands](phase-02-report.md) and inspect the 14 criter
 - Test absent and empty origin, DNS, IPv4, bracketed IPv6, default port normalization and invalid syntax. Run the account lifecycle against loopback HTTP, configured HTTP and configured HTTPS. Assert Host checks on reads, exact single Origin on writes, forged forwarding header rejection, public health, no permissive CORS, unauthenticated and revoked sessions, and cookie flags at login, logout and password change.
 - Run `npm run test:browser` in `frontend` after building the native executable. Chrome exercises both default loopback and `http://192.168.180.200:18080` through isolated instances, including the HTTP warning, user workflows, session loss and narrow layout. A local proxy routes the latter address to loopback while preserving browser headers. Separately repeat the [LAN deployment](../../README.md#network-access) on the owner's VM to verify actual Docker publication and NAT connectivity.
 
+## Phase 03 execution
+
+Follow the [verification report](phase-03-report.md) and [task](../tasks/phase-03-core-collections.md). Run the complete earlier suites. Use the actual 001 and 002 migrations, initialized credentials and sessions for upgrade and failure tests. Exercise the deployed CLI in a private Linux pseudo-terminal. Compare envelopes across edits and copies, inject aborted and skipped writes, test quotas and scan SQLite and its live rollback journal for synthetic markers. Repeat after process and container recreation. Verify the workspace in both Chrome origins, including clipboard failure, exact multiline edits, delayed reveal, navigation and session loss. Independently check a disposable copy of the owner's prior volume using its original key.
+
 ## Cross-phase plan
 
 | Area | Verification |
