@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/crypto"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
@@ -38,7 +39,11 @@ func api(t *testing.T, origin string) client {
 	if err := auth.Initialize(db); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(auth.New(db), origin)
+	cipher, err := crypto.New([32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(auth.New(db), origin, cipher)
 	if origin == "" {
 		origin = local
 	}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/valuetodays/envshelf/backend/internal/core"
 	"io"
 	"mime"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/crypto"
 )
 
 const cookieName = "envshelf_session"
@@ -91,15 +93,15 @@ func sendError(w http.ResponseWriter, err error) {
 	switch err {
 	case auth.ErrCredentials, auth.ErrSession:
 		status = 401
-	case auth.ErrInvalid, auth.ErrUsername, auth.ErrPasswordLength, auth.ErrPasswordBytes,
+	case core.Limit, auth.ErrInvalid, auth.ErrUsername, auth.ErrPasswordLength, auth.ErrPasswordBytes,
 		auth.ErrPasswordControl, auth.ErrPasswordEncoding, auth.ErrPasswordBlank,
 		auth.ErrPasswordUpper, auth.ErrPasswordLower, auth.ErrPasswordDigit:
 		status = 400
 	case auth.ErrForbidden:
 		status = 403
-	case auth.ErrNotFound:
+	case auth.ErrNotFound, core.Missing:
 		status = 404
-	case auth.ErrConflict:
+	case auth.ErrConflict, core.Conflict:
 		status = 409
 	case auth.ErrLimited:
 		status = 429
@@ -114,7 +116,7 @@ func sendError(w http.ResponseWriter, err error) {
 
 type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
-func Handler(s *auth.Service, origin string) http.Handler {
+func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler {
 	mux := http.NewServeMux()
 	secure := strings.HasPrefix(origin, "https://")
 	route := func(pattern string, fn endpoint) {
@@ -124,7 +126,7 @@ func Handler(s *auth.Service, origin string) http.Handler {
 				sendError(w, auth.ErrForbidden)
 				return
 			}
-			if r.URL.RawQuery != "" {
+			if r.URL.RawQuery != "" && pattern != "GET /api/v1/folders" && pattern != "GET /api/v1/folders/{id}/collections" {
 				sendError(w, auth.ErrInvalid)
 				return
 			}
@@ -143,6 +145,9 @@ func Handler(s *auth.Service, origin string) http.Handler {
 			}
 			json.NewEncoder(w).Encode(result)
 		})
+	}
+	for op := range operations {
+		route(strings.Replace(op, " ", " /api/v1/", 1), business(s, cipher, op))
 	}
 	cookie := func(w http.ResponseWriter, token string) {
 		age := int(auth.Lifetime.Seconds())

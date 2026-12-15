@@ -21,6 +21,11 @@ var foundation string
 //go:embed migrations/002_accounts.sql
 var accounts string
 
+//go:embed migrations/003_core.sql
+var business string
+
+var currentSchema = []string{foundation, accounts, business}
+
 const (
 	verifierName  = "master_key_verifier"
 	verifierAAD   = "envshelf/system_metadata/master_key_verifier"
@@ -30,7 +35,7 @@ const (
 var errVerification = errors.New("database key verification failed")
 
 func Open(dir string, key [32]byte) (*sql.DB, error) {
-	return open(dir, key, []string{foundation, accounts})
+	return open(dir, key, currentSchema)
 }
 
 // OpenExisting authenticates without creating a file or applying migrations.
@@ -141,7 +146,7 @@ func initialize(db *sql.DB, c *crypto.Cipher, fresh bool, migrations []string) e
 			return err
 		}
 		if migrations == nil {
-			if applied != 2 || highest != applied {
+			if applied != len(currentSchema) || highest != applied {
 				return errors.New("recovery requires current schema")
 			}
 			return tx.Commit()

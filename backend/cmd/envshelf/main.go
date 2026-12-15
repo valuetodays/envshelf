@@ -14,6 +14,7 @@ import (
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/config"
+	"github.com/valuetodays/envshelf/backend/internal/crypto"
 	"github.com/valuetodays/envshelf/backend/internal/httpapi"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 	"github.com/valuetodays/envshelf/backend/internal/webui"
@@ -60,6 +61,10 @@ func run(args []string, out, errOut io.Writer) int {
 			}
 			return 1
 		}
+		cipher, err := crypto.New(cfg.Key)
+		if err != nil {
+			return 1
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		ln, err := net.Listen("tcp", cfg.ListenAddr)
@@ -71,7 +76,7 @@ func run(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
 		}
 		fmt.Fprintln(out, "EnvShelf listening")
-		if err := httpapi.Serve(ctx, ln, httpapi.Handler(auth.New(db), cfg.Origin)); err != nil {
+		if err := httpapi.Serve(ctx, ln, httpapi.Handler(auth.New(db), cfg.Origin, cipher)); err != nil {
 			fmt.Fprintln(errOut, "HTTP server failed.")
 			return 1
 		}

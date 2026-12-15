@@ -129,7 +129,7 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 
 // Validate the session and execute the operation under the same lock. A revoked
 // session cannot continue a previously authorized write after a reset.
-func (s *Service) authorized(token string, fn func(*sql.Tx, User, int64) error) error {
+func (s *Service) Authorized(token string, fn func(*sql.Tx, User, int64) error) error {
 	if len(token) != 43 {
 		return ErrSession
 	}
@@ -153,7 +153,7 @@ func (s *Service) authorized(token string, fn func(*sql.Tx, User, int64) error) 
 
 func (s *Service) Me(token string) (User, error) {
 	var u User
-	err := s.authorized(token, func(_ *sql.Tx, actor User, _ int64) error {
+	err := s.Authorized(token, func(_ *sql.Tx, actor User, _ int64) error {
 		u = actor
 		return nil
 	})
@@ -161,7 +161,7 @@ func (s *Service) Me(token string) (User, error) {
 }
 
 func (s *Service) Logout(token string) error {
-	return s.authorized(token, func(tx *sql.Tx, u User, now int64) error {
+	return s.Authorized(token, func(tx *sql.Tx, u User, now int64) error {
 		if _, err := tx.Exec("DELETE FROM sessions WHERE digest=?", digest(token)); err != nil {
 			return err
 		}
@@ -171,7 +171,7 @@ func (s *Service) Logout(token string) error {
 
 func (s *Service) List(token string) ([]User, error) {
 	users := []User{}
-	err := s.authorized(token, func(tx *sql.Tx, _ User, _ int64) error {
+	err := s.Authorized(token, func(tx *sql.Tx, _ User, _ int64) error {
 		rows, err := tx.Query("SELECT id,username,enabled FROM users ORDER BY id")
 		if err != nil {
 			return err

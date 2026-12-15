@@ -1,0 +1,264 @@
+package core
+
+import (
+	"database/sql"
+	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"modernc.org/sqlite"
+)
+
+var (
+	Missing  = errors.New("not_found")
+	Conflict = errors.New("conflict")
+	Limit    = errors.New("limit_exceeded")
+)
+
+type Tx struct {
+	*sql.Tx
+	Cipher *crypto.Cipher
+	Actor  auth.User
+	Now    int64
+}
+
+type Folder struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Created     int64  `json:"createdAt"`
+	Updated     int64  `json:"updatedAt"`
+	Variables   int    `json:"variableCount"`
+	Collections int    `json:"collectionCount"`
+}
+type Collection struct {
+	ID        int64  `json:"id"`
+	FolderID  int64  `json:"folderId"`
+	Name      string `json:"name"`
+	Revision  int64  `json:"revision"`
+	Created   int64  `json:"createdAt"`
+	Updated   int64  `json:"updatedAt"`
+	Variables int    `json:"variableCount"`
+}
+
+func validName(s string) bool {
+	return s != "" && utf8.ValidString(s) && len(s) <= 512 && utf8.RuneCountInString(s) <= 128 && strings.TrimSpace(s) == s && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func (t Tx) audit(action, kind string, id int64, count int, outcome string) error {
+	_, err := t.Exec("INSERT INTO activity_events(occurred_at,actor_id,actor_name,action,target_type,target_id,affected,outcome) VALUES(?,?,?,?,?,?,?,?)", t.Now, t.Actor.ID, t.Actor.Username, action, kind, id, count, outcome)
+	return err
+}
+
+// Run isolates failed operations before attempting a failure audit.
+func (t Tx) Run(fn func() (any, error), kind string, id int64) (any, error) {
+	if _, err := t.Exec("SAVEPOINT operation"); err != nil {
+		return nil, err
+	}
+	result, err := fn()
+	if err == nil {
+		if err = t.Commit(); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	if _, rollback := t.Exec("ROLLBACK TO operation"); rollback == nil && id > 0 {
+		if t.audit("operation_failed", kind, id, 0, "failure") == nil {
+			_ = t.Commit()
+		}
+	}
+	var driver *sqlite.Error
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, Missing
+	case errors.As(err, &driver) && driver.Code() == 2067: // SQLITE_CONSTRAINT_UNIQUE
+		return nil, Conflict
+	}
+	return nil, err
+}
+
+type scanner interface{ Scan(...any) error }
+
+func list[T any](t Tx, scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := t.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []T{}
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+const folders = `SELECT f.id,f.name,f.created_at,f.updated_at,
+ (SELECT count(*) FROM collections c JOIN variables v ON c.id=v.collection_id WHERE c.folder_id=f.id),
+ (SELECT count(*) FROM collections c WHERE c.folder_id=f.id) FROM folders f`
+const collections = `SELECT c.id,c.folder_id,c.name,c.revision,c.created_at,c.updated_at,
+ (SELECT count(*) FROM variables WHERE collection_id=c.id) FROM collections c`
+
+func folder(row scanner) (Folder, error) {
+	var f Folder
+	err := row.Scan(&f.ID, &f.Name, &f.Created, &f.Updated, &f.Variables, &f.Collections)
+	return f, err
+}
+func collection(row scanner) (Collection, error) {
+	var c Collection
+	err := row.Scan(&c.ID, &c.FolderID, &c.Name, &c.Revision, &c.Created, &c.Updated, &c.Variables)
+	return c, err
+}
+func (t Tx) getFolder(id int64) (Folder, error) {
+	return folder(t.QueryRow(folders+" WHERE f.id=?", id))
+}
+func (t Tx) getCollection(id int64) (Collection, error) {
+	return collection(t.QueryRow(collections+" WHERE c.id=?", id))
+}
+func (t Tx) Folders(limit, offset int) ([]Folder, error) {
+	return list(t, folder, folders+" ORDER BY f.name,f.id LIMIT ? OFFSET ?", limit, offset)
+}
+func (t Tx) Collections(parent int64, limit, offset int) ([]Collection, error) {
+	if _, err := t.getFolder(parent); err != nil {
+		return nil, err
+	}
+	return list(t, collection, collections+" WHERE c.folder_id=? ORDER BY c.name,c.id LIMIT ? OFFSET ?", parent, limit, offset)
+}
+func (t Tx) NewFolder(name string) (Folder, error) {
+	if !validName(name) {
+		return Folder{}, auth.ErrInvalid
+	}
+	var id int64
+	if err := t.QueryRow("INSERT INTO folders(name,created_at,updated_at) VALUES(?,?,?) RETURNING id", name, t.Now, t.Now).Scan(&id); err != nil {
+		return Folder{}, err
+	}
+	if err := t.audit("create", "folder", id, 1, "success"); err != nil {
+		return Folder{}, err
+	}
+	return t.getFolder(id)
+}
+func (t Tx) Rename(id int64, name string) error {
+	if !validName(name) {
+		return auth.ErrInvalid
+	}
+	f, err := t.getFolder(id)
+	if err != nil || f.Name == name {
+		return err
+	}
+	if _, err = t.Exec("UPDATE folders SET name=?,updated_at=? WHERE id=?", name, t.Now, id); err != nil {
+		return err
+	}
+	return t.audit("rename", "folder", id, 1, "success")
+}
+
+func (t Tx) NewCollection(parent int64, name string, source int64) (Collection, error) {
+	if !validName(name) || parent < 1 {
+		return Collection{}, auth.ErrInvalid
+	}
+	if _, err := t.getFolder(parent); err != nil {
+		return Collection{}, err
+	}
+	var id int64
+	if err := t.QueryRow("INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(?,?,?,?) RETURNING id", parent, name, t.Now, t.Now).Scan(&id); err != nil {
+		return Collection{}, err
+	}
+	action := "create"
+	if source != 0 {
+		if source == id {
+			return Collection{}, Missing
+		}
+		action = "copy"
+		vars, err := t.Variables(source)
+		if err != nil {
+			return Collection{}, err
+		}
+		for _, v := range vars {
+			value, err := t.decrypt(v.ID)
+			if err != nil {
+				return Collection{}, err
+			}
+			if _, err = t.insert(id, v.Key, value, v.Remark); err != nil {
+				return Collection{}, err
+			}
+		}
+	}
+	c, err := t.getCollection(id)
+	if err != nil {
+		return Collection{}, err
+	}
+	return c, t.audit(action, "collection", id, c.Variables, "success")
+}
+
+func (t Tx) Move(id int64, name *string, parent *int64) error {
+	c, err := t.getCollection(id)
+	if err != nil {
+		return err
+	}
+	if name == nil && parent == nil {
+		return auth.ErrInvalid
+	}
+	next := c
+	if name != nil {
+		if !validName(*name) {
+			return auth.ErrInvalid
+		}
+		next.Name = *name
+	}
+	if parent != nil {
+		if *parent <= 0 {
+			return auth.ErrInvalid
+		}
+		if _, err = t.getFolder(*parent); err != nil {
+			return err
+		}
+		next.FolderID = *parent
+	}
+	if next == c {
+		return nil
+	}
+	if _, err = t.Exec("UPDATE collections SET name=?,folder_id=?,updated_at=? WHERE id=?", next.Name, next.FolderID, t.Now, id); err != nil {
+		return err
+	}
+	action := "rename"
+	if c.FolderID != next.FolderID {
+		action = "move"
+	}
+	return t.audit(action, "collection", id, 1, "success")
+}
+
+func (t Tx) Delete(kind string, id int64, n, v *int) error {
+	if v == nil || *v < 0 {
+		return auth.ErrInvalid
+	}
+	query := "DELETE FROM collections WHERE id=?"
+	if kind == "folder" {
+		if n == nil || *n < 0 {
+			return auth.ErrInvalid
+		}
+		f, err := t.getFolder(id)
+		if err != nil {
+			return err
+		}
+		if f.Collections != *n || f.Variables != *v {
+			return Conflict
+		}
+		query = "DELETE FROM folders WHERE id=?"
+	} else {
+		c, err := t.getCollection(id)
+		if err != nil {
+			return err
+		}
+		if c.Variables != *v {
+			return Conflict
+		}
+	}
+	if _, err := t.Exec(query, id); err != nil {
+		return err
+	}
+	return t.audit("delete", kind, id, *v, "success")
+}

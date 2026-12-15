@@ -40,7 +40,7 @@ func rename(tx *sql.Tx, id int64, name string, now int64) error {
 }
 
 func (s *Service) ChangeOwn(token, current string, username, password *string) error {
-	return s.authorized(token, func(tx *sql.Tx, u User, now int64) error {
+	return s.Authorized(token, func(tx *sql.Tx, u User, now int64) error {
 		if (username == nil) == (password == nil) {
 			return ErrInvalid
 		}
@@ -73,7 +73,7 @@ func (s *Service) ChangeOwn(token, current string, username, password *string) e
 
 func (s *Service) Create(token, name, password string) (User, error) {
 	var u User
-	err := s.authorized(token, func(tx *sql.Tx, actor User, now int64) error {
+	err := s.Authorized(token, func(tx *sql.Tx, actor User, now int64) error {
 		if err := ValidateNewPassword(password); err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ type Update struct {
 }
 
 func (s *Service) manage(token string, id int64, action string, apply func(*sql.Tx, int64) error) error {
-	return s.authorized(token, func(tx *sql.Tx, actor User, now int64) error {
+	return s.Authorized(token, func(tx *sql.Tx, actor User, now int64) error {
 		if id == 1 || id == actor.ID {
 			return ErrForbidden
 		}
