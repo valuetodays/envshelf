@@ -86,4 +86,4 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 
 ## Next gate
 
-Phase 03 closed. RES-04.01–06 design/task preparation complete. P04.01 authorized: implement, test, commit and report DB01–15 evidence, then review and perform EXP-04.01. P04.02–08 are not yet started. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Keep the old Phase 03 container stopped. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.
+Phase 03 closed. RES-04.01–06 design/task preparation complete. P04.01 authorized: read the [current execution task](docs/tasks/p04.01-database-infrastructure.md), implement, test, commit and report DB01–15 evidence, then review and perform EXP-04.01. The owner requested Git-hosted Codex instructions rather than pasted prompts. P04.02–08 are not yet started. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Keep the old Phase 03 container stopped. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.
