@@ -2,6 +2,8 @@
 
 ## Current state
 
+On 2026-12-15 the owner authorized P04.02. The pure Go parser is implemented and locally tested. Technical review and independent EXP-04.02 remain pending. Stop before P04.03 and all later increments. See [P04.02 parser evidence and Docker experiment](docs/testing/phase-04-p04.02-report.md).
+
 The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Phase 03 implementation, automated verification and independent owner acceptance are complete as of 2026-12-15; see the [final acceptance record](docs/testing/phase-03-report.md#independent-exp-0307--final-acceptance-2026-12-15). P04.01 implementation and the owner's first independent EXP-04.01 run are complete. The owner confirmed the copied-volume Docker upgrade, browser session/data/decryption checks and restart persistence. The STRICT finding was a review error. Schema 004 remains current and the original owner evidence stands. See [review follow-up](docs/tasks/p04.01-review-followup.md). Pre-implementation dotenv research RES-04.01 and RES-04.02 is complete, and all seven [RES-04.03 dotenv decisions](docs/product/04-dotenv-decisions.md) are owner-confirmed. All seven [RES-04.04 import design decisions](docs/design/08-import-preview-design.md) are also owner-confirmed. All nine [RES-04.05 decisions](docs/design/09-access-token-and-ip-whitelist-design.md), including the owner-requested global runtime IP whitelist, are confirmed. RES-04.06-01–08 are owner-confirmed; the owner delegated remaining routine engineering and test design. The [Phase 04 task](docs/tasks/phase-04-dotenv-tokens-security.md) and [acceptance matrix](docs/testing/phase-04-acceptance-matrix.md) are prepared. On 2026-12-15 the owner authorized the start of P04.01 under the prepared task. See the [P04.01 engineering evidence](docs/testing/phase-04-p04.01-report.md) for DB01–15 and remaining platform checks.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
@@ -13,7 +15,7 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
 | 02 — users | Owner accepted; all 14 criteria evidenced, final manual checks and hosted CI passed |
 | 03 — core collections | Owner accepted; all 14 criteria evidenced, seven independent experiments complete |
-| 04 — import/export and tokens | RES-04.01–06 complete; P04.01 engineering and EXP-04.01 complete, P04.02 not started |
+| 04 — import/export and tokens | RES-04.01–06 complete; P04.01 engineering and EXP-04.01 complete, P04.02 locally verified, review and EXP-04.02 pending |
 | 05 — operations | Not started |
 | 06 — UX | Not started |
 | 07 — quality | Not started |
@@ -86,4 +88,4 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 
 ## Next gate
 
-Phase 03 closed. RES-04.01–06 design/task preparation complete. P04.01 delivered migration 004, typed audit writes and persisted policy validation. The owner's first independent EXP-04.01 run on vm-peer1 passed the copied-volume upgrade, database checks, browser session/data/decryption checks and container restart persistence. The [review correction](docs/tasks/p04.01-review-followup.md) removes unnecessary migration 005 and adds direct STRICT assertions. Runtime code matches bec5c6a. Original CI run 49496839844 passed. No repeat experiment is required. Stop before P04.02 pending explicit authorization. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.
+Phase 03 closed. RES-04.01–06 design/task preparation complete. P04.01 delivered migration 004, typed audit writes and persisted policy validation. The owner's first independent EXP-04.01 run on vm-peer1 passed the copied-volume upgrade, database checks, browser session/data/decryption checks and container restart persistence. The [review correction](docs/tasks/p04.01-review-followup.md) removes unnecessary migration 005 and adds direct STRICT assertions. Runtime code matches bec5c6a. Original CI run 49496839844 passed. No repeat experiment is required. Stop at P04.02 pending review and owner acceptance. Preserve both Phase 02 and Phase 03 data volumes and the original master key. Defer all UI optimization, including layout jitter and one-click clipboard copy without a dialog, to Phase 06.

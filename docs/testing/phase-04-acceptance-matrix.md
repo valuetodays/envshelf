@@ -26,22 +26,22 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. O
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| PAR01 | UTF-8/BOM/invalid encoding and NUL | Pending |
-| PAR02 | LF/CRLF/EOF and bare CR | Pending |
-| PAR03 | Key grammar and length | Pending |
-| PAR04 | Optional export prefix | Pending |
-| PAR05 | ASCII vs Unicode whitespace | Pending |
-| PAR06 | Empty/whitespace-only RHS and next record | Pending |
-| PAR07 | Comments/hash boundaries | Pending |
-| PAR08 | Single quotes literal backslash | Pending |
-| PAR09 | Double quotes and allowed/unknown escapes | Pending |
-| PAR10 | Multiline exact CR/LF/CRLF | Pending |
-| PAR11 | Duplicate key including equal values | Pending |
-| PAR12 | Malformed grammar and safe line diagnostics | Pending |
-| PAR13 | No interpolation or execution | Pending |
-| PAR14 | Input/value/count bounds | Pending |
-| PAR15 | Error cap and safe recovery | Pending |
-| PAR16 | Fuzz progress/termination/bounds | Pending |
+| PAR01 | UTF-8/BOM/invalid encoding and NUL | Windows pass, [evidence PAR01](phase-04-p04.02-report.md) |
+| PAR02 | LF/CRLF/EOF and bare CR | Windows pass, [evidence PAR02](phase-04-p04.02-report.md) |
+| PAR03 | Key grammar and length | Windows pass, [evidence PAR03](phase-04-p04.02-report.md) |
+| PAR04 | Optional export prefix | Windows pass, [evidence PAR04](phase-04-p04.02-report.md) |
+| PAR05 | ASCII vs Unicode whitespace | Windows pass, [evidence PAR05](phase-04-p04.02-report.md) |
+| PAR06 | Empty/whitespace-only RHS and next record | Windows pass, [evidence PAR06](phase-04-p04.02-report.md) |
+| PAR07 | Comments/hash boundaries | Windows pass, [evidence PAR07](phase-04-p04.02-report.md) |
+| PAR08 | Single quotes literal backslash | Windows pass, [evidence PAR08](phase-04-p04.02-report.md) |
+| PAR09 | Double quotes and allowed/unknown escapes | Windows pass, [evidence PAR09](phase-04-p04.02-report.md) |
+| PAR10 | Multiline exact CR/LF/CRLF | Windows pass, [evidence PAR10](phase-04-p04.02-report.md) |
+| PAR11 | Duplicate key including equal values | Windows pass, [evidence PAR11](phase-04-p04.02-report.md) |
+| PAR12 | Malformed grammar and safe line diagnostics | Windows pass, [evidence PAR12](phase-04-p04.02-report.md) |
+| PAR13 | No interpolation or execution | Windows pass, [evidence PAR13](phase-04-p04.02-report.md) |
+| PAR14 | Input/value/count bounds | Windows pass, [evidence PAR14](phase-04-p04.02-report.md) |
+| PAR15 | Error cap and safe recovery | Windows pass, [evidence PAR15](phase-04-p04.02-report.md) |
+| PAR16 | Fuzz progress/termination/bounds | Windows pass, [evidence PAR16](phase-04-p04.02-report.md) |
 
 ## SER — P04.03
 
