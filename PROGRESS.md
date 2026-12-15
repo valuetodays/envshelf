@@ -12,7 +12,7 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 | 00 — design | Baseline delivered; owner authorized continuation |
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
 | 02 — users | Owner accepted; all 14 criteria evidenced, final manual checks and hosted CI passed |
-| 03 — core collections | Not started |
+| 03 — core collections | Task prepared; implementation not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
 | 06 — UX | Not started |
@@ -43,4 +43,4 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 
 ## Next gate
 
-Prepare the Phase 03 core collections task from the approved product decisions and current implementation. Obtain owner authorization before implementing Phase 03; do not expand into Phase 04 or later.
+[Phase 03 task](docs/tasks/phase-03-core-collections.md) prepared from approved decisions and current implementation. Owner instruction to execute the task authorizes implementation; no Phase 04 or later work.

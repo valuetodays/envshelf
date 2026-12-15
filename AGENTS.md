@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-The owner accepted Phase 01 and authorized docs/tasks/phase-02-user-management.md. Stop after Phase 02 for independent acceptance. Do not start Phase 03.
+The owner accepted Phase 02 on 2026-12-15. The Phase 03 task is prepared at docs/tasks/phase-03-core-collections.md. Implement it only when the owner directs execution of that task. Stop for independent acceptance after Phase 03; do not start Phase 04.
 
 ## Handoff
 
