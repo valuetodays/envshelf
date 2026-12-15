@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 implementation has not started; pre-implementation dotenv research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete; P04.01 implementation is authorized but no implementation result has been delivered. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 
@@ -158,7 +158,7 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Phase 02 verification report](docs/testing/phase-02-report.md)
 - [Phase 03 task](docs/tasks/phase-03-core-collections.md)
-- [Phase 04 task — pending implementation authorization](docs/tasks/phase-04-dotenv-tokens-security.md)
+- [Phase 04 task — P04.01 authorized](docs/tasks/phase-04-dotenv-tokens-security.md)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
