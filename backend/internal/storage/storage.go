@@ -27,10 +27,7 @@ var business string
 //go:embed migrations/004_security.sql
 var security string
 
-//go:embed migrations/005_strict_settings.sql
-var strictSettings string
-
-var currentSchema = []string{foundation, accounts, business, security, strictSettings}
+var currentSchema = []string{foundation, accounts, business, security}
 
 const (
 	verifierName  = "master_key_verifier"

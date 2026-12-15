@@ -1,28 +1,16 @@
 # P04.01 engineering verification
 
-## Review follow-up, 2026-12-15
+## Review correction and owner evidence, 2026-12-15
 
-Windows amd64, base 02bc7beb5c07c334812da6c55d199e3a7e8eb565. The containing commit identifies the correction. Review reported a non-STRICT settings table. Git inspection of both bec5c6a and the base shows STRICT already present. The owner's actual schema flag is unknown. Published migrations 001-004 remain unchanged. Inspection found no dependent views, triggers, explicit indexes or referencing foreign keys for system_settings. Migration 005 creates a STRICT replacement, copies every key and JSON text, drops the original and renames the replacement within the existing transaction. The primary key recreates its index. No defaults are reapplied.
+The missing STRICT finding was a review error. At bec5c6a5a93c11273cb1f209031c3d2e93d21bdd migration 004 already declared all three security tables STRICT. The correction withdraws 005 from e52eedb. Runtime code and migration bytes match the original tested baseline. A database already at 005 fails closed as newer. No downgrade is implemented.
 
-The owner previously confirmed EXP-04.01 on the pre-correction Docker volume copy including database, browser session, data, decryption and restart checks. This evidence covers 004 only. Review, independent 005 verification and acceptance remain open.
+[Baseline CI](https://github.com/valuetodays/envshelf/actions/runs/49496839844) passed on Ubuntu (including race and Docker build/recreation) and Windows. The owner completed EXP-04.01 on vm-peer1 using an independent Docker volume copy. Upgrade, SQLite integrity and consistency, automatic login with the existing session, historical data, decryption and restart persistence passed. These results stand without a repeat. Phase 04 remains open and P04.02 is unauthorized.
 
-### Current local evidence
+## Correction checks on Windows amd64
 
-All DB rows passed locally. The earlier table below describes the previous run.
+DB01 and DB02 now check each table's strict flag through pragma_table_list, ordered history 1–4, integrity and foreign keys in TestSecuritySchema and TestSecurityUpgrade. TestMigration004StrictSettings separately runs the four embedded migrations and checks rejection of NULL keys and values, duplicate keys, malformed JSON and BLOB values. DB03–15 regression coverage below passed again with 005 as the future version.
 
-| IDs | Observations for 005 |
-| --- | --- |
-| DB01, DB12, DB13 | TestSecuritySchema and checkSettingsSchema verified consecutive 1-5, three STRICT flags, disabled empty policy at revision 1, integrity ok and zero foreign key violations. Checks repeated on both upgrade paths for history, flags and database health. |
-| DB02, DB03, DB07-09 | TestSecurityUpgrade and TestPhaseTwoUpgrade repeated the historical comparisons below against current code. Native direct 002 and intermediate 003 and 004 runs retained authentication and synthetic reveal. |
-| DB04 | TestStrictSettingsUpgrade used published 004 and an in-memory non-STRICT simulation. Verified starting flags, exact sorted key/value bytes including unknown JSON, whitespace, escapes and revision 17. Reopen left 005 byte-identical. |
-| DB05, DB06 | Wrong key and offline recovery rejected 002-004. Invalid SQL after the 005 rename rolled back both 004 fixtures byte-for-byte. Earlier 003 and 004 fault injections still passed. |
-| DB10, DB11 | Historical actor and audit metadata assertions, token uniqueness, immutability, grant FK and cascade tests below passed again. Settings rejected NULL keys/values, duplicate keys, invalid JSON and BLOB values. |
-| DB14 | TestInvalidSettings exercised all cases below on 004 and 005 with unchanged bytes. History gap and future version 6 refused. |
-| DB15 | Native 003 and clean-base 004 binaries refused 005 without changing database bytes. |
-
-### Commands and limitations
-
-Go 1.26.12 from bin/p03/go/bin. Reused the earlier 002 and 003 executables described below. Built review004 before editing and verified clean VCS metadata. Initial Go cache access failed under sandbox restrictions. Rerun with cache access passed. npm 11.21.3 warned about Node 24.23.0 versus pinned 24.24.0. These commands passed including Chrome loopback and LAN.
+Go 1.26.12, npm 11.21.3 and Node 24.23.0 (engine warning for 24.24.0). The following passed using synthetic fixtures. Local go test -race -count=1 ./... could not start without cgo. Docker CLI unavailable locally. See the correction commit's Actions checks for hosted results.
 
 ```powershell
 go mod verify
@@ -31,27 +19,19 @@ npm.cmd ci --prefer-offline --no-audit
 npm.cmd run typecheck
 npm.cmd run build
 Set-Location ..
-go build -trimpath -o bin/review004.exe ./backend/cmd/envshelf
-go version -m bin/review004.exe
 gofmt -w backend/internal/storage/strict_settings_test.go backend/internal/storage/security_test.go
 gofmt -l backend
 go vet ./...
 go test -count=1 ./...
 go build -mod=readonly -trimpath -o bin/envshelf.exe ./backend/cmd/envshelf
+./deploy/smoke.ps1 -Binary bin/envshelf.exe
 node deploy/upgrade.mjs bin/phase02.exe bin/envshelf.exe
 node deploy/upgrade.mjs bin/phase02.exe bin/envshelf.exe bin/phase03.exe
-node deploy/upgrade.mjs bin/phase02.exe bin/envshelf.exe bin/review004.exe
 Set-Location frontend
 npm.cmd run test:browser
 ```
 
-go test -race ./... could not start because cgo was disabled and gcc unavailable. Docker CLI absent. No container, volume, Linux or hosted CI results claimed for this change.
-
-### Corrected owner experiment
-
-After review, build the corrected image with the approved proxy argument. Use new disposable copies of consistent 004 and stopped-source 003 snapshots. Preserve originals and key separately. Compare safe baseline hashes, record the starting STRICT flag, and test wrong-key refusal on a separate copy. Start with the original key via secure configuration without bootstrap credentials. Check versions 1-5, three STRICT flags, integrity and foreign keys. Compare settings bytes on the 004 path and defaults on the 003 path. Compare users, sessions, encrypted envelopes and audit history privately. Repeat browser and restart checks on an unused port. Recheck original hashes and record only safe results before acceptance.
-
-## Historical 004 evidence
+## Original 004 local evidence
 
 2026-12-15 | Windows amd64 | main baseline c0a10e4a25dca73da4f96c51d4934f789012dbf6
 
@@ -107,8 +87,4 @@ $env:GOOS='linux'
 go test -c -o bin/p04-linux.test ./backend/internal/storage
 ```
 
-Chrome loopback and LAN passed. Native checks scanned disposable database files and captured logs for selected synthetic markers. This does not establish complete leak exclusion. Linux storage tests cross-compiled only. go test -race ./... could not start because cgo was unavailable and no gcc was found. Docker CLI absent, so no local image, recreation or container upgrade checks. Hosted CI, Linux terminal recovery execution and independent acceptance are unverified. Later parser, consumer and resource experiments are outside this increment.
-
-## EXP-04.01 proposal
-
-Review diff and CI first. With all source writers stopped, copy the read-only Phase 03 volume into a new isolated volume. Keep Phase 02 and 03 originals, key and stopped containers intact. Verify matching hashes before use. On disposable copies check wrong-key refusal and unchanged bytes, then start 004 with the original key without bootstrap credentials. Compare safe before/after SQL snapshots and envelope equality without printing sensitive fields. Check versions 1-4, integrity, foreign keys, disabled defaults, historical actors, users, any unexpired session, authenticated reveal and restart. Recheck the source hash. Record actual outcomes and obtain owner review before P04.02.
+Chrome loopback and LAN passed. Native checks scanned disposable database files and captured logs for selected synthetic markers. This does not establish complete leak exclusion. Linux storage tests cross-compiled only. go test -race ./... could not start because cgo was unavailable and no gcc was found. Docker CLI absent, so no local image, recreation or container upgrade checks. Hosted and owner evidence is recorded above. Later parser, consumer and resource experiments are outside this increment.

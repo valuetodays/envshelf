@@ -27,7 +27,7 @@ The existing event table gains target_type (default user for account history) an
 
 ## P04.01 implementation
 
-[Migration 004](../../backend/internal/storage/migrations/004_security.sql) adds STRICT token, grant and settings tables. Current [migration 005](../../backend/internal/storage/migrations/005_strict_settings.sql) rebuilds settings in the same immediate transaction to enforce STRICT even on a non-STRICT 004 variant. It copies all keys and JSON text without normalization. Failed copies or policy validation roll back the upgrade. Token IDs and 32-byte digests are immutable. Names use binary uniqueness. Deleting either grant endpoint cascades to the grant. Token revision starts at one. All instants use UTC Unix milliseconds.
+[Migration 004](../../backend/internal/storage/migrations/004_security.sql) is current. It adds STRICT token, grant and settings tables in the existing immediate transaction. Token IDs and 32-byte digests are immutable. Names use binary uniqueness. Deleting either grant endpoint cascades to the grant. Token revision starts at one. All instants use UTC Unix milliseconds.
 
 Historical positive actor IDs identify users. Null IDs require the matching name, action and outcome for system initialization, operator recovery or anonymous failed login. Other legacy rows remain unknown. New audit inserts require a known type. The shared writer accepts a parsed address and concrete action-specific metadata only. Historical IP and metadata remain NULL. HTTP address resolution awaits P04.07.
 

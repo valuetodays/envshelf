@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure is implemented and the owner's first independent Docker/browser experiment passed, and migration 005 now rebuilds system_settings as STRICT. Local engineering checks passed. P04.01 remains open pending review and corrected owner verification. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 
@@ -126,7 +126,7 @@ Sign in and open Overview. Create a folder, expand it, and create a collection. 
 
 Search filters keys locally. Select visible rows and use Delete selected for one or many. Move or rename keeps the collection ID. Copy collection creates independent variables with new IDs. Deleting a folder removes all its collections and variables. Confirm the displayed counts carefully. There is no undo.
 
-For a Phase 02, Phase 03 or schema 004 upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to schema 005. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
+For a Phase 02 or 03 upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to schema 004. Databases already upgraded by withdrawn build e52eedb are rejected as newer. There is no automatic downgrade. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
 
 Dotenv operations, access tokens, the activity viewer and backup/restore commands remain future work.
 

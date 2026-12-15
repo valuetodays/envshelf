@@ -1,15 +1,15 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 005. Corrected owner verification and acceptance pending. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. Owner EXP-04.01 passed on bec5c6a. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| DB01 | Fresh database initializes through 005 | Windows pass, report DB01 |
-| DB02 | 003 upgrade | Windows pass, report DB02 |
+| DB01 | Fresh 004, all three security tables STRICT | Windows pass, report DB01 |
+| DB02 | 003 upgrade to 004, all three security tables STRICT | Windows pass, report DB02 |
 | DB03 | 002 cross-version upgrade | Windows pass, report DB03 |
-| DB04 | 004 upgrade and 005 restart without duplicate migration | Windows pass, report DB04 |
+| DB04 | 004 restart without duplicate migration | Windows pass, report DB04 |
 | DB05 | Wrong key cannot trigger migration | Windows pass, report DB05 |
 | DB06 | Injected migration failure atomic rollback | Windows pass, report DB06 |
 | DB07 | Existing users and unexpired sessions preserved | Windows pass, report DB07 |
@@ -178,7 +178,7 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 005. C
 
 | Experiment | Owner verification and evidence |
 | --- | --- |
-| EXP-04.01 | Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
+| EXP-04.01 | Passed on vm-peer1, see [owner evidence](phase-04-p04.01-report.md). Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
 | EXP-04.02 | Parser fixture runner with independently fixed expected keys/hex bytes, duplicate/error lines, syntax and limit checks. |
 | EXP-04.03 | Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
 | EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
