@@ -26,22 +26,22 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. O
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| PAR01 | UTF-8/BOM/invalid encoding and NUL | Windows pass, [evidence PAR01](phase-04-p04.02-report.md) |
-| PAR02 | LF/CRLF/EOF and bare CR | Windows pass, [evidence PAR02](phase-04-p04.02-report.md) |
-| PAR03 | Key grammar and length | Windows pass, [evidence PAR03](phase-04-p04.02-report.md) |
-| PAR04 | Optional export prefix | Windows pass, [evidence PAR04](phase-04-p04.02-report.md) |
-| PAR05 | ASCII vs Unicode whitespace | Windows pass, [evidence PAR05](phase-04-p04.02-report.md) |
-| PAR06 | Empty/whitespace-only RHS and next record | Windows pass, [evidence PAR06](phase-04-p04.02-report.md) |
-| PAR07 | Comments/hash boundaries | Windows pass, [evidence PAR07](phase-04-p04.02-report.md) |
-| PAR08 | Single quotes literal backslash | Windows pass, [evidence PAR08](phase-04-p04.02-report.md) |
-| PAR09 | Double quotes and allowed/unknown escapes | Windows pass, [evidence PAR09](phase-04-p04.02-report.md) |
-| PAR10 | Multiline exact CR/LF/CRLF | Windows pass, [evidence PAR10](phase-04-p04.02-report.md) |
-| PAR11 | Duplicate key including equal values | Windows pass, [evidence PAR11](phase-04-p04.02-report.md) |
-| PAR12 | Malformed grammar and safe line diagnostics | Windows pass, [evidence PAR12](phase-04-p04.02-report.md) |
-| PAR13 | No interpolation or execution | Windows pass, [evidence PAR13](phase-04-p04.02-report.md) |
-| PAR14 | Input/value/count bounds | Windows pass, [evidence PAR14](phase-04-p04.02-report.md) |
-| PAR15 | Error cap and safe recovery | Windows pass, [evidence PAR15](phase-04-p04.02-report.md) |
-| PAR16 | Fuzz progress/termination/bounds | Windows pass, [evidence PAR16](phase-04-p04.02-report.md) |
+| PAR01 | UTF-8/BOM/invalid encoding and NUL | Windows PASS, EXP-04.02 PASS, [evidence PAR01](phase-04-p04.02-report.md) |
+| PAR02 | LF/CRLF/EOF and bare CR | Windows PASS, EXP-04.02 PASS, [evidence PAR02](phase-04-p04.02-report.md) |
+| PAR03 | Key grammar and length | Windows PASS, EXP-04.02 PASS, [evidence PAR03](phase-04-p04.02-report.md) |
+| PAR04 | Optional export prefix | Windows PASS, EXP-04.02 PASS, [evidence PAR04](phase-04-p04.02-report.md) |
+| PAR05 | ASCII vs Unicode whitespace | Windows PASS, EXP-04.02 PASS, [evidence PAR05](phase-04-p04.02-report.md) |
+| PAR06 | Empty/whitespace-only RHS and next record | Windows PASS, EXP-04.02 PASS, [evidence PAR06](phase-04-p04.02-report.md) |
+| PAR07 | Comments/hash boundaries | Windows PASS, EXP-04.02 PASS, [evidence PAR07](phase-04-p04.02-report.md) |
+| PAR08 | Single quotes literal backslash | Windows PASS, EXP-04.02 PASS, [evidence PAR08](phase-04-p04.02-report.md) |
+| PAR09 | Double quotes and allowed/unknown escapes | Windows PASS, EXP-04.02 PASS, [evidence PAR09](phase-04-p04.02-report.md) |
+| PAR10 | Multiline exact CR/LF/CRLF | Windows PASS, EXP-04.02 PASS, [evidence PAR10](phase-04-p04.02-report.md) |
+| PAR11 | Duplicate key including equal values | Windows PASS, EXP-04.02 PASS, [evidence PAR11](phase-04-p04.02-report.md) |
+| PAR12 | Malformed grammar and safe line diagnostics | Windows PASS, EXP-04.02 PASS, [evidence PAR12](phase-04-p04.02-report.md) |
+| PAR13 | No interpolation or execution | Windows PASS, EXP-04.02 PASS, [evidence PAR13](phase-04-p04.02-report.md) |
+| PAR14 | Input/value/count bounds | Windows PASS, EXP-04.02 PASS, [evidence PAR14](phase-04-p04.02-report.md) |
+| PAR15 | Error cap and safe recovery | Windows PASS, EXP-04.02 PASS, [evidence PAR15](phase-04-p04.02-report.md) |
+| PAR16 | Fuzz progress/termination/bounds | Windows [FuzzParse PASS](phase-04-p04.02-report.md#windows-fuzz-verification-par16), 30s, separate from EXP-04.02 |
 
 ## SER — P04.03
 
@@ -179,7 +179,7 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. O
 | Experiment | Owner verification and evidence |
 | --- | --- |
 | EXP-04.01 | Passed on vm-peer1, see [owner evidence](phase-04-p04.01-report.md). Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
-| EXP-04.02 | Parser fixture runner with independently fixed expected keys/hex bytes, duplicate/error lines, syntax and limit checks. |
+| EXP-04.02 | [Owner Verified / PASS](phase-04-p04.02-report.md#owner-run-exp-0402) on 2026-12-15, Ubuntu Docker, PAR01–PAR15. Parser fixture runner with independently fixed expected keys/hex bytes, duplicate/error lines, syntax and limit checks. |
 | EXP-04.03 | Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
 | EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
 | EXP-04.05 | Token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, rotation, cascade and stale edit. |

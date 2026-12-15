@@ -1,6 +1,6 @@
 # P04.02 strict parser verification
 
-Owner authorization 2026-12-15. Base 99ca5f5e06ca893d9fe4e9fad381f6621e56cd39. Implementation and local automated verification complete. Review and independent EXP-04.02 pending. P04.03 and later work remain unstarted.
+Owner authorization 2026-12-15. Base 99ca5f5e06ca893d9fe4e9fad381f6621e56cd39. Implementation and local automated verification complete. EXP-04.02 is complete. Final technical review remains open. P04.03 and later work remain unstarted.
 
 ## Behavior
 
@@ -51,16 +51,30 @@ Local race could not start because cgo was unavailable. Docker CLI absent. Check
 
 ## Review follow-up on a871aec4a60e20d279bd9bf041d9308bd87a0199
 
-On Windows amd64 with Go 1.26.12, gofmt completed and listed no unformatted parser files. After retrying with build cache access, `go vet ./...` and `go test -count=1 ./...` passed including the updated PAR03, PAR07 and PAR14 assertions above. The same 30-second FuzzParse command passed in 31.071 seconds with two workers, 118 baseline inputs (20 fixed seeds plus cached inputs), 1,484,019 executions and 17 new interesting inputs. No failing reproducer. Local `go test -race -count=1 ./...` could not start because cgo was unavailable. Verify race separately in the Foundation Linux job.
+On Windows amd64 with Go 1.26.12, gofmt completed and listed no unformatted parser files. After retrying with build cache access, `go vet ./...` and `go test -count=1 ./...` passed including the updated PAR03, PAR07 and PAR14 assertions above.
 
-## Independent EXP-04.02
+### Windows fuzz verification (PAR16)
 
-From the reviewed checkout root on a Docker host, record git rev-parse HEAD and inspect the fixed fixtures in backend/internal/dotenv/parser_test.go. Run the isolated test entry point with the deploy/Dockerfile pin. Docker may pull the image first.
+The same 30-second FuzzParse command passed in 31.071 seconds with two workers, 118 baseline inputs (20 fixed seeds plus cached inputs), 1,484,019 executions and 17 new interesting inputs. No failing reproducer. Local `go test -race -count=1 ./...` could not start because cgo was unavailable. The Foundation Linux job passed race detection.
+
+## Automated CI
+
+[Foundation run 49519424035](https://github.com/valuetodays/envshelf/actions/runs/49519424035) passed for implementation commit `11e41f451d6892ed84f465970d675f901de07c24` on Ubuntu 24.04 and Windows 2025. Race detection passed on Linux and was skipped on Windows.
+
+## Owner-run EXP-04.02
+
+**Owner Verified / PASS** on 2026-12-15. The owner ran the fixed fixtures on an Ubuntu VM running Linux `6.8.0-155-generic` (`x86_64`). Docker reported `linux/x86_64`. The owner confirmed the pinned image platform was `linux/amd64`. The container used no external network and mounted the repository read-only at `/src`.
+
+Git HEAD before the run was `11e41f451d6892ed84f465970d675f901de07c24`.
 
 ```sh
-docker run --rm --network none -v "$PWD:/src:ro" -w /src \
+docker run --rm --network none \
+  -v "$PWD:/src:ro" \
+  -w /src \
   golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd \
   go test -count=1 -v -run '^TestExperiment$' ./backend/internal/dotenv
 ```
 
-Confirm all PAR01–15 subtests pass, final PASS and exit 0. Retain SHA, platform and output for owner review. No host Go, service, volume data or credentials required. PAR16 is the separate engineering fuzz run above.
+`TestExperiment` and every fixed subtest for PAR01–PAR15 passed in 0.079s. The command exited with code 0 and produced no failing samples. Git HEAD remained `11e41f451d6892ed84f465970d675f901de07c24` after the run. The working tree was clean (`git status --short` produced no output).
+
+The owner ran only `TestExperiment`. PAR16 comes from the separate Windows FuzzParse run described above.
