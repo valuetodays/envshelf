@@ -56,6 +56,8 @@ Single reveal requires purpose reveal, edit or copy. Collection reveal takes no 
 
 ## Future API proposals
 
+The two import routes below have an owner-confirmed pre-implementation contract in [RES-04.04](08-import-preview-design.md), which supersedes earlier generic import proposals where they differ. Exact OpenAPI schemas and error-code naming remain task deliverables. No Phase 04 route is implemented yet.
+
 Use Bearer access tokens only for scoped export. Keep secrets out of URLs and logs.
 
 | Method | Proposed path | Purpose |

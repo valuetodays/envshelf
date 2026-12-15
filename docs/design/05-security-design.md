@@ -39,6 +39,8 @@ The browser drops plaintext references on hide, workspace changes, dialog dismis
 
 ## Future security proposals
 
+The owner-confirmed [RES-04.04 import design](08-import-preview-design.md) specifies stateless 15-minute session-bound authenticated preview tokens, independent ephemeral key material, bounded input and atomic revalidation. These are Phase 04 requirements, not implemented behavior. Access Token design remains RES-04.05 work.
+
 For variables, bind AAD to a stable identity and re-encrypt on copy. Define that context before implementing variable storage.
 
 Future machine tokens should use crypto/rand with at least 256 bits of entropy and SHA-256 digest storage. Reveal only once.
