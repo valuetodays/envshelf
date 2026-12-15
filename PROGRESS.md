@@ -2,7 +2,7 @@
 
 ## Current state
 
-The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14.
+The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). Phase 03 is the next planned phase; implementation has not started.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 Phase 01 and 02 implementation sections describe current behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
@@ -11,7 +11,7 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 | --- | --- |
 | 00 — design | Baseline delivered; owner authorized continuation |
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
-| 02 — users | Sections 13–14 implemented with local verification. Independent acceptance pending |
+| 02 — users | Owner accepted; all 14 criteria evidenced, final manual checks and hosted CI passed |
 | 03 — core collections | Not started |
 | 04 — import/export and tokens | Not started |
 | 05 — operations | Not started |
@@ -38,8 +38,9 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 - Owner requested explicit password length guidance in Web and CLI after a six-character test password was rejected. Section 14 records the follow-up usability correction, including targeted error messages and paste investigation. Owner subsequently revised the new-password policy to require 12–128 Unicode code points, at most 256 UTF-8 bytes, ASCII uppercase/lowercase/digit, with special characters recommended but optional. Legacy credentials remain usable; no forced reset. Web/CLI guidance and regression tests must reflect this decision. Implementation was pending at that checkpoint.
 - Implemented Phase 02 sections 13–14 from `66da1cc`. Self-rename shows the current identity. All five new-password paths share one policy. Login and current-password verification retain legacy compatibility. Added live Web guidance, keyboard paste checks, safe startup diagnostics and bounded hidden recovery retries. See the [correction evidence](docs/testing/phase-02-report.md#phase-02-account-and-password-correction). No product decision, schema or Argon2id changes.
 - A clean local clone of `6f843995041172bf9fcfd176f4953f6f429bf61d` passed frontend install, typecheck and build, Go checks including race, native smoke, both Chrome runs, the older-backend upgrade exercise, Windows hidden recovery and Linux cross-compilation. Keyboard paste preserved valid Unicode, punctuation and spaces. The original paste failure remains unexplained. The Linux terminal test compiled only. Docker recreation, interactive Linux recovery, real NAT and hosted CI remain unverified for this revision.
+- Hosted [CI run 49321313738](https://github.com/valuetodays/envshelf/actions/runs/49321313738) on `b3b2c2c523ad86838edf4c044e13656b03d6a0dc` completed successfully for Windows and Ubuntu, including native smoke, Chrome account flows, Linux race and Docker build/recreation. On 2026-12-15 the owner explicitly confirmed all final acceptance checks, with all nine manual checklist items selected. This is owner-reported acceptance; no additional raw VM logs or image revision attestation were supplied. The historical paste failure remains unexplained but is not a release-blocking reproduction. Phase 02 is closed.
 - Only the password KDF has been benchmarked. No overall performance or dotenv compatibility results exist yet.
 
 ## Next gate
 
-Repeat self-rename, paste, password change and restart on the target VM. Verify the updated Docker smoke test and interactive recovery on Linux. Record independent Phase 02 acceptance before any Phase 03 work.
+Prepare the Phase 03 core collections task from the approved product decisions and current implementation. Obtain owner authorization before implementing Phase 03; do not expand into Phase 04 or later.

@@ -289,3 +289,26 @@ The commands above passed using the populated npm cache. Formatting and tidy pro
 **Upgrade and recovery exercise.** A temporary Python 3.12.7 harness used the backend from `git archive 66da1cc backend go.mod go.sum` with the current embedded assets to create a disposable database using a lowercase hexadecimal credential. The corrected binary signed in, renamed ID 1 and changed the password using that legacy current password. Restarting with stale bootstrap values preserved the new credentials and rejected the old password. A Windows pseudo-console using external pywinpty 3.0.2 verified empty-entry cancellation and unchanged session access. A second run rejected a short input, rejected a mismatch, accepted a matching pair on the third attempt, showed no credential echo, revoked the old session and allowed sign-in after restart.
 
 **Remaining checks.** Docker was unavailable and the WSL service was disabled. The new curl assertions passed separately against the native server with a temporary synthetic cookie jar because Windows curl could not open Git Bash process substitution. This exercise omitted container operations and recreation. No Linux execution, real NAT rerun or hosted CI result is claimed. On a disposable Linux deployment run `bash deploy/smoke.sh` and `go test -count=1 ./backend/cmd/envshelf` after the frontend build. Repeat section D with the same original volume and key. Confirm self-rename identity, legitimate paste and login after a password change and restart. With the service stopped, check cancellation, invalid and mismatched entries, hidden successful recovery and session revocation after restart. Record independent acceptance before Phase 03.
+
+
+## Final independent acceptance (2026-12-15)
+
+Accepted baseline: `b3b2c2c523ad86838edf4c044e13656b03d6a0dc` (implementation `6f843995041172bf9fcfd176f4953f6f429bf61d`). Hosted [CI run 49321313738](https://github.com/valuetodays/envshelf/actions/runs/49321313738) completed successfully. Windows and Ubuntu Go checks, native smoke and Chrome account flows passed; Linux race and Docker build/recreation passed. Windows race and Docker were skipped as configured.
+
+The owner explicitly reported all acceptance checks passed and selected all nine final manual checklist items:
+
+| Manual verification | Result |
+| --- | --- |
+| Self-rename shows current username | Owner confirmed pass |
+| Live password policy feedback | Owner confirmed pass |
+| Specific validation failure messages | Owner confirmed pass |
+| Compliant password without special characters | Owner confirmed pass |
+| Valid password paste | Owner confirmed pass |
+| Changed password survives restart | Owner confirmed pass |
+| CLI displays complete rules | Owner confirmed pass |
+| CLI allows retry after invalid input | Owner confirmed pass |
+| CLI successful password recovery | Owner confirmed pass |
+
+The overall acceptance statement covers the final verification workflow. No separate raw logs from this final VM run were supplied; the exact deployed image commit has not been independently attested. Results are distinguished from directly verified hosted CI and developer-reported local tests above. The original password paste failure could not be reproduced; it remains a historical observation, not an open blocking defect. Production TLS deployment, other browser engines, ARM64, formal overall performance and dotenv compatibility have not been independently established; these are not claimed by this acceptance.
+
+**Disposition:** P02-AC01–14 accepted based on cumulative evidence and explicit owner acceptance. Phase 02 closed. No Phase 03 implementation authorized by this record alone.
