@@ -1,6 +1,6 @@
 # P04.02 strict parser verification
 
-Owner authorization 2026-12-15. Base 99ca5f5e06ca893d9fe4e9fad381f6621e56cd39. Implementation and local automated verification complete. EXP-04.02 is complete. Final technical review remains open. P04.03 and later work remain unstarted.
+Owner authorization and final acceptance: 2026-12-15. Implementation base: `99ca5f5e06ca893d9fe4e9fad381f6621e56cd39`. Parser implementation and final code review completed on `11e41f451d6892ed84f465970d675f901de07c24`. Owner-run EXP-04.02 passed. Final technical review and P04.02 acceptance are closed. P04.03 and later work remain unstarted and unauthorized.
 
 ## Behavior
 
@@ -78,3 +78,28 @@ docker run --rm --network none \
 `TestExperiment` and every fixed subtest for PAR01–PAR15 passed in 0.079s. The command exited with code 0 and produced no failing samples. Git HEAD remained `11e41f451d6892ed84f465970d675f901de07c24` after the run. The working tree was clean (`git status --short` produced no output).
 
 The owner ran only `TestExperiment`. PAR16 comes from the separate Windows FuzzParse run described above.
+
+
+## Final technical review and P04.02 closure
+
+**P04.02 accepted and closed on 2026-12-15.** This is acceptance of the P04.02 implementation increment only; it does not accept Phase 04 as a whole or close gate AC04.
+
+### Reviewed implementation
+
+- Final reviewed parser implementation: `11e41f451d6892ed84f465970d675f901de07c24`.
+- The follow-up preserves a validated Key in the 1001st-assignment diagnostic, adds quoted-hash regression cases and confirms `__proto__` remains a valid imported key.
+- The follow-up did not change the approved grammar, resource limits, recovery contract or product decisions.
+- No third-party parser dependency was introduced. Migrations 001–004 remain unchanged.
+- P04.03 and later increments were not implemented.
+
+### Acceptance evidence
+
+- **PAR01–PAR15:** Windows automated evidence and the owner's independent Ubuntu Docker `TestExperiment` run passed. The owner-run experiment executed all fixed PAR01–PAR15 subtests on Linux/amd64 with Go 1.26.12 Alpine, `--network none`, and the repository mounted read-only. Runtime was 0.079 seconds; exit code 0. Exact command, image digest, environment and verified HEAD are recorded above.
+- **PAR16:** Separate Windows amd64 Go 1.26.12 `FuzzParse` run passed for 30 seconds, with 1,484,019 executions, 17 new interesting inputs and no failing reproducer. This was not part of the Ubuntu `TestExperiment` command.
+- **Implementation CI:** [Run 49519424035](https://github.com/valuetodays/envshelf/actions/runs/49519424035) passed for implementation commit `11e41f451d6892ed84f465970d675f901de07c24` on Ubuntu 24.04 and Windows 2025.
+- **Final hosted CI:** [Run 49522115629](https://github.com/valuetodays/envshelf/actions/runs/49522115629) passed for documentation-closure commit `fea5b0f488672ceca05c67e7bc39cf72107db318` on Ubuntu 24.04 and Windows 2025. Ubuntu executed Go vet, full Go tests, race tests, build, native smoke, browser checks and Docker build/recreation. Windows executed Go vet, full Go tests, build, native smoke and browser checks. Windows race and Docker jobs were skipped by workflow configuration; Linux supplied those checks.
+- The final CI run validates the code at the same reviewed implementation SHA; the closure commit changes documentation only.
+
+### Scope boundary after acceptance
+
+P04.02 is closed. Phase 04 remains open because P04.03–P04.08 and the overall AC04 gate remain pending. P04.03 Serializer is the next planned increment, but it has **not started and is not authorized**. Wait for explicit owner authorization before beginning P04.03 research, implementation or experiments.

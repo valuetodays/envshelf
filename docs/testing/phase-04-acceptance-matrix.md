@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. Owner EXP-04.01 passed on bec5c6a. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 and later increments are not started and are not authorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -22,26 +22,30 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. O
 | DB14 | Missing/corrupt required settings fail startup | Windows pass, report DB14 |
 | DB15 | Old program refuses newer schema | Windows pass, report DB15 |
 
-## PAR — P04.02
+## PAR — P04.02 (accepted and closed)
 
-| ID | Required verification | Initial status |
+| ID | Required verification | Verified evidence |
 | --- | --- | --- |
-| PAR01 | UTF-8/BOM/invalid encoding and NUL | Windows PASS, EXP-04.02 PASS, [evidence PAR01](phase-04-p04.02-report.md) |
-| PAR02 | LF/CRLF/EOF and bare CR | Windows PASS, EXP-04.02 PASS, [evidence PAR02](phase-04-p04.02-report.md) |
-| PAR03 | Key grammar and length | Windows PASS, EXP-04.02 PASS, [evidence PAR03](phase-04-p04.02-report.md) |
-| PAR04 | Optional export prefix | Windows PASS, EXP-04.02 PASS, [evidence PAR04](phase-04-p04.02-report.md) |
-| PAR05 | ASCII vs Unicode whitespace | Windows PASS, EXP-04.02 PASS, [evidence PAR05](phase-04-p04.02-report.md) |
-| PAR06 | Empty/whitespace-only RHS and next record | Windows PASS, EXP-04.02 PASS, [evidence PAR06](phase-04-p04.02-report.md) |
-| PAR07 | Comments/hash boundaries | Windows PASS, EXP-04.02 PASS, [evidence PAR07](phase-04-p04.02-report.md) |
-| PAR08 | Single quotes literal backslash | Windows PASS, EXP-04.02 PASS, [evidence PAR08](phase-04-p04.02-report.md) |
-| PAR09 | Double quotes and allowed/unknown escapes | Windows PASS, EXP-04.02 PASS, [evidence PAR09](phase-04-p04.02-report.md) |
-| PAR10 | Multiline exact CR/LF/CRLF | Windows PASS, EXP-04.02 PASS, [evidence PAR10](phase-04-p04.02-report.md) |
-| PAR11 | Duplicate key including equal values | Windows PASS, EXP-04.02 PASS, [evidence PAR11](phase-04-p04.02-report.md) |
-| PAR12 | Malformed grammar and safe line diagnostics | Windows PASS, EXP-04.02 PASS, [evidence PAR12](phase-04-p04.02-report.md) |
-| PAR13 | No interpolation or execution | Windows PASS, EXP-04.02 PASS, [evidence PAR13](phase-04-p04.02-report.md) |
-| PAR14 | Input/value/count bounds | Windows PASS, EXP-04.02 PASS, [evidence PAR14](phase-04-p04.02-report.md) |
-| PAR15 | Error cap and safe recovery | Windows PASS, EXP-04.02 PASS, [evidence PAR15](phase-04-p04.02-report.md) |
-| PAR16 | Fuzz progress/termination/bounds | Windows [FuzzParse PASS](phase-04-p04.02-report.md#windows-fuzz-verification-par16), 30s, separate from EXP-04.02 |
+| PAR01 | UTF-8/BOM/invalid encoding and NUL | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR01](phase-04-p04.02-report.md) |
+| PAR02 | LF/CRLF/EOF and bare CR | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR02](phase-04-p04.02-report.md) |
+| PAR03 | Key grammar and length | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR03](phase-04-p04.02-report.md) |
+| PAR04 | Optional export prefix | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR04](phase-04-p04.02-report.md) |
+| PAR05 | ASCII vs Unicode whitespace | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR05](phase-04-p04.02-report.md) |
+| PAR06 | Empty/whitespace-only RHS and next record | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR06](phase-04-p04.02-report.md) |
+| PAR07 | Comments/hash boundaries | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR07](phase-04-p04.02-report.md) |
+| PAR08 | Single quotes literal backslash | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR08](phase-04-p04.02-report.md) |
+| PAR09 | Double quotes and allowed/unknown escapes | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR09](phase-04-p04.02-report.md) |
+| PAR10 | Multiline exact CR/LF/CRLF | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR10](phase-04-p04.02-report.md) |
+| PAR11 | Duplicate key including equal values | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR11](phase-04-p04.02-report.md) |
+| PAR12 | Malformed grammar and safe line diagnostics | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR12](phase-04-p04.02-report.md) |
+| PAR13 | No interpolation or execution | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR13](phase-04-p04.02-report.md) |
+| PAR14 | Input/value/count bounds | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR14](phase-04-p04.02-report.md) |
+| PAR15 | Error cap and safe recovery | Windows CI PASS, Owner EXP-04.02 PASS, [evidence PAR15](phase-04-p04.02-report.md) |
+| PAR16 | Fuzz progress/termination/bounds | Windows [FuzzParse PASS](phase-04-p04.02-report.md#windows-fuzz-verification-par16), 30s, separate from EXP-04.02; final Ubuntu/Windows CI Run 49522115629 passed |
+
+### P04.02 final acceptance
+
+P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementation is `11e41f451d6892ed84f465970d675f901de07c24`. PAR01–PAR15 passed Windows automated tests and the owner's independent Ubuntu Docker fixed-fixture experiment; PAR16 passed the separate 30-second Windows FuzzParse run. Final hosted CI [Run 49522115629](https://github.com/valuetodays/envshelf/actions/runs/49522115629) passed Ubuntu 24.04 and Windows 2025 on documentation-closure commit `fea5b0f488672ceca05c67e7bc39cf72107db318`; Linux race detection and Docker build/recreation passed on Ubuntu. This closes P04.02 only. Phase 04 and gate AC04 remain open; P04.03 is pending and not authorized.
 
 ## SER — P04.03
 
@@ -179,7 +183,7 @@ Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 004. O
 | Experiment | Owner verification and evidence |
 | --- | --- |
 | EXP-04.01 | Passed on vm-peer1, see [owner evidence](phase-04-p04.01-report.md). Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
-| EXP-04.02 | [Owner Verified / PASS](phase-04-p04.02-report.md#owner-run-exp-0402) on 2026-12-15, Ubuntu Docker, PAR01–PAR15. Parser fixture runner with independently fixed expected keys/hex bytes, duplicate/error lines, syntax and limit checks. |
+| EXP-04.02 | [Owner Verified / PASS](phase-04-p04.02-report.md#owner-run-exp-0402) on 2026-12-15, Ubuntu VM x86_64 / Docker linux/amd64, pinned Go 1.26.12 Alpine image, network disabled and read-only repository mount. PAR01–PAR15 fixed fixtures passed (0.079s, exit 0); exact HEAD, image digest, command and environment are recorded in the report. PAR16 is separate Windows FuzzParse evidence. P04.02 final acceptance is recorded in the report. |
 | EXP-04.03 | Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
 | EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
 | EXP-04.05 | Token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, rotation, cascade and stale edit. |
