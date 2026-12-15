@@ -1,26 +1,26 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: planned; no Phase 04 test has run. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: [DB engineering evidence](phase-04-p04.01-report.md) recorded for 005. Corrected owner verification and acceptance pending. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| DB01 | Fresh database initializes 004 | Pending |
-| DB02 | 003 upgrade | Pending |
-| DB03 | 002 cross-version upgrade | Pending |
-| DB04 | 004 restart no duplicate migration | Pending |
-| DB05 | Wrong key cannot trigger migration | Pending |
-| DB06 | Injected migration failure atomic rollback | Pending |
-| DB07 | Existing users and unexpired sessions preserved | Pending |
-| DB08 | Collection IDs/revisions/variables preserved | Pending |
-| DB09 | Existing encrypted envelopes byte-identical | Pending |
-| DB10 | Historical audit records retained and correctly typed | Pending |
-| DB11 | FK and unique constraints | Pending |
-| DB12 | SQLite integrity_check | Pending |
-| DB13 | Whitelist defaults disabled | Pending |
-| DB14 | Missing/corrupt required settings fail startup | Pending |
-| DB15 | Old program refuses newer schema | Pending |
+| DB01 | Fresh database initializes through 005 | Windows pass, report DB01 |
+| DB02 | 003 upgrade | Windows pass, report DB02 |
+| DB03 | 002 cross-version upgrade | Windows pass, report DB03 |
+| DB04 | 004 upgrade and 005 restart without duplicate migration | Windows pass, report DB04 |
+| DB05 | Wrong key cannot trigger migration | Windows pass, report DB05 |
+| DB06 | Injected migration failure atomic rollback | Windows pass, report DB06 |
+| DB07 | Existing users and unexpired sessions preserved | Windows pass, report DB07 |
+| DB08 | Collection IDs/revisions/variables preserved | Windows pass, report DB08 |
+| DB09 | Existing encrypted envelopes byte-identical | Windows pass, report DB09 |
+| DB10 | Historical audit records retained and correctly typed | Windows pass, report DB10 |
+| DB11 | FK and unique constraints | Windows pass, report DB11 |
+| DB12 | SQLite integrity_check | Windows pass, report DB12 |
+| DB13 | Whitelist defaults disabled | Windows pass, report DB13 |
+| DB14 | Missing/corrupt required settings fail startup | Windows pass, report DB14 |
+| DB15 | Old program refuses newer schema | Windows pass, report DB15 |
 
 ## PAR — P04.02
 

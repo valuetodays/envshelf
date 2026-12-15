@@ -111,15 +111,16 @@ func TestSecuritySchema(t *testing.T) {
 	w, err := ReadWhitelist(tx)
 	check(t, err)
 	check(t, tx.Commit())
-	if w.Enabled || len(w.Entries) != 0 || w.Revision != 1 || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 {
+	if w.Enabled || len(w.Entries) != 0 || w.Revision != 1 || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 5 {
 		t.Fatal("defaults")
 	}
+	checkSettingsSchema(t, db)
 	execute(t, db, "UPDATE system_settings SET value=? WHERE key=?", `["0.0.0.0/0","192.0.2.1/32","::1/128"]`, "security.ip_whitelist.entries")
 	check(t, db.Close())
 	db, err = Open(dir, key)
 	check(t, err)
 	defer db.Close()
-	if scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 || scalar(t, db, "SELECT json_array_length(value) FROM system_settings WHERE key='security.ip_whitelist.entries'") != 3 {
+	if scalar(t, db, "SELECT count(*) FROM schema_migrations") != 5 || scalar(t, db, "SELECT json_array_length(value) FROM system_settings WHERE key='security.ip_whitelist.entries'") != 3 {
 		t.Fatal("restart reset")
 	}
 	execute(t, db, "INSERT INTO folders VALUES(?,?,?,?)", 1, "test", 1, 2)
@@ -157,12 +158,17 @@ func TestSecuritySchema(t *testing.T) {
 }
 
 func TestInvalidSettings(t *testing.T) {
+	t.Run("004", func(t *testing.T) { testInvalidSettings(t, currentSchema[:4]) })
+	t.Run("005", func(t *testing.T) { testInvalidSettings(t, currentSchema) })
+}
+
+func testInvalidSettings(t *testing.T, schema []string) {
 	for _, tc := range [][2]string{
 		{"enabled", ""}, {"entries", ""}, {"revision", ""}, {"enabled", "null"}, {"enabled", "1"}, {"revision", "0"}, {"revision", "1.0"}, {"revision", "9223372036854775808"}, {"entries", "null"}, {"entries", "{}"}, {"entries", "["}, {"entries", `["10.0.0.1/8"]`}, {"entries", `["::ffff:192.0.2.1/128"]`}, {"entries", `["::2/128","::1/128"]`}, {"entries", `["::1/128","::1/128"]`}, {"entries", `["fe80::1%eth0/128"]`}, {"enabled", "true"}, {"valid", "true"},
 	} {
 		t.Run(tc[0], func(t *testing.T) {
 			dir := t.TempDir()
-			db, err := Open(dir, key)
+			db, err := open(dir, key, schema)
 			check(t, err)
 			k := "security.ip_whitelist." + tc[0]
 			if tc[0] == "valid" {
@@ -216,7 +222,7 @@ func TestInvalidCurrentHistory(t *testing.T) {
 		db, err := Open(dir, key)
 		check(t, err)
 		if future {
-			execute(t, db, "INSERT INTO schema_migrations VALUES(?,?)", 5, 1)
+			execute(t, db, "INSERT INTO schema_migrations VALUES(?,?)", 6, 1)
 		} else {
 			execute(t, db, "DELETE FROM schema_migrations WHERE version=?", 2)
 		}
