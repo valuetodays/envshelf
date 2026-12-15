@@ -1,5 +1,7 @@
 # Project progress
 
+P04.02 review follow-up on a871aec4 added safe assignment-limit diagnostics and regression checks for PAR03, PAR07 and PAR14. Windows vet, tests and fuzz passed. Local race requires cgo. See the [updated evidence](docs/testing/phase-04-p04.02-report.md). Further review and EXP-04.02 remain pending.
+
 ## Current state
 
 On 2026-12-15 the owner authorized P04.02. The pure Go parser is implemented and locally tested. Technical review and independent EXP-04.02 remain pending. Stop before P04.03 and all later increments. See [P04.02 parser evidence and Docker experiment](docs/testing/phase-04-p04.02-report.md).

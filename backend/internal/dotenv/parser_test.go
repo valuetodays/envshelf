@@ -18,10 +18,12 @@ var fixtures = []struct {
 	{"PAR01", "\ufeffA=雪\nB=\ufeff", map[string]string{"A": "e99baa", "B": "efbbbf"}},
 	{"PAR02", "A=x\r\nB=y\nC=z", map[string]string{"A": "78", "B": "79", "C": "7a"}},
 	{"PAR03", "_x9=a\n_X9=b\n" + strings.Repeat("Z", 128) + "=", map[string]string{"_x9": "61", "_X9": "62", strings.Repeat("Z", 128): ""}},
+	{"PAR03-proto", "proto=a\n__proto__=b", map[string]string{"proto": "61", "__proto__": "62"}},
 	{"PAR04", "\texport \t A \t= x\nexport=y\nexportB=z", map[string]string{"A": "78", "export": "79", "exportB": "7a"}},
 	{"PAR05", "A= \t\u00a0e\u0301\u3000\t ", map[string]string{"A": "c2a065cc81e38080"}},
 	{"PAR06", "A=\nB= \t\r\nC=v\nD=\t", map[string]string{"A": "", "B": "", "C": "76", "D": ""}},
 	{"PAR07", "\t#x\n\nA=#123\nB= #123\nC=x#y\t#z\nD='x'\t#z\nE=\"y\" #", map[string]string{"A": "23313233", "B": "", "C": "782379", "D": "78", "E": "79"}},
+	{"PAR07-quoted-hash", "A='雪 #x'\nB=\"y #雪\"", map[string]string{"A": "e99baa202378", "B": "792023e99baa"}},
 	{"PAR08", "A='\\n\\'\nB=it's \"a\x60\\", map[string]string{"A": "5c6e5c", "B": "69742773202261605c"}},
 	{"PAR09", "A=\"\\n\\r\\t\\\\\\\"\"", map[string]string{"A": "0a0d095c22"}},
 	{"PAR10", "A='a\rb\nc\r\nd'\r\nB=\"\r\n\n\r\"", map[string]string{"A": "610d620a630d0a64", "B": "0d0a0a0d"}},
@@ -101,7 +103,8 @@ func limits(t *testing.T) {
 	if len(r.Values) != 1000 || r.Values["K16"] != v {
 		t.Fatal("assignment or aggregate limit")
 	}
-	checkFailure(t, b.String()+"K1000=", true, Diagnostic{"TOO_MANY_ASSIGNMENTS", "", 1001, 0})
+	checkFailure(t, b.String()+"K1000=", true, Diagnostic{"TOO_MANY_ASSIGNMENTS", "K1000", 1001, 0})
+	checkFailure(t, b.String()+"invalid-key=x", true, Diagnostic{"TOO_MANY_ASSIGNMENTS", "", 1001, 0})
 	checkFailure(t, "A="+v+"x", false, Diagnostic{"VALUE_TOO_LARGE", "A", 1, 0})
 	checkFailure(t, "A='"+v+"x'", false, Diagnostic{"VALUE_TOO_LARGE", "A", 1, 0})
 	if Parse([]byte("A=\"" + strings.Repeat("\\n", 65536) + "\"")).Values["A"] != strings.Repeat("\n", 65536) {

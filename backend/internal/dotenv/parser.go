@@ -149,6 +149,9 @@ func (p *parser) record() {
 	if len(name) > 6 && bytes.HasPrefix(name, []byte("export")) && horizontal(name[6]) {
 		name = bytes.TrimLeft(name[6:], " \t")
 	}
+	if validKey(name) {
+		p.key = string(name)
+	}
 	p.count++
 	if p.count > maxAssignments {
 		p.fail("TOO_MANY_ASSIGNMENTS", p.line)
@@ -157,15 +160,12 @@ func (p *parser) record() {
 	}
 	// Even a malformed key can introduce a multiline RHS. Consume it before
 	// looking for the next key so continuation text never becomes a diagnostic key.
-	if !validKey(name) {
+	if p.key == "" {
 		p.fail("INVALID_KEY", p.line)
+	} else if p.first[p.key] != 0 {
+		p.fail("DUPLICATE_KEY", p.line)
 	} else {
-		p.key = string(name)
-		if p.first[p.key] != 0 {
-			p.fail("DUPLICATE_KEY", p.line)
-		} else {
-			p.first[p.key] = p.line
-		}
+		p.first[p.key] = p.line
 	}
 	if bytes.IndexByte(header[:eq], '\r') >= 0 {
 		p.fail("BARE_CR", p.line)
