@@ -2,6 +2,8 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
+P04.02 strict dotenv parser was formally accepted and closed on 2026-12-15 after technical review, PAR01–PAR16 verification, owner-run EXP-04.02 and successful Ubuntu/Windows CI. See the [final P04.02 acceptance record](docs/testing/phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole remains open. P04.03 and later increments have not started and are not authorized.
+
 Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
@@ -158,8 +160,9 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Phase 02 verification report](docs/testing/phase-02-report.md)
 - [Phase 03 task](docs/tasks/phase-03-core-collections.md)
-- [Phase 04 task — P04.01 authorized](docs/tasks/phase-04-dotenv-tokens-security.md)
-- [Current execution task — P04.01](docs/tasks/p04.01-review-followup.md)
+- [Phase 04 task — P04.02 accepted; later increments await authorization](docs/tasks/phase-04-dotenv-tokens-security.md)
+- [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
+- [Current execution gate — await owner authorization for P04.03](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
