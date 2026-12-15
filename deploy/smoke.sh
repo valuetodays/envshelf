@@ -50,6 +50,13 @@ echo 'Original sign-in verified after recreation without bootstrap credentials.'
 
 # Keep credentials out of curl arguments and the session cookie in memory.
 cookies=$(login "$initial_password" -f -c - -o /dev/null)
+core_post() {
+  curl -fsS "${headers[@]}" -b <(printf '%s\n' "$cookies") --data-binary @- "$api/$1"
+}
+probe=$(openssl rand -hex 22)
+printf '{"name":"smoke"}' | core_post folders > /dev/null
+printf '{"name":"dev"}' | core_post folders/1/collections > /dev/null
+printf '{"key":"CHECK","value":"%s"}' "$probe" | core_post collections/1/variables > /dev/null
 reject_password() {
   local result
   result=$(printf '{"username":"test","password":"%s"}' "$1" |
@@ -76,3 +83,6 @@ verify
 test "$(login "$initial_password" -o /dev/null -w '%{http_code}')" = 401
 login "$changed_password" -f | grep -q '"id":1,'
 echo 'Password policy, revocation and changed login after recreation verified.'
+cookies=$(login "$changed_password" -f -c - -o /dev/null)
+test "$(printf '{"purpose":"reveal"}' | core_post variables/1/reveal)" = "$(printf '{"id":1,"value":"%s"}' "$probe")"
+echo 'Encrypted variable survived container recreation.'

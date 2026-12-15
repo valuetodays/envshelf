@@ -2,7 +2,7 @@
 
 ## Current state
 
-The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). Phase 03 is the next planned phase; implementation has not started.
+The owner formally accepted Phase 01 and authorized [Phase 02](docs/tasks/phase-02-user-management.md) on 2026-12-14. Phase 02 was formally accepted on 2026-12-15; see the [final acceptance record](docs/testing/phase-02-report.md#final-independent-acceptance-2026-12-15). The owner authorized Phase 03 on 2026-12-15. Core implementation is under verification. Independent acceptance is pending.
 
 D01–D10 confirmed in product discussions and recorded in docs/product/03-product-decisions.md.
 Phase 01 and 02 implementation sections describe current behavior. Later sections remain proposals. See the [development report and P01-AC01–15 matrix](docs/testing/phase-01-report.md).
@@ -43,4 +43,4 @@ Phase 01 and 02 implementation sections describe current behavior. Later section
 
 ## Next gate
 
-[Phase 03 task](docs/tasks/phase-03-core-collections.md) prepared from approved decisions and current implementation. Owner instruction to execute the task authorizes implementation; no Phase 04 or later work.
+Verify the [Phase 03 task](docs/tasks/phase-03-core-collections.md) independently. Stop before Phase 04.

@@ -2,12 +2,14 @@ import { createApp } from 'vue'
 import { createI18n } from 'vue-i18n'
 import App from './App.vue'
 import './style.css'
+import { workspace } from './workspace'
 
 const i18n = createI18n({
   legacy: false,
   locale: 'en',
   messages: {
     en: {
+      ws: workspace,
       name: 'EnvShelf',
       description: 'A self-hosted environment variable manager for developers and small teams.',
       development: 'Under development',
@@ -58,6 +60,9 @@ const i18n = createI18n({
       saved: 'Changes saved.',
       changed: 'Password changed. Sign in again.',
       errors: {
+        conflict: 'Name or key already used, or counts changed. Refresh and retry.',
+        not_found: 'Item no longer available. Refresh and retry.',
+        limit_exceeded: 'Each collection allows 1,000 variables and 1 MiB of values.',
         invalid_input: 'The request is malformed or too large. Check your input and try again.',
         invalid_username: 'Invalid username. @:nameHint',
         current_password: 'Incorrect current password.',

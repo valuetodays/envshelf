@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict'
+
+export async function workspace(page, lan, paste) {
+  const root = page.locator('.workspace')
+  const dialog = root.getByRole('dialog')
+  const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
+  const click = (name, scope) => button(name, scope).click()
+  const save = async (action = 'Save') => {
+    await click(action, dialog)
+    await dialog.waitFor({ state: 'hidden' })
+    await root.getByText('Changes saved.').waitFor()
+  }
+  const create = async (action, name) => {
+    await click(action)
+    await dialog.locator('input').fill(name)
+    await save()
+  }
+  const probe = 'P03-browser-95'
+  const exact = probe + '\r\n中文\r\t${VAR}\n<img src=x>  '
+  const values = root.locator('tbody td:nth-child(3) code')
+  const masked = async () => {
+    await values.first().getByText('••••••••', { exact: true }).waitFor()
+    assert.ok(!(await page.content()).includes(probe))
+    assert.equal(await page.locator('textarea').count(), 0)
+  }
+  let fetches = 0
+  page.on('request', req => {
+    if (req.url().endsWith('/reveal')) {
+      fetches++
+    }
+  })
+  await root.getByText('Create your first folder to get started.').waitFor()
+  await button('New folder').press('Enter')
+  await dialog.locator('input').fill('Group')
+  await save()
+  await create('New collection', 'Dev')
+  await root.getByText('No variables yet.').waitFor()
+  await click('Add variable')
+  await dialog.locator('input').fill('ALPHA')
+  const editor = dialog.locator('textarea').first()
+  await paste(editor, 'one\ntwo')
+  assert.equal(await editor.inputValue(), 'one\ntwo')
+  await editor.fill('')
+  await editor.evaluate((element, text) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', text)
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true }))
+  }, exact)
+  const sent = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/variables'))
+  await save()
+  assert.ok((await sent).postDataJSON().value === exact)
+  await masked()
+  await click('Edit metadata')
+  await editor.fill('description')
+  await save()
+  assert.equal(fetches, 0)
+  await click('Reveal')
+  await button('Hide').waitFor()
+  assert.ok(await values.first().textContent() === exact)
+  assert.equal(await root.locator('img').count(), 0)
+  await click('Hide')
+  await masked()
+  await click('Edit value')
+  await editor.press('ControlOrMeta+End')
+  await editor.press('x')
+  const patch = page.waitForRequest(req => req.method() === 'PATCH')
+  await save()
+  assert.ok((await patch).postDataJSON().value === exact + 'x')
+  await click('Edit value')
+  await editor.waitFor()
+  await page.keyboard.press('Escape')
+  await masked()
+  if (!lan) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  }
+  for (const [action, text] of [['Copy key', 'ALPHA'], ['Copy value', exact + 'x']]) {
+    await button(action).focus()
+    await button(action).press('Enter')
+    if (lan) {
+      await dialog.getByText('Copy manually').waitFor()
+      assert.ok(await editor.inputValue() === text.replace(/\r\n?/g, '\n'))
+      await click('Cancel', dialog)
+    } else {
+      await root.getByText('Copied.').waitFor()
+      const copied = await page.evaluate(() => navigator.clipboard.readText())
+      assert.ok(copied.replace(/\r\n?/g, '\n') === text.replace(/\r\n?/g, '\n'))
+    }
+    await masked()
+  }
+  await create('Add variable', 'BETA')
+  await click('Reveal all')
+  await root.getByText('(empty)', { exact: true }).waitFor()
+  await click('Hide all')
+  await masked()
+  const search = root.getByRole('searchbox')
+  await search.fill('bet')
+  await root.getByLabel('Select visible rows').check()
+  await root.getByText('1 selected').waitFor()
+  await search.fill('')
+  await root.getByText('0 selected').waitFor()
+  await search.fill('bet')
+  await root.getByLabel('Select visible rows').check()
+  await click('Delete selected')
+  await save('Delete')
+  assert.equal(await values.count(), 1)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await create('Copy collection', 'Copy')
+  await click('Move or rename')
+  await dialog.locator('input').fill('Dev')
+  await click('Save', dialog)
+  await dialog.getByRole('alert').waitFor()
+  await click('Cancel', dialog)
+  let release
+  const wait = new Promise(resolve => { release = resolve })
+  const intercepted = new Promise(resolve => {
+    page.route('**/variables/*/reveal', async route => {
+      resolve()
+      await wait
+      await route.continue()
+    }, { times: 1 })
+  })
+  await click('Reveal')
+  await intercepted
+  await root.getByText('Loading…').waitFor()
+  await root.getByRole('button', { name: /^Dev/ }).click()
+  await masked()
+  const late = page.waitForResponse(r => r.url().endsWith('/reveal'))
+  release()
+  await late
+  await page.waitForLoadState('networkidle')
+  await masked()
+  await click('Reveal')
+  await button('Hide').waitFor()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await root.waitFor({ state: 'hidden' })
+  assert.ok(!(await page.content()).includes(probe))
+  assert.deepEqual(await page.evaluate(async () => [localStorage.length, sessionStorage.length,
+    (await indexedDB.databases()).length]), [0, 0, 0])
+  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await click('Group')
+  await click('Delete folder')
+  await dialog.getByText(/2 collections and 2 variables/).waitFor()
+  await save('Delete')
+}

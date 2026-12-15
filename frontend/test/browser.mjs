@@ -1,3 +1,4 @@
+import { workspace } from './workspace.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -160,6 +161,7 @@ try {
   await login('first', password)
   await page.reload()
   await visible('Welcome, first')
+  await workspace(page, lan, paste)
   await click('Settings')
   await visible('Protected')
   const protectedRow = page.locator('article').filter({ hasText: 'Protected' })

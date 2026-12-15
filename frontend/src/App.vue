@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
 import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
+import Workspace from './Workspace.vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
@@ -71,6 +72,11 @@ function close() {
   editing.value = false
   target.value = undefined
   username.value = password.value = current.value = error.value = ''
+}
+
+function expired() {
+  signedOut()
+  error.value = t('errors.invalid_session')
 }
 
 function signedOut() {
@@ -229,6 +235,7 @@ onMounted(() => {
       <template v-else-if="page === 'overview'">
         <h1>{{ t('welcome', { name: me.username }) }}</h1>
         <p>{{ t('description') }}</p>
+        <Workspace v-if="!busy" @expired="expired" />
         <div class="actions shortcuts">
           <NButton type="primary" :disabled="busy" @click="navigate('settings')"><Users />{{ t('users') }}</NButton>
           <NButton :disabled="busy" @click="navigate('account')"><UserRound />{{ t('account') }}</NButton>

@@ -1,0 +1,419 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { NButton } from 'naive-ui'
+import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { request } from './api'
+import ExactText from './ExactText.vue'
+
+interface Item { id: number; name: string; variableCount: number }
+interface Group extends Item { collectionCount: number }
+interface Book extends Item { folderId: number; revision: number }
+interface Row { id: number; key: string; remark: string }
+interface Secret { id: number; value: string }
+type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
+  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'manual'
+
+const emit = defineEmits<{ expired: [] }>()
+const { t, te } = useI18n()
+const groups = ref<Group[]>([])
+const books = ref<Book[]>([])
+const rows = ref<Row[]>([])
+const group = ref<Group>()
+const book = ref<Book>()
+const filter = ref('')
+const selected = ref<number[]>([])
+const visible = computed(() => rows.value.filter(v => v.key.toLowerCase().includes(filter.value.toLowerCase())))
+watch(filter, () => { selected.value = [] })
+const shown = ref<Record<number, string>>({})
+const dialog = ref<HTMLDialogElement>()
+const mode = ref<Mode>()
+const name = ref('')
+const parent = ref(0)
+const remark = ref('')
+const draft = ref('')
+const row = ref<Row>()
+const pending = ref(false)
+const error = ref('')
+const message = ref('')
+const destructive = computed(() => ['bulk', 'deleteCollection', 'deleteFolder'].includes(mode.value ?? ''))
+let original = ''
+let epoch = 0
+let alive = true
+
+function clear() {
+  epoch++
+  shown.value = {}
+  draft.value = original = ''
+  pending.value = false
+  error.value = message.value = ''
+}
+function close() {
+  clear()
+  mode.value = undefined
+  dialog.value?.close()
+}
+onBeforeUnmount(() => {
+  alive = false
+  close()
+  window.removeEventListener('pagehide', close)
+})
+
+async function run(task: (current: () => boolean) => Promise<void>) {
+  const ticket = ++epoch
+  const current = () => alive && ticket === epoch
+  pending.value = true
+  message.value = error.value = ''
+  try {
+    await task(current)
+  } catch (e) {
+    if (current()) {
+      const code = e instanceof Error ? 'errors.' + e.message : ''
+      if (code === 'errors.invalid_session') {
+        close()
+        emit('expired')
+        return
+      }
+      error.value = t(te(code) ? code : 'errors.internal_error')
+    }
+  } finally {
+    if (current()) {
+      pending.value = false
+    }
+  }
+}
+
+async function pages<T>(path: string, current: () => boolean) {
+  const all: T[] = []
+  while (current()) {
+    const batch = await request<T[]>(path + '?limit=200&offset=' + all.length)
+    all.push(...batch)
+    if (batch.length < 200) {
+      break
+    }
+  }
+  return all
+}
+
+function load(folderId = 0, collectionId = 0, saved = false) {
+  close()
+  selected.value = []
+  filter.value = ''
+  rows.value = []
+  book.value = group.value = undefined
+  books.value = []
+  return run(async current => {
+    const folders = await pages<Group>('folders', current)
+    const folder = folders.find(f => f.id === folderId)
+    const list = folder ? await pages<Book>('folders/' + folder.id + '/collections', current) : []
+    const collection = list.find(c => c.id === collectionId)
+    const variables = collection && current() ? await request<Row[]>('collections/' + collection.id + '/variables') : []
+    if (current()) {
+      groups.value = folders
+      group.value = folder
+      books.value = list
+      book.value = collection
+      rows.value = variables
+      if (saved) {
+        message.value = t('saved')
+      }
+    }
+  })
+}
+onMounted(() => {
+  window.addEventListener('pagehide', close)
+  load()
+})
+
+async function open(action: Mode, v?: Row, text = '') {
+  clear()
+  row.value = v
+  mode.value = action
+  parent.value = group.value?.id ?? 0
+  name.value = action === 'renameFolder' ? group.value!.name : action === 'move' ? book.value!.name : v?.key ?? ''
+  remark.value = v?.remark ?? ''
+  draft.value = original = text
+  const ticket = epoch
+  await nextTick()
+  if (alive && ticket === epoch) {
+    dialog.value?.showModal()
+    dialog.value?.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
+  }
+}
+
+function rejectLines(e: ClipboardEvent) {
+  if (/[\r\n]/.test(e.clipboardData?.getData("text/plain") ?? "")) {
+    e.preventDefault()
+    error.value = t("ws.invalidPaste")
+  }
+}
+
+function save() {
+  if (pending.value) {
+    return
+  }
+  run(async current => {
+    let f = group.value?.id
+    let c = book.value?.id
+    const folder = 'folders/' + f
+    const collection = 'collections/' + c
+    const variable = 'variables/' + row.value?.id
+    const title = { name: name.value }
+    const target = { ...title, folderId: parent.value }
+    const metadata = { key: name.value, remark: remark.value }
+    switch (mode.value) {
+      case 'folder':
+        f = (await request<Group>('folders', 'POST', title)).id
+        c = undefined
+        break
+      case 'renameFolder':
+        await request(folder, 'PATCH', title)
+        break
+      case 'deleteFolder':
+        await request(folder, 'DELETE', { collectionCount: group.value!.collectionCount, variableCount: group.value!.variableCount })
+        break
+      case 'collection':
+        c = (await request<Book>(folder + '/collections', 'POST', title)).id
+        break
+      case 'duplicate':
+        c = (await request<Book>(collection + '/copy', 'POST', target)).id
+        f = target.folderId
+        break
+      case 'move':
+        await request(collection, 'PATCH', target)
+        f = target.folderId
+        break
+      case 'deleteCollection':
+        await request(collection, 'DELETE', { variableCount: book.value!.variableCount })
+        break
+      case 'add':
+        await request(collection + '/variables', 'POST', { ...metadata, value: draft.value })
+        break
+      case 'edit':
+        await request(variable, 'PATCH', metadata)
+        break
+      case 'editValue':
+        if (draft.value === original) {
+          close()
+          return
+        }
+        await request(variable, 'PATCH', { value: draft.value })
+        break
+      case 'bulk':
+        await request(collection + '/variables/bulk-delete', 'POST', { ids: selected.value })
+        break
+      default:
+        return
+    }
+    if (current()) {
+      await load(f, c, true)
+    }
+  })
+}
+
+async function copy(text: string, current: () => boolean) {
+  try {
+    await navigator.clipboard.writeText(text)
+    if (current()) {
+      message.value = t('ws.copied')
+    }
+  } catch {
+    if (current()) {
+      await open('manual', undefined, text)
+    }
+  }
+}
+
+function fetchValue(v: Row, purpose: 'reveal' | 'copy' | 'edit') {
+  run(async current => {
+    const result = await request<Secret>('variables/' + v.id + '/reveal', 'POST', { purpose })
+    if (!current()) {
+      return
+    }
+    if (purpose === 'copy') {
+      await copy(result.value, current)
+    } else if (purpose === 'edit') {
+      await open('editValue', v, result.value)
+    } else {
+      shown.value[v.id] = result.value
+    }
+  })
+}
+
+function hide(id: number) {
+  epoch++
+  pending.value = false
+  delete shown.value[id]
+}
+function revealAll() {
+  run(async current => {
+    const values = await request<Secret[]>('collections/' + book.value!.id + '/reveal', 'POST')
+    if (current()) {
+      shown.value = Object.fromEntries(values.map(v => [v.id, v.value]))
+    }
+  })
+}
+</script>
+
+<template>
+  <div class="workspace">
+    <aside>
+      <div class="row">
+        <strong>{{ t('ws.library') }}</strong>
+        <button :aria-label="t('ws.refresh')" @click="load(group?.id, book?.id)"><RefreshCw /></button>
+      </div>
+      <button class="new" @click="open('folder')"><Plus />{{ t('ws.folder') }}</button>
+      <p v-if="!pending && !groups.length">{{ t('ws.start') }}</p>
+      <div v-for="f in groups" :key="f.id">
+        <button class="branch" :aria-expanded="group?.id === f.id" @click="load(group?.id === f.id ? 0 : f.id)">
+          <ChevronDown v-if="group?.id === f.id" /><ChevronRight v-else /><Folder />{{ f.name }}
+        </button>
+        <div v-if="group?.id === f.id" class="children">
+          <div class="actions">
+            <button @click="open('renameFolder')">{{ t('rename') }}</button>
+            <button class="danger" :aria-label="t('ws.deleteFolder')" @click="open('deleteFolder')"><Trash2 /></button>
+          </div>
+          <button v-for="c in books" :key="c.id" class="branch" :aria-current="book?.id === c.id"
+            @click="load(f.id, c.id)">{{ c.name }} <small>{{ c.variableCount }}</small></button>
+          <p v-if="!books.length">{{ t('ws.none') }}</p>
+          <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
+        </div>
+      </div>
+    </aside>
+    <div class="content">
+      <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
+      <p v-if="error && !mode" role="alert">{{ error }}</p>
+      <p v-if="message" class="notice" role="status">{{ message }}</p>
+      <p v-if="!book && !pending">{{ t('ws.choose') }}</p>
+      <template v-if="book">
+        <small>{{ group?.name }} / {{ book.name }} · {{ t('ws.revision', { n: book.revision }) }}</small>
+        <div class="row">
+          <h2>{{ book.name }}</h2>
+          <div class="actions">
+            <button @click="open('move')">{{ t('ws.move') }}</button>
+            <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
+            <button class="danger" :aria-label="t('ws.deleteCollection')" @click="open('deleteCollection')"><Trash2 /></button>
+          </div>
+        </div>
+        <p>{{ t('ws.warning') }}</p>
+        <div class="row tools">
+          <input v-model="filter" type="search" :aria-label="t('ws.search')" :placeholder="t('ws.search')" />
+          <NButton type="primary" @click="open('add')"><Plus />{{ t('ws.add') }}</NButton>
+        </div>
+        <div class="actions">
+          <button :disabled="!rows.length" @click="revealAll">{{ t('ws.revealAll') }}</button>
+          <button @click="clear">{{ t('ws.hideAll') }}</button>
+          <button class="danger" :disabled="!selected.length" @click="open('bulk')">{{ t('ws.bulk') }}</button>
+          <small>{{ t('ws.selected', { n: selected.length }) }}</small>
+        </div>
+        <p v-if="!visible.length" class="tools">{{ t(rows.length ? 'ws.noMatch' : 'ws.empty') }}</p>
+        <div v-else class="scroll">
+          <table>
+            <thead><tr>
+              <th><input type="checkbox" :aria-label="t('ws.select')" :checked="selected.length === visible.length"
+                :indeterminate="selected.length > 0 && selected.length < visible.length"
+                @change="selected = selected.length === visible.length ? [] : visible.map(v => v.id)" /></th>
+              <th>{{ t('ws.key') }}</th><th>{{ t('ws.value') }}</th><th>{{ t('ws.remark') }}</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="v in visible" :key="v.id">
+                <td><input v-model="selected" type="checkbox" :value="v.id" :aria-label="v.key" /></td>
+                <td>
+                  <code>{{ v.key }}</code>
+                  <button class="clip" :aria-label="t('ws.copyKey')" @click="run(current => copy(v.key, current))"><Copy /></button>
+                  <div><button @click="open('edit', v)">{{ t('ws.edit') }}</button></div>
+                </td>
+                <td>
+                  <code>{{ shown[v.id] === undefined ? '••••••••' : shown[v.id] || t('ws.emptyValue') }}</code>
+                  <div>
+                    <button v-if="shown[v.id] === undefined" :aria-label="t('ws.reveal')" @click="fetchValue(v, 'reveal')"><Eye /></button>
+                    <button v-else :aria-label="t('ws.hide')" @click="hide(v.id)"><EyeOff /></button>
+                    <button class="clip" :aria-label="t('ws.copyValue')" @click="fetchValue(v, 'copy')"><Copy /></button>
+                    <button @click="fetchValue(v, 'edit')">{{ t('ws.editValue') }}</button>
+                  </div>
+                </td>
+                <td class="remark">{{ v.remark }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </div>
+    <dialog ref="dialog" aria-labelledby="workspace-title" @cancel.prevent="close">
+      <form v-if="mode" autocomplete="off" @submit.prevent="save">
+        <h2 id="workspace-title">{{ t('ws.' + mode) }}</h2>
+        <template v-if="mode === 'manual'">
+          <p>{{ t('ws.manualHint') }}</p>
+          <textarea readonly :value="draft" :aria-label="t('ws.manual')" spellcheck="false" @focus="($event.target as HTMLTextAreaElement).select()" />
+        </template>
+        <template v-else-if="mode === 'bulk'">
+          <p>{{ t('ws.confirmRows', { n: selected.length, name: book?.name }) }}</p>
+          <p>{{ rows.filter(v => selected.includes(v.id)).map(v => v.key).join(', ') }}</p>
+        </template>
+        <p v-else-if="destructive">{{ t('ws.confirm', {
+          name: mode === 'deleteFolder' ? group?.name : book?.name,
+          collections: mode === 'deleteFolder' ? group?.collectionCount : 1,
+          variables: mode === 'deleteFolder' ? group?.variableCount : book?.variableCount,
+        }) }}</p>
+        <template v-else-if="mode === 'edit' || mode === 'add' || mode === 'editValue'">
+          <small>{{ t('ws.warning') }}</small>
+          <label v-if="mode !== 'editValue'">{{ t('ws.key') }}
+            <input v-model="name" required pattern="[A-Za-z_][A-Za-z0-9_]{0,127}" @paste="rejectLines" />
+            <small>{{ t('ws.keyHint') }}</small>
+          </label>
+          <strong v-else>{{ row?.key }}</strong>
+          <label v-if="mode !== 'edit'">{{ t('ws.value') }}<ExactText v-model="draft" /></label>
+          <label v-if="mode !== 'editValue'">{{ t('ws.remark') }}<ExactText v-model="remark" /></label>
+          <small>{{ t('ws.lines') }}</small>
+        </template>
+        <template v-else>
+          <label v-if="mode === 'move' || mode === 'duplicate'">{{ t('ws.target') }}
+            <select v-model="parent"><option v-for="f in groups" :key="f.id" :value="f.id">{{ f.name }}</option></select>
+          </label>
+          <label>{{ t('ws.title') }}<input v-model="name" required @paste="rejectLines" /></label>
+          <small>{{ t('ws.nameHint') }}</small>
+        </template>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <div class="actions">
+          <NButton attr-type="button" @click="close">{{ t('cancel') }}</NButton>
+          <NButton v-if="mode !== 'manual'" attr-type="submit" :loading="pending" :type="destructive ? 'error' : 'primary'">
+            {{ t(destructive ? 'remove' : 'ws.save') }}
+          </NButton>
+        </div>
+      </form>
+    </dialog>
+  </div>
+</template>
+
+<style scoped>
+:global(main:has(.workspace)) { width: min(1240px, 96vw); }
+.workspace { display: grid; grid-template-columns: 245px minmax(0, 1fr); gap: 24px; margin-top: 22px; font-size: 14px; }
+aside { background: #f4f8f6; padding: 14px; border-radius: 12px; min-width: 0; }
+button:not(.n-button) { display: inline-flex; align-items: center; gap: 5px; border: none; border-radius: 6px; padding: 7px; background: transparent; color: #166556; font: inherit; cursor: pointer; text-align: left; }
+button:not(.n-button):is(:hover, :focus-visible, [aria-current=true]) { background: #ddf0e9; }
+button:not(.n-button):disabled { opacity: .45; cursor: default; }
+button.danger:not(.n-button) { color: #a63131; }
+button.branch { width: 100%; overflow-wrap: anywhere; }
+.branch svg { flex: none; }
+.branch small { margin-left: auto; }
+.children { padding-left: 16px; border-left: 1px solid #d4e4dc; margin-left: 12px; }
+.content, form, label { min-width: 0; }
+.tools { margin: 20px 0 8px; }
+.row input { flex: 1 1 160px; }
+.scroll { overflow: auto; margin-top: 10px; }
+table { width: 100%; min-width: 520px; border-collapse: collapse; text-align: left; table-layout: fixed; }
+th, td { padding: 10px 6px; border-bottom: 1px solid #dbe8e3; vertical-align: top; }
+th { background: #f4f8f6; }
+th:first-child { width: 28px; }
+th:nth-child(3) { width: 36%; }
+code, .remark { white-space: pre-wrap; }
+ :deep(textarea), select { box-sizing: border-box; width: 100%; font: inherit; padding: 10px; border: 1px solid #bdcdc7; border-radius: 6px; }
+textarea, :deep(textarea) { min-height: 90px; resize: vertical; }
+@media (hover: hover) {
+  tr:not(:hover):not(:focus-within) .clip { opacity: 0; }
+}
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  aside { max-height: 35vh; overflow: auto; }
+}
+</style>
