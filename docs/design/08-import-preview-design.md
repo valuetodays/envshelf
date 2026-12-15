@@ -151,3 +151,7 @@ Disable repeat clicks while Apply is pending. After a changed success, replay is
 ## Remaining task design and acceptance
 
 Carry the seven confirmed decisions and RT01–RT07 into RES-04.06. Finalize exact lexer edges and serializer predicates from RES-04.03, error identifiers/schema and precedence, token encoding/size/time checks, audit field mapping and no-op policy, request memory/time safeguards, browser byte handling and fault/concurrency tests. These are open implementation details, not new owner-approved product choices. Resolve any conflict with confirmed decisions before coding. The current application is still Phase 03; no implementation or test execution is implied. Next: RES-04.05 Access Token and grant design.
+
+## RES-04.06 task clarification
+
+See the [Phase 04 task](../tasks/phase-04-dotenv-tokens-security.md) for owner-confirmed espt_ token format, independent signing/input/session keys, 2048-byte maximum, 900-second lifetime, lowercase errors, two import slots and route-specific timeout requirements. Implementation is still pending.

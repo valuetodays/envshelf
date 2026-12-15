@@ -6,7 +6,7 @@
 | 01 | [Go/Vue foundation, config, SQLite migrations, crypto/key verifier, embedded UI and build](../tasks/phase-01-infrastructure.md) | AC01 |
 | 02 | [Startup account initialization, auth, users and recovery](../tasks/phase-02-user-management.md) | AC02 |
 | 03 | [Folder/collection/variable workflows, encryption and UI](../tasks/phase-03-core-collections.md) | AC03 |
-| 04 | Import/export and access token grants, parser compatibility tests | AC04 |
+| 04 | [Import/export, access token grants, global IP whitelist and parser compatibility](../tasks/phase-04-dotenv-tokens-security.md) | AC04 |
 | 05 | Audit, CLI backup/restore and operational tests | AC05 |
 | 06 | UI accessibility, i18n and interaction polish | AC06 |
 | 07 | Security, regression, resource and platform acceptance | AC07 |

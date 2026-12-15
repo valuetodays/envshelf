@@ -139,3 +139,7 @@ Phase 04 produces audit events; activity viewer, query/filter/pagination, retent
 ## Remaining gate
 
 RES-04.05 is complete as a confirmed design record. RES-04.06 must specify exact OpenAPI, migration, actor mapping, lifecycle boundaries, trusted proxy/IP policy, resource limits and test matrix, together with unresolved parser/serializer and import mechanics. Include independent acceptance of whitelist UI, current-IP guard, trusted-proxy spoof prevention, runtime persistence and offline recovery, and full credential/grant/expiry/rotation/export/audit tests. Preserve existing Phase 03 acceptance and data. No implementation, migration execution or new tests are claimed; require approved task and explicit owner implementation authorization.
+
+## RES-04.06 task clarification
+
+See the [Phase 04 task](../tasks/phase-04-dotenv-tokens-security.md) for owner-confirmed token revision, cascade revision updates, management API separation and limits, single-hop X-Real-IP protocol, whitelist revision and immutable snapshot publication. These supplement the earlier design; implementation is still pending.

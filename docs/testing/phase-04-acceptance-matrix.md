@@ -1,0 +1,193 @@
+# Phase 04 — Verification and independent acceptance matrix
+
+Status: planned; no Phase 04 test has run. Owner confirmed RES-04.06-08; this is the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+
+## DB — P04.01
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| DB01 | Fresh database initializes 004 | Pending |
+| DB02 | 003 upgrade | Pending |
+| DB03 | 002 cross-version upgrade | Pending |
+| DB04 | 004 restart no duplicate migration | Pending |
+| DB05 | Wrong key cannot trigger migration | Pending |
+| DB06 | Injected migration failure atomic rollback | Pending |
+| DB07 | Existing users and unexpired sessions preserved | Pending |
+| DB08 | Collection IDs/revisions/variables preserved | Pending |
+| DB09 | Existing encrypted envelopes byte-identical | Pending |
+| DB10 | Historical audit records retained and correctly typed | Pending |
+| DB11 | FK and unique constraints | Pending |
+| DB12 | SQLite integrity_check | Pending |
+| DB13 | Whitelist defaults disabled | Pending |
+| DB14 | Missing/corrupt required settings fail startup | Pending |
+| DB15 | Old program refuses newer schema | Pending |
+
+## PAR — P04.02
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| PAR01 | UTF-8/BOM/invalid encoding and NUL | Pending |
+| PAR02 | LF/CRLF/EOF and bare CR | Pending |
+| PAR03 | Key grammar and length | Pending |
+| PAR04 | Optional export prefix | Pending |
+| PAR05 | ASCII vs Unicode whitespace | Pending |
+| PAR06 | Empty/whitespace-only RHS and next record | Pending |
+| PAR07 | Comments/hash boundaries | Pending |
+| PAR08 | Single quotes literal backslash | Pending |
+| PAR09 | Double quotes and allowed/unknown escapes | Pending |
+| PAR10 | Multiline exact CR/LF/CRLF | Pending |
+| PAR11 | Duplicate key including equal values | Pending |
+| PAR12 | Malformed grammar and safe line diagnostics | Pending |
+| PAR13 | No interpolation or execution | Pending |
+| PAR14 | Input/value/count bounds | Pending |
+| PAR15 | Error cap and safe recovery | Pending |
+| PAR16 | Fuzz progress/termination/bounds | Pending |
+
+## SER — P04.03
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| SER01 | UTF-8/no BOM/LF | Pending |
+| SER02 | ASCII sorting/determinism | Pending |
+| SER03 | Empty map/value | Pending |
+| SER04 | Unquoted candidate | Pending |
+| SER05 | Single-quoted candidate | Pending |
+| SER06 | Double-quoted candidate | Pending |
+| SER07 | Whitespace/Unicode boundaries | Pending |
+| SER08 | Hash/dollar/backslash combinations | Pending |
+| SER09 | Multiline and adjacent record integrity | Pending |
+| SER10 | Incompatible key | Pending |
+| SER11 | Incompatible value | Pending |
+| SER12 | Whole rejection and safe all-key diagnostics | Pending |
+| SER13 | Maximum capacity | Pending |
+| SER14 | All six real pinned consumers | Pending |
+| SER15 | Exact parser/serializer round-trip | Pending |
+| SER16 | Fuzz deterministic output and round-trip | Pending |
+
+## API — P04.04
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| API01 | OpenAPI and strict fields | Pending |
+| API02 | Invalid UTF-8/JSON Unicode | Pending |
+| API03 | HTTP and decoded input limits | Pending |
+| API04 | Preview signature tampering | Pending |
+| API05 | Expiry exact boundary and transaction recheck | Pending |
+| API06 | Cross-user/session binding | Pending |
+| API07 | Cross-target/mode binding | Pending |
+| API08 | Exact original byte changes | Pending |
+| API09 | Restart invalidation | Pending |
+| API10 | Two shared import slots and 503 | Pending |
+| API11 | Cancel and slot release | Pending |
+| API12 | Real timeout and rollback | Pending |
+| API13 | Secret-free error responses | Pending |
+| API14 | Maximum capacity and peak memory | Pending |
+
+## TOK — P04.05
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| TOK01 | Random format and SHA-256 storage | Pending |
+| TOK02 | Plaintext once only | Pending |
+| TOK03 | Name uniqueness and validation | Pending |
+| TOK04 | Zero/multiple grants | Pending |
+| TOK05 | Expiry boundary and inactive edits | Pending |
+| TOK06 | Irreversible revoke | Pending |
+| TOK07 | Inactive-only permanent deletion | Pending |
+| TOK08 | Manual overlapping rotation | Pending |
+| TOK09 | Creator disable/delete independence | Pending |
+| TOK10 | Collection copy/move/delete and cascading grants | Pending |
+| TOK11 | Revision races including cascade | Pending |
+| TOK12 | Session vs token isolation | Pending |
+| TOK13 | Transaction and audit failure rollback | Pending |
+| TOK14 | Secret leakage scan | Pending |
+| TOK15 | Capacity and pagination | Pending |
+
+## IP — P04.07
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| IP01 | Disabled default/upgrade | Pending |
+| IP02 | Web switch and rule management | Pending |
+| IP03 | IPv4/IPv6/CIDR | Pending |
+| IP04 | Canonicalization and duplicate rules | Pending |
+| IP05 | Untrusted spoofed headers | Pending |
+| IP06 | Real Nginx trusted proxy | Pending |
+| IP07 | Trusted missing/malformed/repeated header | Pending |
+| IP08 | All HTTP routes including health | Pending |
+| IP09 | Combined Bearer and whitelist | Pending |
+| IP10 | Self-lockout prevention | Pending |
+| IP11 | Immediate effect and persistence | Pending |
+| IP12 | Revision conflict | Pending |
+| IP13 | DB/audit rollback | Pending |
+| IP14 | Offline recovery preserves list | Pending |
+| IP15 | Wrong key cannot recover | Pending |
+| IP16 | Concurrent admission and snapshot publication | Pending |
+| IP17 | Maximum rules and resource use | Pending |
+| IP18 | Effective source IP audit | Pending |
+
+## IMP — P04.04
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| IMP01 | Preview no business writes | Pending |
+| IMP02 | Merge Overwrite | Pending |
+| IMP03 | Merge Skip | Pending |
+| IMP04 | Replace All | Pending |
+| IMP05 | Empty input and clear collection | Pending |
+| IMP06 | Existing ID/remark/creation preserved | Pending |
+| IMP07 | Unchanged ciphertext preserved | Pending |
+| IMP08 | Exactly one revision bump | Pending |
+| IMP09 | No-op unchanged revision/time | Pending |
+| IMP10 | Concurrent stale preview rejection | Pending |
+| IMP11 | Final capacity accounting | Pending |
+| IMP12 | Encryption/DB/audit fault rollback | Pending |
+| IMP13 | Replay and unknown response outcome | Pending |
+| IMP14 | Browser invalidation and secret cleanup | Pending |
+
+## EXP — P04.06
+
+| ID | Required verification | Initial status |
+| --- | --- | --- |
+| EXP01 | Session export | Pending |
+| EXP02 | Bearer export | Pending |
+| EXP03 | Mixed credentials rejected | Pending |
+| EXP04 | Ungrant/missing target isolation | Pending |
+| EXP05 | Expired/revoked token denied | Pending |
+| EXP06 | All incompatible safe items | Pending |
+| EXP07 | Decrypt/audit failure no secret response | Pending |
+| EXP08 | Empty collection 200 zero bytes | Pending |
+| EXP09 | Download/Copy All/API equal bytes | Pending |
+| EXP10 | Headers/no-store | Pending |
+| EXP11 | Safe curl replacement on success only | Pending |
+| EXP12 | Concurrent grant change and export consistency | Pending |
+
+## RT — Cross-module round-trip
+
+| ID | Requirement | Initial status |
+| --- | --- | --- |
+| RT01 | Exact key set on re-import into separate collection | Pending |
+| RT02 | Exact UTF-8 value bytes | Pending |
+| RT03 | Re-export identical bytes and SHA-256 | Pending |
+| RT04 | Maximum capacity collection round-trip | Pending |
+| RT05 | Empty collection round-trip | Pending |
+| RT06 | Download, Copy All, API content agrees | Pending |
+| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | Pending |
+
+## Independent experiments
+
+| Experiment | Owner verification and evidence |
+| --- | --- |
+| EXP-04.01 | Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
+| EXP-04.02 | Parser fixture runner with independently fixed expected keys/hex bytes, duplicate/error lines, syntax and limit checks. |
+| EXP-04.03 | Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
+| EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
+| EXP-04.05 | Token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, rotation, cascade and stale edit. |
+| EXP-04.06 | Actual browser download/clipboard, curl and consumers, both auth modes, denied export and no partial replacement, RT01–07. |
+| EXP-04.07 | Runtime Web policy, actual direct and Nginx paths, spoof/missing header checks, IPv4/IPv6 where available, health probe, lockout guard, restart and offline recovery with original key. Document platform limits. |
+| EXP-04.08 | Same-host Phase 03 vs 04 image/RSS/CPU/startup, maximum import/export, two concurrent legal inputs, rejection, 1000 rules and SQLite/audit size. Record repeated samples and owner judgment. |
+| EXP-04.09 | Review all 127 rows, regression/CI, independent reports, unresolved limitations and owner closure. |
+
+## Gate AC04
+
+All 120 specialist items and RT01–07 have corresponding passing evidence or an explicitly owner-approved limitation (no waiver of security, atomicity or lossless export guarantees). Prior Phase 01–03 regressions pass; actual six-consumer compatibility verified; Ubuntu/Windows CI and Docker upgrade/restart pass, actual browser/curl verified, resource results accepted by owner. Record skipped or unsupported platform cases without claiming pass. Formal report in Git with exact tested SHA, commands, artifacts, and independent owner confirmation required before Phase 05. No acceptance inferred from implementation or this matrix.

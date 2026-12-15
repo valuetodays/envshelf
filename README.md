@@ -158,6 +158,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Phase 02 verification report](docs/testing/phase-02-report.md)
 - [Phase 03 task](docs/tasks/phase-03-core-collections.md)
+- [Phase 04 task — pending implementation authorization](docs/tasks/phase-04-dotenv-tokens-security.md)
+- [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
 - [RES-04.02 dotenv serialization research](docs/research/res-04.02-dotenv-serialization-research.md)
