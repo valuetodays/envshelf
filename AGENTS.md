@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md and PROGRESS.md. Phase 04 has not started. Prepare and agree its task scope and acceptance criteria before implementation, and obtain explicit owner authorization. Defer UI optimization to Phase 06; do not alter D01–D10.
+The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md and PROGRESS.md. Phase 04 implementation has not started. RES-04.01 and RES-04.02 pre-implementation research is archived under docs/research; proceed with RES-04.03 owner decisions, then prepare and agree the task scope and acceptance criteria before implementation, and obtain explicit owner authorization. Defer UI optimization to Phase 06; do not alter D01–D10.
 
 ## Handoff
 
