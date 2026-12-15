@@ -1,6 +1,6 @@
 # Phase 03 verification report
 
-2026-12-15 · Engineering verification complete · Independent owner acceptance pending
+2026-12-15 · Engineering verification complete · Independent owner acceptance complete
 
 ## Scope and revisions
 
@@ -139,3 +139,39 @@ On 2026-12-15, independent EXP-03.06-A passed on vm-peer1. The supplied transcri
 ## Independent EXP-03.06-B — Prior-phase regression
 
 On 2026-12-15, the owner confirmed all nine EXP-03.06-B prior-phase regression checks passed in the Phase 03 VM deployment: original admin, aaaa and bbbbb users retained; temporary regression01 user created and signed in; ordinary user accessed and revealed collection values; ID 1 protected from delete, disable and password reset by the ordinary user; disable revoked the session and rejected login; re-enable restored login; deleting the temporary user revoked its session; source and copy retained five variables each with revisions 11 and 2. Evidence is the owner's explicit acceptance and completed nine-item checklist, not a separately captured API or database transcript. No code or test changes were made. EXP-03.06 remains open pending offline recovery and container recreation.
+
+
+## Independent EXP-03.06-C — Offline recovery and recreation
+
+On 2026-12-15, independent EXP-03.06-C passed on vm-peer1. Preflight confirmed the Phase 03 image sha256:eb8d6338a80c17647b75a06bf285671fa5149706a10cdd9f8c0e0a7475aa4011, envshelf-exp03-data mounted read/write at /data, and the existing ENVSHELF_MASTER_KEY and explicit origin configuration (names only; no key printed). The original Phase 02 database hash matched its pre-upgrade baseline. The owner stopped envshelf-exp03 and ran an interactive isolated recovery container with the same image, data volume and original key. The transcript shows the complete password policy, hidden prompts and `Password reset for ID 1. Sessions revoked.` The owner retained the stopped Phase 03 container as envshelf-exp03-before-recreate (a6b67ab5515c) and created envshelf-exp03 (03704e19ec6a) using the same image, volume and key, without bootstrap credentials. The new container was healthy and the LAN health endpoint returned status ok. Phase 02 container 28f608dbe911 and the previous Phase 03 container were both stopped with exit code 0. The final Phase 02 database SHA-256 remained `dc3e44e2bd89fdb3f10a4b58749a8b6abe19eaf893462ed21eaa9a677dcb6652`. The owner explicitly confirmed all eight final browser checks: old admin session revoked, old password rejected, new password accepted, three original users retained, both five-variable collections retained at revisions 11 and 2, all values decrypted, and source/copy DB_PORT values remained 3307/3308. These browser results are owner-reported, not separate captured API evidence. The retained stopped Phase 03 container shares the active data volume and is not a database backup; never run both simultaneously. No credentials or key material were recorded. EXP-03.06 passes.
+
+
+## Independent EXP-03.07 — Final acceptance (2026-12-15)
+
+On 2026-12-15, the owner explicitly confirmed all final independent checks passed. EXP-03.01 through EXP-03.06 passed; EXP-03.07 reviewed the approved task, engineering evidence matrix, independent records and actual repository/CI state. Owner-tested build baseline `368f2c0fc55f1af679e1e402f270f28c9379393b`; pre-closure main `101bbbddd6f1e9708e55268548d9332b89a9ec90` was ten commits ahead, with changes restricted to PROGRESS.md and docs/testing/phase-03-report.md. Hosted CI run 49448492607 on the tested baseline passed Ubuntu and Windows jobs; Linux race and Docker recreation passed, Windows race and Docker were skipped as configured. No tests were rerun for documentation-only closure. P03-AC01–14 are accepted on cumulative evidence, not a claim that every automated edge case was independently rerun by the owner. Phase 03 and gate AC03 are closed. Phase 04–08 remain not started; explicit owner authorization and an approved task are required before the next implementation phase. D01–D10 and approved task scope are unchanged.
+
+| Criterion | Scope | Cumulative evidence | Disposition |
+| --- | --- | --- | --- |
+| P03-AC01 | Migration, prior state and key verification | EXP-03.02, 03.06-C; migration and wrong-key automated tests | Accepted |
+| P03-AC02 | Folder CRUD, uniqueness and stable identity | EXP-03.03; lifecycle/security/integrity tests | Accepted |
+| P03-AC03 | Collection move, copy, cascade and rollback | EXP-03.03, 03.05-C/D; stale confirmation, cascade and rollback tests | Accepted |
+| P03-AC04 | Variable CRUD and exact value preservation | EXP-03.04, 03.05-A; lifecycle and Chrome exact-text tests | Accepted |
+| P03-AC05 | Bulk deletion, selection and revision | EXP-03.04, 03.05-D; atomic deletion and revision tests | Accepted |
+| P03-AC06 | Authenticated encryption and independent copy | EXP-03.05-D (34/34), 03.06-A/C; crypto tamper, cross-ID and journal tests | Accepted |
+| P03-AC07 | Explicit plaintext access and nonsecret metadata | EXP-03.05-A/B; HTTP metadata/no-store and fail-closed tests | Accepted |
+| P03-AC08 | Session, origin and equal business permissions | EXP-03.02, 03.06-B/C; core security and account tests | Accepted |
+| P03-AC09 | Validation, limits and concurrency | EXP-03.04; core security/quota/concurrency tests | Accepted |
+| P03-AC10 | Audit, rollback and plaintext exclusion | EXP-03.05-D marker scan; automated typed audit, rollback and journal/log checks | Accepted |
+| P03-AC11 | Browser workflows and clipboard | EXP-03.03–05, 03.06-B/C; Chrome loopback and HTTP fallback tests | Accepted |
+| P03-AC12 | Plaintext lifecycle and delayed responses | EXP-03.05-A; Chrome transition, DOM/storage and stale-response tests | Accepted |
+| P03-AC13 | Regression, Docker and recovery | EXP-03.01, 03.02, 03.06-A/B/C; hosted CI and native/upgrade tests | Accepted |
+| P03-AC14 | Documentation and owner acceptance | EXP-03.07; approved task, report, source baseline and explicit owner confirmation | Accepted |
+
+### Evidence limits and deferred work
+
+- The owner VM results combine terminal transcripts, one final variable screenshot, earlier screenshots and explicit owner confirmations. Checklist completion is owner-reported; there is no independently collected checkbox telemetry. The clipboard mode used in the owner browser and a separate manual stale-count race were not individually attested. Automated Chrome/HTTP tests cover fallback and stale-count rejection.
+- The 34-check storage inspection scanned two synthetic markers in the database file. WAL, journal and SHM were absent at that inspection; active journal and failure paths rely on engineering tests. No exhaustive leakage claim or guarantee of memory erasure is made.
+- The deployment uses HTTP on a trusted test LAN; no production TLS deployment, formal overall performance or universal dotenv compatibility acceptance is claimed. No release is authorized.
+- UI work remains deferred to Phase 06: full workspace layout, reduced welcome/duplicate navigation, compact accessible folder controls, collection icons, separate folder scrolling, stable reveal/hide layout, and direct clipboard copy without a manual dialog. Browser secure-context and permission constraints require review. Existing manual-copy fallback remains the accepted Phase 03 behavior.
+
+**Disposition:** EXP-03.07 PASS. AC03 / Phase 03 closed on the owner's explicit confirmation. Await authorization for Phase 04.

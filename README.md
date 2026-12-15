@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-Phase 02 is accepted. Phase 03 adds the shared collection workspace and awaits independent acceptance. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 has not started. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 

@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md) and the [verification matrix](phase-01-report.md). The owner accepted Phase 01 and authorized Phase 02. For AC02, review all 14 [Phase 02 criteria](../tasks/phase-02-user-management.md) against the [verification report](phase-02-report.md). The owner accepted Phase 02 on 2026-12-15. For AC03, use all 14 [Phase 03 task criteria](../tasks/phase-03-core-collections.md); task prepared, implementation and verification pending.
+For AC01 use every [Phase 01 task criterion](../tasks/phase-01-infrastructure.md) and the [verification matrix](phase-01-report.md). The owner accepted Phase 01 and authorized Phase 02. For AC02, review all 14 [Phase 02 criteria](../tasks/phase-02-user-management.md) against the [verification report](phase-02-report.md). The owner accepted Phase 02 on 2026-12-15. For AC03, use all 14 [Phase 03 task criteria](../tasks/phase-03-core-collections.md) and the [verification report](phase-03-report.md). The owner accepted Phase 03 on 2026-12-15 based on engineering and independent verification evidence. Phase 04 has not started.
 
 | ID | Gate |
 | --- | --- |

@@ -23,7 +23,7 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-The owner accepted Phase 02 on 2026-12-15. The Phase 03 task is prepared at docs/tasks/phase-03-core-collections.md. Implement it only when the owner directs execution of that task. Stop for independent acceptance after Phase 03; do not start Phase 04.
+The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md and PROGRESS.md. Phase 04 has not started. Prepare and agree its task scope and acceptance criteria before implementation, and obtain explicit owner authorization. Defer UI optimization to Phase 06; do not alter D01–D10.
 
 ## Handoff
 
