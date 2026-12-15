@@ -25,22 +25,13 @@ Session validation and account writes share the immediate transaction, including
 
 The existing event table gains target_type (default user for account history) and nullable affected. Business events use folder, collection or variable targets. No event FK can erase history. The startup migration sequence is also the source of the schema count for offline recovery. A 002 database must first upgrade via server startup.
 
-## Future schema proposals
+## P04.01 implementation
 
-The owner-confirmed [RES-04.05 design](09-access-token-and-ip-whitelist-design.md) supersedes earlier token/grant proposals: migration 004 will add access_tokens, access_token_grants, system_settings and audit extensions. No creator or last-used columns; explicit revocation and updated timestamps; globally unique names and digest. Exact SQL and legacy audit backfill are RES-04.06 deliverables. Schema 003 remains current.
+[Migration 004](../../backend/internal/storage/migrations/004_security.sql) is current. It adds STRICT token, grant and settings tables in the existing immediate transaction. Token IDs and 32-byte digests are immutable. Names use binary uniqueness. Deleting either grant endpoint cascades to the grant. Token revision starts at one. All instants use UTC Unix milliseconds.
 
-SQLite, versioned transactional migrations. Enable foreign keys on every connection; use bounded busy handling and choose journal/synchronous settings by tests. Bind parameters. Store UTC instants consistently (proposed integer Unix milliseconds); null optional times. Never reuse external IDs.
+Historical positive actor IDs identify users. Null IDs require the matching name, action and outcome for system initialization, operator recovery or anonymous failed login. Other legacy rows remain unknown. New audit inserts require a known type. The shared writer accepts a parsed address and concrete action-specific metadata only. Historical IP and metadata remain NULL. HTTP address resolution awaits P04.07.
 
-| Table | Proposed columns / constraints |
-| --- | --- |
-| access_tokens | id PK, unique name, token_hash UNIQUE, nullable expires_at and revoked_at, created_at, updated_at |
-| access_token_grants | token_id FK CASCADE, collection_id FK CASCADE; composite PK, created_at |
-| system_settings | global runtime whitelist switch and entries, atomic updates |
-| activity_events | id PK, occurred_at, actor_kind, actor_id snapshot, actor_name snapshot, action, target_type/id/name snapshot, outcome, sanitized metadata |
-| system_metadata | key PK, value; initialization and encrypted master-key verifier |
-| schema_migrations | applied version and time |
-
-Proposed for future entities, use AUTOINCREMENT for durable numeric identities. Audit actor IDs are snapshots rather than cascading FKs. Do not duplicate plaintext value in any table.
+Service startup validates the three JSON settings before commit. Defaults are false, [], 1. Store at most 1000 strictly increasing ASCII network prefixes in masked netip form, including /32 and /128 hosts. IPv4-mapped addresses must already be converted to IPv4. Each decoded rule is limited to 128 bytes and each stored JSON document to 128 KiB. Revision is a positive signed 64-bit integer. Enabled policies require entries. Until enforcement ships, even a valid enabled policy blocks service startup. Offline password recovery still authenticates only existing current databases and does not change policy.
 
 Account initialization must occur after master-key authentication and before HTTP listening. Existing Phase 01 databases have no account marker and may initialize during upgrade. Missing or inconsistent account state in an already initialized database must fail closed; never recreate a missing protected account. On missing/invalid initial credentials, reject startup without committing partial account initialization. Later starts ignore the initialization variables and preserve account data.
 

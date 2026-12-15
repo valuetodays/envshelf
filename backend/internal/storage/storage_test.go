@@ -236,7 +236,7 @@ func TestPhaseOneUpgrade(t *testing.T) {
 		var got, probe []byte
 		check(t, db.QueryRow(verifierQuery, verifierName).Scan(&got))
 		check(t, db.QueryRow(verifierQuery, "probe").Scan(&probe))
-		if !bytes.Equal(got, verifier) || string(probe) != "preserve" || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 3 || scalar(t, db, "SELECT count(*) FROM users") != 0 {
+		if !bytes.Equal(got, verifier) || string(probe) != "preserve" || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 || scalar(t, db, "SELECT count(*) FROM users") != 0 {
 			t.Fatal("upgrade lost metadata or repeated migrations")
 		}
 		check(t, db.Close())

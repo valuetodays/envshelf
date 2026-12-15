@@ -24,7 +24,10 @@ var accounts string
 //go:embed migrations/003_core.sql
 var business string
 
-var currentSchema = []string{foundation, accounts, business}
+//go:embed migrations/004_security.sql
+var security string
+
+var currentSchema = []string{foundation, accounts, business, security}
 
 const (
 	verifierName  = "master_key_verifier"
@@ -168,6 +171,15 @@ func initialize(db *sql.DB, c *crypto.Cipher, fresh bool, migrations []string) e
 		envelope := c.Encrypt([]byte(verifierPlain), []byte(verifierAAD))
 		if _, err := tx.Exec("INSERT INTO system_metadata(key,value) VALUES (?,?)", verifierName, envelope); err != nil {
 			return err
+		}
+	}
+	if len(migrations) >= 4 {
+		policy, err := ReadWhitelist(tx)
+		if err != nil {
+			return err
+		}
+		if policy.Enabled {
+			return errors.New("enabled IP whitelist requires enforcement support")
 		}
 	}
 	return tx.Commit()

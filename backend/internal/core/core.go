@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/valuetodays/envshelf/backend/internal/audit"
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
 	"modernc.org/sqlite"
@@ -64,7 +65,7 @@ func (t Tx) writeOne(query string, args ...any) error {
 }
 
 func (t Tx) audit(action, kind string, id int64, count int, outcome string) error {
-	return t.writeOne("INSERT INTO activity_events(occurred_at,actor_id,actor_name,action,target_type,target_id,affected,outcome) VALUES(?,?,?,?,?,?,?,?)", t.Now, t.Actor.ID, t.Actor.Username, action, kind, id, count, outcome)
+	return (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: action, Target: kind, TargetID: id, Affected: &count, Outcome: outcome}).Write(t.Tx)
 }
 
 // Run isolates failed operations before attempting a failure audit.

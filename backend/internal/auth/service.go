@@ -8,6 +8,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/valuetodays/envshelf/backend/internal/audit"
 )
 
 var (
@@ -56,21 +58,26 @@ func (s *Service) allow(name string) bool {
 	return true
 }
 
-func optionalID(id int64) any {
-	if id == 0 {
-		return nil
-	}
-	return id
-}
-
 // Only successful mutations or explicitly recorded authentication failures commit.
 func finish(tx *sql.Tx, now int64, actor User, action string, target int64, failure error) error {
 	outcome := "success"
 	if failure != nil {
 		outcome = "failure"
 	}
-	_, err := tx.Exec(`INSERT INTO activity_events(occurred_at,actor_id,actor_name,action,target_id,outcome)
- VALUES(?,?,?,?,?,?)`, now, optionalID(actor.ID), actor.Username, action, optionalID(target), outcome)
+	kind := audit.User
+	if actor.ID == 0 {
+		switch action {
+		case "initialize":
+			kind = audit.System
+		case "recover":
+			kind = audit.Operator
+		case "login":
+			kind = audit.Anonymous
+		default:
+			return ErrState
+		}
+	}
+	err := (audit.Event{Time: now, Actor: kind, ActorID: actor.ID, Name: actor.Username, Action: action, Target: "user", TargetID: target, Outcome: outcome}).Write(tx)
 	if err != nil {
 		return err
 	}

@@ -15,9 +15,7 @@ func TestPhaseTwoUpgrade(t *testing.T) {
 	t.Setenv("ENVSHELF_USERNAME", "first")
 	password := "synthetic-A1secret"
 	t.Setenv("ENVSHELF_PASSWORD", password)
-	check(t, auth.Initialize(db))
-	actor, token, err := auth.New(db).Login("", "first", password)
-	check(t, err)
+	actor, token := legacyAccount(t, db)
 	state := func(db *sql.DB) string {
 		var s string
 		check(t, db.QueryRow(`SELECT json_array(
@@ -44,7 +42,7 @@ func TestPhaseTwoUpgrade(t *testing.T) {
 	db, err = Open(dir, key)
 	check(t, err)
 	check(t, auth.Initialize(db))
-	if state(db) != original || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 3 {
+	if state(db) != original || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 {
 		t.Fatal("changed prior data")
 	}
 	a := auth.New(db)
