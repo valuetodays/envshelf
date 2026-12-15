@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete; [P04.01 database infrastructure](docs/testing/phase-04-p04.01-report.md) is implemented and awaiting review. This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure is implemented and the owner's first independent Docker/browser experiment passed, but review identified a missing STRICT constraint on system_settings. P04.01 remains open pending a corrective migration and owner re-verification; see the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 
