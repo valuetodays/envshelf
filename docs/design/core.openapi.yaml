@@ -1,0 +1,463 @@
+openapi: 3.1.0
+info:
+  title: EnvShelf core
+  version: '1'
+  description: |
+    Same-origin session cookie. Exact Host and one matching Origin on unsafe methods.
+    Responses use Cache-Control no-store. UTF-8 JSON bodies up to 1048576 bytes.
+    Reject duplicate and unknown fields, null, invalid surrogate pairs and trailing data.
+    Omit bodies where unspecified. Positive canonical decimal IDs only.
+    Lists sort by binary name or key then ID. Only the two paginated lists allow queries.
+    Variable lists contain at most 1000 rows and values total at most 1048576 decoded bytes.
+    Counts in DELETE requests must match current counts. No-op edits return 204.
+servers:
+  - url: /api/v1
+security:
+  - Session: []
+paths:
+  /folders:
+    get:
+      summary: List folders
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Folder' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Folder' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /folders/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Rename folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Delete folder and children
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteFolder' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /folders/{id}/collections:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: List collections
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Collection' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Move or rename collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Move' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Delete collection and variables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteCollection' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/copy:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Deep copy collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Copy' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/variables:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: List variable metadata
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/Variable' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create variable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Create' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Variable' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /variables/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Edit supplied fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Patch' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/variables/bulk-delete:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Delete one or more scoped variables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Selection' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+  /variables/{id}/reveal:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Fetch one plaintext value
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Purpose' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Value' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/reveal:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Fetch all values atomically
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/Value' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: envshelf_session }
+  responses:
+    E400:
+      description: invalid_input, limit_exceeded
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [invalid_input, limit_exceeded] }
+    E401:
+      description: invalid_session
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [invalid_session] }
+    E403:
+      description: forbidden
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [forbidden] }
+    E404:
+      description: not_found
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [not_found] }
+    E409:
+      description: conflict
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [conflict] }
+    E500:
+      description: internal_error
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [internal_error] }
+  schemas:
+    ID: { type: integer, format: int64, minimum: 1, example: 7 }
+    Time: { type: integer, format: int64, description: UTC Unix milliseconds, example: 1797292800000 }
+    Count: { type: integer, minimum: 0, example: 2 }
+    Label:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: At most 512 UTF-8 bytes. No controls or leading or trailing Unicode whitespace.
+      example: Testing
+    Key: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$', example: REGION }
+    Text: { type: string, description: At most 65536 UTF-8 bytes without NUL, example: example-region }
+    Remark: { type: string, description: At most 4096 UTF-8 bytes without NUL. Defaults to empty on create., example: Test region }
+    Folder:
+      type: object
+      additionalProperties: false
+      required: [id, name, collectionCount, variableCount, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/Label' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Collection:
+      type: object
+      additionalProperties: false
+      required: [id, folderId, name, revision, variableCount, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        folderId: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/Label' }
+        revision: { $ref: '#/components/schemas/ID' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Variable:
+      type: object
+      additionalProperties: false
+      required: [id, collectionId, key, remark, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        collectionId: { $ref: '#/components/schemas/ID' }
+        key: { $ref: '#/components/schemas/Key' }
+        remark: { $ref: '#/components/schemas/Remark' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Value:
+      type: object
+      additionalProperties: false
+      required: [id, value]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        value: { $ref: '#/components/schemas/Text' }
+    Name:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+    DeleteFolder:
+      type: object
+      additionalProperties: false
+      required: [collectionCount, variableCount]
+      properties:
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+    DeleteCollection:
+      type: object
+      additionalProperties: false
+      required: [variableCount]
+      properties:
+        variableCount: { $ref: '#/components/schemas/Count' }
+    Copy:
+      type: object
+      additionalProperties: false
+      required: [name, folderId]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        folderId: { $ref: '#/components/schemas/ID' }
+    Move:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        folderId: { $ref: '#/components/schemas/ID' }
+    Create:
+      type: object
+      additionalProperties: false
+      required: [key, value]
+      properties:
+        key: { $ref: '#/components/schemas/Key' }
+        value: { $ref: '#/components/schemas/Text' }
+        remark: { $ref: '#/components/schemas/Remark' }
+    Patch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        key: { $ref: '#/components/schemas/Key' }
+        value: { $ref: '#/components/schemas/Text' }
+        remark: { $ref: '#/components/schemas/Remark' }
+    Selection:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids: { type: array, uniqueItems: true, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/ID' }, example: [1, 2] }
+    Purpose:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose: { type: string, enum: [reveal, copy, edit], example: reveal }

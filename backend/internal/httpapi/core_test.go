@@ -33,6 +33,7 @@ func (c client) exec(query string, args ...any) {
 		c.t.Fatal(err)
 	}
 }
+
 func (c client) expect(n int, query string, args ...any) {
 	c.t.Helper()
 	var got int
@@ -40,6 +41,7 @@ func (c client) expect(n int, query string, args ...any) {
 		c.t.Fatalf("got %d expected %d (%v)", got, n, err)
 	}
 }
+
 func (c client) blob(id int) []byte {
 	var b []byte
 	if err := c.db.QueryRow("SELECT envelope FROM variables WHERE id=?", id).Scan(&b); err != nil {
@@ -47,6 +49,7 @@ func (c client) blob(id int) []byte {
 	}
 	return b
 }
+
 func TestCoreLifecycle(t *testing.T) {
 	c, s := setupCore(t)
 	call := func(method, path, body string, status int) string {
@@ -125,6 +128,9 @@ func TestCoreLifecycle(t *testing.T) {
 	c.expect(0, "SELECT count(*) FROM variables")
 	call("POST", "folders", `{"name":"again"}`, 200)
 	c.expect(3, "SELECT max(id) FROM folders")
+	call("POST", "folders/3/collections", `{"name":"prod"}`, 200)
+	call("POST", "collections/4/variables", `{"key":"B","value":""}`, 200)
+	c.expect(5, "SELECT max(id) FROM variables")
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE target_type=? AND target_id=? AND actor_name=? AND action=? AND outcome=?", "variable", 4, "first", "fetch_copy", "success")
 }
 
@@ -170,6 +176,13 @@ func TestCoreIntegrity(t *testing.T) {
 		}
 	}
 	c.exec("UPDATE variables SET envelope=? WHERE id=?", orig, 2)
+	c.exec("CREATE TRIGGER skip BEFORE UPDATE OF envelope ON variables BEGIN SELECT RAISE(IGNORE); END")
+	c.call("POST", vars, `{"key":"ROLLBACK","value":"x"}`, s, 500)
+	c.expect(2, "SELECT count(*) FROM variables")
+	c.exec("DROP TRIGGER skip")
+	c.exec("CREATE TRIGGER skip BEFORE INSERT ON activity_events BEGIN SELECT RAISE(IGNORE); END")
+	c.call("POST", "collections/1/reveal", "", s, 500)
+	c.exec("DROP TRIGGER skip")
 	c.exec("CREATE TRIGGER deny BEFORE INSERT ON activity_events BEGIN SELECT RAISE(ABORT,'deny'); END")
 	c.call("PATCH", "variables/2", `{"value":"fail"}`, s, 500)
 	c.call("POST", "variables/2/reveal", `{"purpose":"edit"}`, s, 500)
@@ -204,6 +217,9 @@ func TestCoreSecurity(t *testing.T) {
 	c.call("POST", "users", secondBody, s, 200)
 	peer := c.login(secondBody, nil)
 	c.call("POST", vars, `{"key":"_","value":""}`, peer, 200)
+	c.exec("UPDATE users SET enabled=? WHERE id=?", false, 2)
+	c.call("GET", "folders", "", peer, 401)
+	c.exec("UPDATE users SET enabled=? WHERE id=?", true, 2)
 	c.call("POST", "auth/logout", "", peer, 204)
 	for op, fields := range operations {
 		method, path, _ := strings.Cut(op, " ")
@@ -253,7 +269,7 @@ func TestCoreQuotaAndConcurrency(t *testing.T) {
 		}()
 	}
 	a, b := <-results, <-results
-	if a+b != 609 {
+	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
 		t.Fatal(a, b)
 	}
 	for i := range 16 {
@@ -261,10 +277,31 @@ func TestCoreQuotaAndConcurrency(t *testing.T) {
 	}
 	c.call("PATCH", "variables/1", `{"value":"x"}`, s, 400)
 	c.call("POST", vars, `{"key":"extra","value":"x"}`, s, 400)
-	c.exec(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<?)
- INSERT INTO variables(collection_id,key,envelope,remark,created_at,updated_at)
- SELECT ?, 'K'||x,zeroblob(29),'',1,1 FROM n`, 983, 1)
+
+	cipher, err := crypto.New([32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for i := 18; i < 1000; i++ {
+		blob := cipher.Encrypt(nil, []byte(fmt.Sprintf("envshelf/variables/value/v1/%d", i)))
+		if _, err = tx.Exec("INSERT INTO variables(collection_id,key,envelope,remark,created_at,updated_at) VALUES(?,?,?,?,?,?)", 1, fmt.Sprintf("K%d", i), blob, "", 1, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	c.call("POST", vars, `{"key":"last","value":""}`, s, 200)
 	c.call("POST", vars, `{"key":"extra","value":""}`, s, 400)
 	c.expect(1000, "SELECT count(*) FROM variables")
-	c.expect(18, "SELECT revision FROM collections")
+	c.expect(19, "SELECT revision FROM collections")
+	c.call("POST", "collections/1/copy", `{"name":"full","folderId":1}`, s, 200)
+	c.expect(1000, "SELECT count(*) FROM variables WHERE collection_id=2")
+	c.expect(1, "SELECT revision FROM collections WHERE id=2")
+	c.call("POST", "collections/2/reveal", "", s, 200)
 }

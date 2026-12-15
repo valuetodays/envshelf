@@ -161,7 +161,7 @@ try {
   await login('first', password)
   await page.reload()
   await visible('Welcome, first')
-  await workspace(page, lan, paste)
+  await workspace(page, lan, paste, () => login('first', password))
   await click('Settings')
   await visible('Protected')
   const protectedRow = page.locator('article').filter({ hasText: 'Protected' })

@@ -17,6 +17,7 @@ type Variable struct {
 	Created    int64  `json:"createdAt"`
 	Updated    int64  `json:"updatedAt"`
 }
+
 type Value struct {
 	ID   int64  `json:"id"`
 	Text string `json:"value"`
@@ -31,6 +32,7 @@ func variable(row scanner) (Variable, error) {
 	err := row.Scan(&v.ID, &v.Collection, &v.Key, &v.Remark, &v.Created, &v.Updated)
 	return v, err
 }
+
 func (t Tx) Variables(id int64) ([]Variable, error) {
 	if _, err := t.getCollection(id); err != nil {
 		return nil, err
@@ -41,6 +43,7 @@ func (t Tx) Variables(id int64) ([]Variable, error) {
 func aad(id int64) []byte {
 	return []byte("envshelf/variables/value/v1/" + strconv.FormatInt(id, 10))
 }
+
 func (t Tx) decrypt(id int64) (string, error) {
 	var blob []byte
 	if err := t.QueryRow("SELECT envelope FROM variables WHERE id=?", id).Scan(&blob); err != nil {
@@ -49,6 +52,7 @@ func (t Tx) decrypt(id int64) (string, error) {
 	data, err := t.Cipher.Decrypt(blob, aad(id))
 	return string(data), err
 }
+
 func (t Tx) Reveal(id int64, purpose string) (Value, error) {
 	switch purpose {
 	case "reveal", "copy", "edit":
@@ -61,6 +65,7 @@ func (t Tx) Reveal(id int64, purpose string) (Value, error) {
 	}
 	return Value{id, text}, t.audit("fetch_"+purpose, "variable", id, 1, "success")
 }
+
 func (t Tx) RevealAll(id int64) ([]Value, error) {
 	vars, err := t.Variables(id)
 	if err != nil {
@@ -80,6 +85,7 @@ func (t Tx) RevealAll(id int64) ([]Value, error) {
 func validText(s string, max int) bool {
 	return len(s) <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
+
 func (t Tx) quota(parent, exclude int64, size int) error {
 	var count, total int
 	err := t.QueryRow("SELECT count(*),coalesce(sum(length(envelope)-29),0) FROM variables WHERE collection_id=? AND id<>?", parent, exclude).Scan(&count, &total)
@@ -105,13 +111,14 @@ func (t Tx) insert(parent int64, key, value, remark string) (Variable, error) {
 	if err != nil {
 		return Variable{}, err
 	}
-	_, err = t.Exec("UPDATE variables SET envelope=? WHERE id=?", t.Cipher.Encrypt([]byte(value), aad(v.ID)), v.ID)
+	err = t.writeOne("UPDATE variables SET envelope=? WHERE id=?", t.Cipher.Encrypt([]byte(value), aad(v.ID)), v.ID)
 	return v, err
 }
+
 func (t Tx) bump(parent int64) error {
-	_, err := t.Exec("UPDATE collections SET revision=revision+1,updated_at=? WHERE id=?", t.Now, parent)
-	return err
+	return t.writeOne("UPDATE collections SET revision=revision+1,updated_at=? WHERE id=?", t.Now, parent)
 }
+
 func (t Tx) Create(parent int64, key, value *string, remark string) (Variable, error) {
 	if key == nil || value == nil {
 		return Variable{}, auth.ErrInvalid
@@ -128,6 +135,7 @@ func (t Tx) Create(parent int64, key, value *string, remark string) (Variable, e
 	}
 	return v, t.audit("create", "variable", v.ID, 1, "success")
 }
+
 func (t Tx) Patch(id int64, key, value, remark *string) error {
 	if key == nil && value == nil && remark == nil {
 		return auth.ErrInvalid
@@ -163,7 +171,7 @@ func (t Tx) Patch(id int64, key, value, remark *string) error {
 			if err = t.quota(v.Collection, id, len(*value)); err != nil {
 				return err
 			}
-			if _, err = t.Exec("UPDATE variables SET envelope=? WHERE id=?", t.Cipher.Encrypt([]byte(*value), aad(id)), id); err != nil {
+			if err = t.writeOne("UPDATE variables SET envelope=? WHERE id=?", t.Cipher.Encrypt([]byte(*value), aad(id)), id); err != nil {
 				return err
 			}
 			changed = true
@@ -172,7 +180,7 @@ func (t Tx) Patch(id int64, key, value, remark *string) error {
 	if !changed {
 		return nil
 	}
-	if _, err = t.Exec("UPDATE variables SET key=?,remark=?,updated_at=? WHERE id=?", v.Key, v.Remark, t.Now, id); err != nil {
+	if err = t.writeOne("UPDATE variables SET key=?,remark=?,updated_at=? WHERE id=?", v.Key, v.Remark, t.Now, id); err != nil {
 		return err
 	}
 	if err = t.bump(v.Collection); err != nil {

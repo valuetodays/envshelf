@@ -2,37 +2,38 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder as FolderIcon, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { request } from './api'
 import ExactText from './ExactText.vue'
 
 interface Item { id: number; name: string; variableCount: number }
-interface Group extends Item { collectionCount: number }
-interface Book extends Item { folderId: number; revision: number }
-interface Row { id: number; key: string; remark: string }
+interface Folder extends Item { collectionCount: number }
+interface Collection extends Item { folderId: number; revision: number }
+interface Variable { id: number; key: string; remark: string }
 interface Secret { id: number; value: string }
 type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
   | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'manual'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, te } = useI18n()
-const groups = ref<Group[]>([])
-const books = ref<Book[]>([])
-const rows = ref<Row[]>([])
-const group = ref<Group>()
-const book = ref<Book>()
+const folders = ref<Folder[]>([])
+const collections = ref<Collection[]>([])
+const rows = ref<Variable[]>([])
+const activeFolder = ref<Folder>()
+const activeCollection = ref<Collection>()
 const filter = ref('')
 const selected = ref<number[]>([])
 const visible = computed(() => rows.value.filter(v => v.key.toLowerCase().includes(filter.value.toLowerCase())))
 watch(filter, () => { selected.value = [] })
 const shown = ref<Record<number, string>>({})
+const heading = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const mode = ref<Mode>()
 const name = ref('')
 const parent = ref(0)
 const remark = ref('')
 const draft = ref('')
-const row = ref<Row>()
+const row = ref<Variable>()
 const pending = ref(false)
 const error = ref('')
 const message = ref('')
@@ -67,13 +68,13 @@ async function run(task: (current: () => boolean) => Promise<void>) {
   try {
     await task(current)
   } catch (e) {
+    const code = e instanceof Error ? 'errors.' + e.message : ''
+    if (alive && code === 'errors.invalid_session') {
+      close()
+      emit('expired')
+      return
+    }
     if (current()) {
-      const code = e instanceof Error ? 'errors.' + e.message : ''
-      if (code === 'errors.invalid_session') {
-        close()
-        emit('expired')
-        return
-      }
       error.value = t(te(code) ? code : 'errors.internal_error')
     }
   } finally {
@@ -100,22 +101,26 @@ function load(folderId = 0, collectionId = 0, saved = false) {
   selected.value = []
   filter.value = ''
   rows.value = []
-  book.value = group.value = undefined
-  books.value = []
+  activeCollection.value = activeFolder.value = undefined
+  collections.value = []
   return run(async current => {
-    const folders = await pages<Group>('folders', current)
-    const folder = folders.find(f => f.id === folderId)
-    const list = folder ? await pages<Book>('folders/' + folder.id + '/collections', current) : []
+    const loadedFolders = await pages<Folder>('folders', current)
+    const folder = loadedFolders.find(f => f.id === folderId)
+    const list = folder ? await pages<Collection>('folders/' + folder.id + '/collections', current) : []
     const collection = list.find(c => c.id === collectionId)
-    const variables = collection && current() ? await request<Row[]>('collections/' + collection.id + '/variables') : []
+    const variables = collection && current() ? await request<Variable[]>('collections/' + collection.id + '/variables') : []
     if (current()) {
-      groups.value = folders
-      group.value = folder
-      books.value = list
-      book.value = collection
+      folders.value = loadedFolders
+      activeFolder.value = folder
+      collections.value = list
+      activeCollection.value = collection
       rows.value = variables
       if (saved) {
         message.value = t('saved')
+        await nextTick()
+        if (current()) {
+          heading.value?.focus()
+        }
       }
     }
   })
@@ -125,12 +130,12 @@ onMounted(() => {
   load()
 })
 
-async function open(action: Mode, v?: Row, text = '') {
+async function open(action: Mode, v?: Variable, text = '') {
   clear()
   row.value = v
   mode.value = action
-  parent.value = group.value?.id ?? 0
-  name.value = action === 'renameFolder' ? group.value!.name : action === 'move' ? book.value!.name : v?.key ?? ''
+  parent.value = activeFolder.value?.id ?? 0
+  name.value = action === 'renameFolder' ? activeFolder.value!.name : action === 'move' ? activeCollection.value!.name : v?.key ?? ''
   remark.value = v?.remark ?? ''
   draft.value = original = text
   const ticket = epoch
@@ -153,8 +158,8 @@ function save() {
     return
   }
   run(async current => {
-    let f = group.value?.id
-    let c = book.value?.id
+    let f = activeFolder.value?.id
+    let c = activeCollection.value?.id
     const folder = 'folders/' + f
     const collection = 'collections/' + c
     const variable = 'variables/' + row.value?.id
@@ -163,20 +168,20 @@ function save() {
     const metadata = { key: name.value, remark: remark.value }
     switch (mode.value) {
       case 'folder':
-        f = (await request<Group>('folders', 'POST', title)).id
+        f = (await request<Folder>('folders', 'POST', title)).id
         c = undefined
         break
       case 'renameFolder':
         await request(folder, 'PATCH', title)
         break
       case 'deleteFolder':
-        await request(folder, 'DELETE', { collectionCount: group.value!.collectionCount, variableCount: group.value!.variableCount })
+        await request(folder, 'DELETE', { collectionCount: activeFolder.value!.collectionCount, variableCount: activeFolder.value!.variableCount })
         break
       case 'collection':
-        c = (await request<Book>(folder + '/collections', 'POST', title)).id
+        c = (await request<Collection>(folder + '/collections', 'POST', title)).id
         break
       case 'duplicate':
-        c = (await request<Book>(collection + '/copy', 'POST', target)).id
+        c = (await request<Collection>(collection + '/copy', 'POST', target)).id
         f = target.folderId
         break
       case 'move':
@@ -184,7 +189,7 @@ function save() {
         f = target.folderId
         break
       case 'deleteCollection':
-        await request(collection, 'DELETE', { variableCount: book.value!.variableCount })
+        await request(collection, 'DELETE', { variableCount: activeCollection.value!.variableCount })
         break
       case 'add':
         await request(collection + '/variables', 'POST', { ...metadata, value: draft.value })
@@ -224,7 +229,7 @@ async function copy(text: string, current: () => boolean) {
   }
 }
 
-function fetchValue(v: Row, purpose: 'reveal' | 'copy' | 'edit') {
+function fetchValue(v: Variable, purpose: 'reveal' | 'copy' | 'edit') {
   run(async current => {
     const result = await request<Secret>('variables/' + v.id + '/reveal', 'POST', { purpose })
     if (!current()) {
@@ -247,7 +252,7 @@ function hide(id: number) {
 }
 function revealAll() {
   run(async current => {
-    const values = await request<Secret[]>('collections/' + book.value!.id + '/reveal', 'POST')
+    const values = await request<Secret[]>('collections/' + activeCollection.value!.id + '/reveal', 'POST')
     if (current()) {
       shown.value = Object.fromEntries(values.map(v => [v.id, v.value]))
     }
@@ -259,23 +264,24 @@ function revealAll() {
   <div class="workspace">
     <aside>
       <div class="row">
-        <strong>{{ t('ws.library') }}</strong>
-        <button :aria-label="t('ws.refresh')" @click="load(group?.id, book?.id)"><RefreshCw /></button>
+        <strong v-if="activeCollection">{{ t('ws.library') }}</strong>
+        <strong v-else ref="heading" tabindex="-1">{{ t('ws.library') }}</strong>
+        <button :aria-label="t('ws.refresh')" @click="load(activeFolder?.id, activeCollection?.id)"><RefreshCw /></button>
       </div>
       <button class="new" @click="open('folder')"><Plus />{{ t('ws.folder') }}</button>
-      <p v-if="!pending && !groups.length">{{ t('ws.start') }}</p>
-      <div v-for="f in groups" :key="f.id">
-        <button class="branch" :aria-expanded="group?.id === f.id" @click="load(group?.id === f.id ? 0 : f.id)">
-          <ChevronDown v-if="group?.id === f.id" /><ChevronRight v-else /><Folder />{{ f.name }}
+      <p v-if="!pending && !folders.length">{{ t('ws.start') }}</p>
+      <div v-for="f in folders" :key="f.id">
+        <button class="branch" :aria-expanded="activeFolder?.id === f.id" @click="load(activeFolder?.id === f.id ? 0 : f.id)">
+          <ChevronDown v-if="activeFolder?.id === f.id" /><ChevronRight v-else /><FolderIcon />{{ f.name }}
         </button>
-        <div v-if="group?.id === f.id" class="children">
+        <div v-if="activeFolder?.id === f.id" class="children">
           <div class="actions">
             <button @click="open('renameFolder')">{{ t('rename') }}</button>
             <button class="danger" :aria-label="t('ws.deleteFolder')" @click="open('deleteFolder')"><Trash2 /></button>
           </div>
-          <button v-for="c in books" :key="c.id" class="branch" :aria-current="book?.id === c.id"
+          <button v-for="c in collections" :key="c.id" class="branch" :aria-current="activeCollection?.id === c.id"
             @click="load(f.id, c.id)">{{ c.name }} <small>{{ c.variableCount }}</small></button>
-          <p v-if="!books.length">{{ t('ws.none') }}</p>
+          <p v-if="!collections.length">{{ t('ws.none') }}</p>
           <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
         </div>
       </div>
@@ -284,11 +290,11 @@ function revealAll() {
       <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
       <p v-if="error && !mode" role="alert">{{ error }}</p>
       <p v-if="message" class="notice" role="status">{{ message }}</p>
-      <p v-if="!book && !pending">{{ t('ws.choose') }}</p>
-      <template v-if="book">
-        <small>{{ group?.name }} / {{ book.name }} · {{ t('ws.revision', { n: book.revision }) }}</small>
+      <p v-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
+      <template v-if="activeCollection">
+        <small>{{ activeFolder?.name }} / {{ activeCollection.name }} · {{ t('ws.revision', { n: activeCollection.revision }) }}</small>
         <div class="row">
-          <h2>{{ book.name }}</h2>
+          <h2 ref="heading" tabindex="-1">{{ activeCollection.name }}</h2>
           <div class="actions">
             <button @click="open('move')">{{ t('ws.move') }}</button>
             <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
@@ -347,13 +353,13 @@ function revealAll() {
           <textarea readonly :value="draft" :aria-label="t('ws.manual')" spellcheck="false" @focus="($event.target as HTMLTextAreaElement).select()" />
         </template>
         <template v-else-if="mode === 'bulk'">
-          <p>{{ t('ws.confirmRows', { n: selected.length, name: book?.name }) }}</p>
+          <p>{{ t('ws.confirmRows', { n: selected.length, name: activeCollection?.name }) }}</p>
           <p>{{ rows.filter(v => selected.includes(v.id)).map(v => v.key).join(', ') }}</p>
         </template>
         <p v-else-if="destructive">{{ t('ws.confirm', {
-          name: mode === 'deleteFolder' ? group?.name : book?.name,
-          collections: mode === 'deleteFolder' ? group?.collectionCount : 1,
-          variables: mode === 'deleteFolder' ? group?.variableCount : book?.variableCount,
+          name: mode === 'deleteFolder' ? activeFolder?.name : activeCollection?.name,
+          collections: mode === 'deleteFolder' ? activeFolder?.collectionCount : 1,
+          variables: mode === 'deleteFolder' ? activeFolder?.variableCount : activeCollection?.variableCount,
         }) }}</p>
         <template v-else-if="mode === 'edit' || mode === 'add' || mode === 'editValue'">
           <small>{{ t('ws.warning') }}</small>
@@ -368,7 +374,7 @@ function revealAll() {
         </template>
         <template v-else>
           <label v-if="mode === 'move' || mode === 'duplicate'">{{ t('ws.target') }}
-            <select v-model="parent"><option v-for="f in groups" :key="f.id" :value="f.id">{{ f.name }}</option></select>
+            <select v-model="parent"><option v-for="f in folders" :key="f.id" :value="f.id">{{ f.name }}</option></select>
           </label>
           <label>{{ t('ws.title') }}<input v-model="name" required @paste="rejectLines" /></label>
           <small>{{ t('ws.nameHint') }}</small>
