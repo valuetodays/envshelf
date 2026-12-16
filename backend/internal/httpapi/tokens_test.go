@@ -254,7 +254,11 @@ func TestTokenNameValidationAndCaseSensitivity(t *testing.T) {
 		"line\nbreak",
 		"nul\x00byte",
 	} {
-		body := fmt.Sprintf("{\"name\":%q,\"expiresAt\":null,\"collectionIds\":[]}", name)
+		encodedName, err := json.Marshal(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := fmt.Sprintf("{\"name\":%s,\"expiresAt\":null,\"collectionIds\":[]}", encodedName)
 		c.call("POST", "tokens", body, session, 400)
 	}
 }
