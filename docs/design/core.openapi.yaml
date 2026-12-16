@@ -665,7 +665,7 @@ components:
         token:
           type: string
           pattern: '^esat_[A-Za-z0-9_-]{43}$'
-          writeOnly: true
+          readOnly: true
           description: 32 random bytes encoded as unpadded Base64URL, prefixed esat_. Returned only in this successful create response.
     TokenRevision:
       type: object

@@ -68,6 +68,11 @@ func TestExpiryBoundaryUsesAuthorizationTransactionClock(t *testing.T) {
 	if err != nil || len(expired) != 1 || expired[0].Status != "expired" {
 		t.Fatal("token did not expire at exact boundary", err, expired)
 	}
+	*now = time.UnixMilli(expires - 1)
+	rolledBack, err := service.List(context.Background(), session, Query{Limit: 10, Status: "active"})
+	if err != nil || len(rolledBack) != 1 || rolledBack[0].Status != "active" {
+		t.Fatal("unrevoked token did not reflect documented clock rollback behavior", err, rolledBack)
+	}
 	var stored []byte
 	if err := db.QueryRow("SELECT token_hash FROM access_tokens WHERE id=?", created.ID).Scan(&stored); err != nil {
 		t.Fatal(err)
