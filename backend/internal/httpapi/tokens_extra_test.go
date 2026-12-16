@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,6 +43,25 @@ func TestTokenOverlappingRotationAndCreatorIndependence(t *testing.T) {
 	c.call("POST", "users", secondBody, admin, 200)
 	secondUser := c.login(secondBody, nil)
 	ownedBySecond := createTestToken(c, secondUser, "creator-independent", "null", "[1]")
+	var secondCredentials struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.Unmarshal([]byte(secondBody), &secondCredentials); err != nil {
+		t.Fatal(err)
+	}
+	newPassword := "synthetic-A1newsecret"
+	passwordBody := fmt.Sprintf(`{"currentPassword":%q,"password":%q}`, secondCredentials.Password, newPassword)
+	c.call("PUT", "auth/password", passwordBody, secondUser, 204)
+	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", secondUser, 401)
+	newLoginBody := fmt.Sprintf(`{"username":%q,"password":%q}`, secondCredentials.Username, newPassword)
+	afterPassword := c.login(newLoginBody, nil)
+	c.call("POST", "auth/logout", "", afterPassword, 204)
+	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", afterPassword, 401)
+	expiredSession := c.login(newLoginBody, nil)
+	sessionHash := sha256.Sum256([]byte(expiredSession.Value))
+	c.exec("UPDATE sessions SET expires_at=1 WHERE token_hash=?", sessionHash[:])
+	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", expiredSession, 401)
 	c.call("PATCH", "users/2", `{"username":"second-renamed"}`, admin, 204)
 	c.call("PATCH", "users/2", `{"enabled":false}`, admin, 204)
 	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", secondUser, 401)
