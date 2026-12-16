@@ -27,7 +27,7 @@ The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md a
 
 ## Current execution gate
 
-P04.02 is formally closed. P04.03 Compatible Dotenv Serializer is explicitly authorized as of 2026-12-16; follow docs/tasks/p04.03-serializer-kickoff.md and the unchanged formal Phase 04 task. P04.03 is implemented and engineering-verified. See docs/testing/phase-04-p04.03-report.md. Await owner EXP-04.03 and explicit acceptance. P04.04 and later increments remain unauthorized. Preserve all confirmed product decisions and acceptance criteria.
+P04.02 is formally closed. P04.03 Compatible Dotenv Serializer is explicitly authorized as of 2026-12-16; follow docs/tasks/p04.03-serializer-kickoff.md and the unchanged formal Phase 04 task. P04.03 is implemented and engineering-verified. See docs/testing/phase-04-p04.03-report.md. Owner-run EXP-04.03 passed on 2026-12-16; await explicit final P04.03 acceptance. P04.04 and later increments remain unauthorized. Preserve all confirmed product decisions and acceptance criteria.
 
 ## Handoff
 
