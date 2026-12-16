@@ -91,10 +91,11 @@ try {
   const newPassword = dialog.locator('input[autocomplete=new-password]')
   async function paste(input, value) {
     // Exercise Chrome's keyboard clipboard path even on insecure LAN origins.
-    await page.evaluate(() => {
+    await input.evaluate(element => {
       const source = document.createElement('textarea')
       source.id = 'synthetic-copy-source'
-      document.querySelector('dialog[open] form, main form').append(source)
+      const form = element.closest('form')
+      ;(form ?? document.body).append(source)
     })
     const source = page.locator('#synthetic-copy-source')
     await source.fill(value)
