@@ -67,7 +67,7 @@ export async function accessTokens(page, lan) {
   const row = section.locator('article').filter({ hasText: 'browser-token' })
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
-  await dialog.getByText('Token E2E / browser-collection', { exact: true }).waitFor()
+  await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection' }).waitFor()
   assert.ok(!(await dialog.textContent()).includes(secret))
   const command = await dialog.locator('pre').first().textContent()
   assert.ok(command.includes('$ENV_TOKEN'))

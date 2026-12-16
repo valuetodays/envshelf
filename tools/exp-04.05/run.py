@@ -84,7 +84,7 @@ def experiment(src):
     manifest["bases"] = re.findall(r"^FROM (\S+)", base, re.M) + [browser]
     with (src / ".dockerignore").open("a") as ignore:
         print("\n!frontend/test/\n!frontend/test/*.mjs\n!tools/exp-04.05/probe.mjs\n!docs/design/import.openapi.json\n!docs/design/core.openapi.yaml", file=ignore)
-    # Name the production stage to measure it without tagging any deployment image.
+    # Build the production runtime stage without tagging a deployment image.
     base = re.sub(r"^FROM (alpine:\S+)$", r"FROM \1 AS runtime", base, flags=re.M)
     (src / "Dockerfile").write_text(base + """
 FROM build AS checks

@@ -233,6 +233,7 @@ async function openDetail(id: number) {
   busy.value = true
   error.value = ''
   try {
+    await loadResources()
     const value = validateDetail(await request<TokenDetail>('tokens/' + id))
     detail.value = value
     detailDialog.value?.showModal()
