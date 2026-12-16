@@ -130,7 +130,7 @@ export async function accessTokens(page, lan) {
   }, tokenID)
   assert.equal(external, 200)
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await dialog.getByLabel('Token name').waitFor({ state: 'hidden' })
   dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'external-change', exact: true }).waitFor()
   await dialog.getByRole('alert').filter({ hasText: 'This token changed elsewhere.' }).waitFor()
