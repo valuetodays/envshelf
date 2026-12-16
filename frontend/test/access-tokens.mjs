@@ -31,6 +31,13 @@ export async function accessTokens(page, lan) {
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token')
+  const expirySelect = dialog.getByLabel('Expiry', { exact: true })
+  assert.equal(await expirySelect.inputValue(), '90')
+  const expiryOptions = await expirySelect.locator('option').evaluateAll(options => options.map(option => option.value))
+  assert.deepEqual(expiryOptions, ['7', '30', '90', '365', 'custom', 'never'])
+  await expirySelect.selectOption('custom')
+  await dialog.getByText(/Local time zone:/).waitFor()
+  await expirySelect.selectOption('90')
   await dialog.getByText('No collections selected. This token will not be able to export any collection.').waitFor()
   await dialog.getByRole('checkbox', { name: 'browser-collection', exact: true }).check()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
@@ -65,6 +72,7 @@ export async function accessTokens(page, lan) {
   await dialog.waitFor({ state: 'hidden' })
   assert.ok(!(await page.content()).includes(secret))
 
+  await section.locator('select').selectOption('active')
   const row = section.locator('article').filter({ hasText: 'browser-token' })
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
@@ -92,6 +100,8 @@ export async function accessTokens(page, lan) {
     const response = await fetch('/api/v1/tokens/' + id)
     return (await response.json()).expiresAt
   }, tokenID)
+  const expiryDays = (new Date(expiryBeforeEdit).getTime() - Date.now()) / 86400000
+  assert.ok(expiryDays > 89.9 && expiryDays < 90.1, 'new tokens must default to 90 days')
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token-renamed')
