@@ -3,8 +3,9 @@ package core
 import (
 	"context"
 	"errors"
-	"github.com/valuetodays/envshelf/backend/internal/audit"
 	"sort"
+
+	"github.com/valuetodays/envshelf/backend/internal/audit"
 )
 
 type Summary struct {
@@ -17,10 +18,12 @@ type Summary struct {
 	Before    int `json:"beforeCount"`
 	After     int `json:"afterCount"`
 }
+
 type Item struct {
 	Key    string `json:"key"`
 	Action string `json:"action"`
 }
+
 type Plan struct {
 	Summary Summary `json:"summary"`
 	Items   []Item  `json:"items"`

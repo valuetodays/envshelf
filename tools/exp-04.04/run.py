@@ -38,6 +38,10 @@ def call(*cmd, cwd=None):
             lines.append(line)
         if line.startswith("RSS "):
             result["samples"].append(json.loads(line[4:]))
+        if line.startswith("APPLY "):
+            result.setdefault("apply", []).append(json.loads(line[6:]))
+        if line.startswith("Chrome version "):
+            manifest["chrome"] = line.split()[-1]
         if line.startswith("PERSIST "):
             result["persistence"] = json.loads(line[8:])
     with (out / "commands.log").open("a") as log:
@@ -69,15 +73,18 @@ def experiment(src):
     call("git", "archive", "--format=tar", "-o", str(archive), "HEAD")
     with tarfile.open(archive) as tree:
         tree.extractall(src, filter="data")
-    for pattern in ["backend/internal/**/*test.go", "frontend/test/*.mjs", "tools/exp-04.04/*", "frontend/package-lock.json", "go.sum"]:
+    for pattern in ["backend/internal/**/*test.go", "frontend/test/*.mjs", "tools/exp-04.04/*", "docs/design/import.openapi.json", "frontend/package-lock.json", "go.sum"]:
         for path in src.glob(pattern):
             manifest["fixtures"][str(path.relative_to(src))] = digest(path)
     base = (src / "deploy/Dockerfile").read_text()
     manifest["bases"] = re.findall(r"^FROM (\S+)", base, re.M) + [browser]
     with (src / ".dockerignore").open("a") as ignore:
-        print("\n!frontend/test/\n!frontend/test/*.mjs\n!tools/exp-04.04/probe.mjs", file=ignore)
+        print("\n!frontend/test/\n!frontend/test/*.mjs\n!tools/exp-04.04/probe.mjs\n!docs/design/import.openapi.json", file=ignore)
+    # Name the production stage to measure it without tagging any deployment image.
+    base = re.sub(r"^FROM (alpine:\S+)$", r"FROM \1 AS runtime", base, flags=re.M)
     (src / "Dockerfile").write_text(base + """
 FROM build AS checks
+COPY docs/design/import.openapi.json docs/design/
 FROM """ + browser + """ AS lab
 WORKDIR /lab/frontend
 COPY frontend/package*.json ./
@@ -87,17 +94,20 @@ COPY tools/exp-04.04/probe.mjs /lab/probe.mjs
 COPY --from=build /envshelf /lab/bin/envshelf
 ENV ENVSHELF_EXP_CHROME=1
 """)
-    for target in ["checks", "lab"]:
+    for target in ["runtime", "checks", "lab"]:
         tag = run_id + "-" + target
         call("docker", "build", "--target", target, "-t", tag, ".", cwd=src)
         built.append(tag)
         manifest["images"][target] = call("docker", "image", "inspect", "--format", "{{.Id}} {{.Size}}", tag)
+        if target == "runtime":
+            print("Runtime image", manifest["images"][target], flush=True)
+            continue
         run = ["docker", "run", "--rm", "--network=none", "--shm-size=512m", "--cpus=2", "--memory=4g", tag]
         if target == "checks":
-            call(*run, "go", "version")
+            manifest["go"] = call(*run, "go", "version")
             call(*run, "go", "test", "-v", "-count=1", "./...")
         else:
-            call(*run, "node", "--version")
+            manifest["node"] = call(*run, "node", "--version")
             manifest["npm"] = call(*run, "npm", "--version")
             call(*run, "npm", "run", "test:browser")
             call(*run, "node", "/lab/probe.mjs")

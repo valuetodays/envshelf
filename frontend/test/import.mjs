@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-export async function imports(page, paste, signIn) {
+export async function imports(page, paste, signIn, restart) {
   const dialog = page.locator('dialog[open]')
   const button = name => page.getByRole('button', { name, exact: true })
   const click = name => button(name).click()
@@ -39,9 +39,19 @@ export async function imports(page, paste, signIn) {
   const exact = '\ufeffA="synthetic\r\n中文🌿"\r\n'
   await file.setInputFiles({ name: 'test.env', mimeType: 'text/plain', buffer: Buffer.from(exact) })
   assert.ok((await preview()).content === exact)
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+  assert.ok(!(await dialog.locator('section').innerText()).includes('synthetic'))
   await commit()
   await click('Reveal')
   await page.getByText('synthetic 中文🌿').waitFor()
+  await open()
+  await area.fill('TEMP=synthetic')
+  await preview()
+  await restart()
+  await apply.click()
+  await dialog.getByText('Invalid preview. Preview again.').waitFor()
+  assert.ok(await area.inputValue() === 'TEMP=synthetic')
+  await click('Cancel')
   await page.reload()
   await revisit()
   await select.selectOption('merge_skip')

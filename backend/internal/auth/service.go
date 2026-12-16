@@ -140,6 +140,7 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 func (s *Service) Authorized(token string, fn func(*sql.Tx, User, int64) error) error {
 	return s.AuthorizedContext(context.Background(), token, fn)
 }
+
 func (s *Service) AuthorizedContext(ctx context.Context, token string, fn func(*sql.Tx, User, int64) error) error {
 	if len(token) != 43 {
 		return ErrSession

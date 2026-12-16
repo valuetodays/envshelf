@@ -47,6 +47,7 @@ type previewResponse struct {
 	Changes    bool      `json:"hasChanges"`
 	core.Plan
 }
+
 type applyResponse struct {
 	Collection int64        `json:"collectionId"`
 	Before     int64        `json:"revisionBefore"`
@@ -54,15 +55,16 @@ type applyResponse struct {
 	Changed    bool         `json:"changed"`
 	Summary    core.Summary `json:"summary"`
 }
+
 type importRequest struct{ mode, content, token string }
 
-func decodeImport(body []byte, apply bool) (importRequest, error) {
+func decodeImport(ctx context.Context, body []byte, apply bool) (importRequest, error) {
 	var in importRequest
 	fields := map[string]*string{"mode": &in.mode, "content": &in.content}
 	if apply {
 		fields["previewToken"] = &in.token
 	}
-	if !utf8.Valid(body) || !validSurrogates(body) {
+	if !utf8.Valid(body) || !validSurrogatesContext(ctx, body) {
 		return in, auth.ErrInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
@@ -97,6 +99,7 @@ func (a *imports) session(ctx context.Context, cookie string) (auth.User, error)
 	})
 	return actor, err
 }
+
 func deadline(err error) bool { return err == nil || errors.Is(err, http.ErrNotSupported) }
 func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -153,13 +156,10 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 		// net/http resets connection deadlines before the next request.
 		var buf bytes.Buffer
 		bounded := http.MaxBytesReader(w, r.Body, wireLimit)
-		// Stop at the cap before another buffer growth just to discover EOF.
-		_, err = io.CopyN(&buf, bounded, wireLimit)
-		if err == io.EOF {
-			err = nil
-		} else if err == nil {
-			_, err = io.Copy(io.Discard, bounded)
-		}
+		// Use Write instead of Buffer.ReadFrom, which doubles a full buffer
+		// before probing EOF. MaxBytesReader checks even the last chunk.
+		buf.Grow(32 << 10)
+		_, err = io.Copy(struct{ io.Writer }{&buf}, bounded)
 		if err != nil {
 			var large *http.MaxBytesError
 			if errors.As(err, &large) {
@@ -180,7 +180,11 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 			sendError(w, err)
 			return
 		}
-		in, err := decodeImport(buf.Bytes(), apply)
+		in, err := decodeImport(ctx, buf.Bytes(), apply)
+		if ctx.Err() != nil {
+			fail(500, "internal_error")
+			return
+		}
 		if err != nil {
 			sendError(w, err)
 			return
@@ -222,41 +226,7 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]any{"code": "import_validation_failed", "details": details, "truncated": parsed.Truncated, "incomplete": parsed.Incomplete})
 			return
 		}
-		var response any
-		err = a.s.AuthorizedContext(ctx, cookie, func(tx *sql.Tx, u auth.User, now int64) error {
-			if u.ID != c.User {
-				return mismatch
-			}
-			if apply && a.now().UnixMilli() >= c.Expires {
-				return expired
-			}
-			t := core.Tx{Tx: tx, Actor: u, Cipher: a.cipher, Now: now}
-			run := func() (any, error) {
-				p, rev, e := t.Import(ctx, id, c.Revision, in.mode, parsed.Values)
-				if e != nil {
-					return nil, e
-				}
-				changed := p.Summary.Changes() > 0
-				if apply {
-					after := rev
-					if changed {
-						after++
-					}
-					return applyResponse{id, rev, after, changed, p.Summary}, ctx.Err()
-				}
-				c.Revision = rev
-				c.Issued = a.now().UnixMilli()
-				c.Expires = c.Issued + lifetime
-				return previewResponse{id, rev, c.Mode, a.keys.issue(c), time.UnixMilli(c.Expires).UTC(), changed, p}, ctx.Err()
-			}
-			var e error
-			if apply {
-				response, e = t.Run(run, "collection", id)
-			} else {
-				response, e = run()
-			}
-			return e
-		})
+		response, err := a.execute(ctx, cookie, c, parsed.Values, apply)
 		switch err {
 		case nil:
 			json.NewEncoder(w).Encode(response)
@@ -264,6 +234,8 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 			fail(422, "collection_limit_exceeded")
 		case core.Conflict:
 			fail(409, "revision_conflict")
+		case invalidPreview:
+			fail(400, err.Error())
 		case expired, mismatch:
 			fail(409, err.Error())
 		case sql.ErrNoRows, core.Missing:
@@ -272,4 +244,49 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 			sendError(w, err)
 		}
 	}
+}
+
+func (a *imports) execute(ctx context.Context, cookie string, c claims, values map[string]string, apply bool) (any, error) {
+	var response any
+	err := a.s.AuthorizedContext(ctx, cookie, func(tx *sql.Tx, u auth.User, now int64) error {
+		if u.ID != c.User {
+			return mismatch
+		}
+		if apply {
+			admitted := a.now().UnixMilli()
+			if admitted < c.Issued {
+				return invalidPreview
+			}
+			if admitted >= c.Expires {
+				return expired
+			}
+		}
+		t := core.Tx{Tx: tx, Actor: u, Cipher: a.cipher, Now: now}
+		run := func() (any, error) {
+			p, rev, e := t.Import(ctx, c.Collection, c.Revision, c.Mode, values)
+			if e != nil {
+				return nil, e
+			}
+			changed := p.Summary.Changes() > 0
+			if apply {
+				after := rev
+				if changed {
+					after++
+				}
+				return applyResponse{c.Collection, rev, after, changed, p.Summary}, ctx.Err()
+			}
+			c.Revision = rev
+			c.Issued = a.now().UnixMilli()
+			c.Expires = c.Issued + lifetime
+			return previewResponse{c.Collection, rev, c.Mode, a.keys.issue(c), time.UnixMilli(c.Expires).UTC(), changed, p}, ctx.Err()
+		}
+		var e error
+		if apply {
+			response, e = t.Run(run, "collection", c.Collection)
+		} else {
+			response, e = run()
+		}
+		return e
+	})
+	return response, err
 }

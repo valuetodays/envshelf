@@ -47,6 +47,7 @@ func until(t *testing.T, ready func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
 func TestImportServe(t *testing.T) {
 	c, s, a := importHarness(t)
 	if a.read != 60*time.Second || a.work != 30*time.Second || cap(a.slots) != 2 {
@@ -161,5 +162,89 @@ func TestImportAdmission(t *testing.T) {
 		if timeout && w.Code != 500 || !timeout && (w.Code != 409 || !strings.Contains(w.Body.String(), "preview_expired")) || len(a.slots) != 0 || before != c.snapshot() {
 			t.Fatal("admission", w.Code)
 		}
+	}
+}
+
+// Cross both ordinary socket deadlines, then reuse the same connection
+// for an ordinary request. The latter must time out on its own read budget.
+func TestImportKeepAliveBudgets(t *testing.T) {
+	c, s := setupCore(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, ln, c.handler) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	reader := bufio.NewReader(conn)
+	start := func(path, body string) {
+		conn.SetDeadline(time.Now().Add(24 * time.Second))
+		_, err := fmt.Fprintf(conn, "POST /api/v1/%s HTTP/1.1\r\nHost: %s\r\nOrigin: %s\r\nCookie: %s=%s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n{", path, strings.TrimPrefix(lan, "http://"), lan, cookieName, s.Value, len(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(status int) {
+		res, err := http.ReadResponse(reader, nil)
+		if err != nil || res.StatusCode != status {
+			t.Fatal("unexpected socket response", status, err)
+		}
+		defer res.Body.Close()
+		if _, err = io.Copy(io.Discard, res.Body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := payload(merge, "", "")
+	start(previewPath, body)
+	time.Sleep(16 * time.Second)
+	if _, err = io.WriteString(conn, body[1:]); err != nil {
+		t.Fatal(err)
+	}
+	read(200)
+	begin := time.Now()
+	start(vars, body)
+	read(400)
+	if elapsed := time.Since(begin); elapsed < 9*time.Second || elapsed > 15*time.Second {
+		t.Fatal("ordinary deadline", elapsed)
+	}
+}
+
+func TestImportRevokeDuringUpload(t *testing.T) {
+	c, s, a := importHarness(t)
+	input := "A=synthetic-input"
+	body := payload(merge, input, c.preview(s, merge, input).Token)
+	before := c.snapshot()
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	req := httptest.NewRequest("POST", lan+"/api/v1/"+applyPath, reader)
+	req.Header.Set("Origin", lan)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(s)
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.handler.ServeHTTP(w, req)
+	}()
+	until(t, func() bool { return len(a.slots) == 1 })
+	c.exec("DELETE FROM sessions")
+	if _, err := io.WriteString(writer, body); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	<-done
+	if w.Code != 401 || len(a.slots) != 0 || c.snapshot() != before {
+		t.Fatal("revoked during upload")
 	}
 }

@@ -163,7 +163,10 @@ async function submit(apply: boolean) {
         </select>
       </label>
       <label>{{ t('ws.file') }}<input type="file" :disabled="busy === 'apply'" @change="readFile" /></label>
-      <label>{{ t('ws.paste') }}<fieldset :disabled="busy === 'apply'"><ExactText v-model="content" /></fieldset></label>
+      <fieldset :disabled="busy === 'apply'">
+        <label>{{ t('ws.paste') }}<ExactText v-model="content" /></label>
+        <small>{{ t('ws.lines') }}</small>
+      </fieldset>
       <button type="submit" :disabled="!!busy">{{ t('ws.preview') }}</button>
       <p v-if="error" role="alert">{{ error }}</p>
       <ol v-if="details.length">
@@ -190,6 +193,16 @@ async function submit(apply: boolean) {
 </template>
 
 <style scoped>
+form, label, fieldset, section { min-width: 0 }
+fieldset { margin: 0; border: 0; padding: 0 }
+h2 { overflow-wrap: anywhere }
+select, button { padding: .6rem; font: inherit; border-radius: 6px; border: 1px solid #bdcdc7; background: white }
+button:enabled { color: #166556; cursor: pointer }
+section button:enabled { background: #166556; color: white }
+.danger { display: flex; align-items: center; margin-bottom: 1rem; color: #a63131 }
+table { table-layout: fixed; width: 100%; text-align: left; border-collapse: collapse }
+th, td { padding: .45rem; border-bottom: 1px solid #dbe8e3 }
+th { background: #f4f8f6 }
 .counts { display: grid; grid-template-columns: repeat(2, 1fr); gap: .4rem; margin: 1rem 0 }
 .changes { max-height: 24vh; overflow: auto; margin-bottom: 1rem }
 td { overflow-wrap: anywhere }

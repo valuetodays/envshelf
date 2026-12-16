@@ -1,7 +1,7 @@
 import { imports } from './import.mjs'
 import assert from 'node:assert/strict'
 
-export async function workspace(page, lan, paste, signIn) {
+export async function workspace(page, lan, paste, signIn, restart) {
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
@@ -29,7 +29,7 @@ export async function workspace(page, lan, paste, signIn) {
   await dialog.locator('input').fill('Group')
   await save()
   await create('New collection', 'Dev')
-  await imports(page, paste, signIn)
+  await imports(page, paste, signIn, restart)
   let fetches = 0
   page.on('request', req => {
     if (req.url().endsWith('/reveal')) {

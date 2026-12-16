@@ -28,6 +28,7 @@ func payload(mode, content, token string) string {
 	b, _ := json.Marshal(m)
 	return string(b)
 }
+
 func (c client) preview(s *http.Cookie, mode, content string) previewResponse {
 	c.t.Helper()
 	w := c.call("POST", previewPath, payload(mode, content, ""), s, 200)
@@ -38,6 +39,7 @@ func (c client) preview(s *http.Cookie, mode, content string) previewResponse {
 	}
 	return p
 }
+
 func (c client) apply(s *http.Cookie, mode, content string) applyResponse {
 	c.t.Helper()
 	p := c.preview(s, mode, content)
@@ -49,6 +51,7 @@ func (c client) apply(s *http.Cookie, mode, content string) applyResponse {
 	}
 	return a
 }
+
 func (c client) snapshot() string {
 	var state string
 	err := c.db.QueryRow(`SELECT json_array(revision,updated_at,
@@ -60,6 +63,7 @@ func (c client) snapshot() string {
 	}
 	return state
 }
+
 func TestImportStrict(t *testing.T) {
 	c, s := setupCore(t)
 	good := payload(merge, "", "")
@@ -67,7 +71,7 @@ func TestImportStrict(t *testing.T) {
 		c.call("POST", previewPath, bad, s, 400)
 	}
 	c.call("POST", applyPath, good, s, 400)
-	for _, path := range []string{"collections/01/import/preview", "collections/%31/import/preview", previewPath + "?", previewPath + "?q=x"} {
+	for _, path := range []string{"collections/01/import/preview", "collections/%31/import/preview", "collections/1//import/preview", "collections/1/import%2Fpreview", previewPath + "/", previewPath + "?", previewPath + "?q=x"} {
 		c.call("POST", path, good, s, 400)
 	}
 	c.call("POST", previewPath, good, nil, 401, func(r *http.Request) { r.Header.Set("Authorization", "Bearer synthetic") })

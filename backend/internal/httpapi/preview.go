@@ -7,9 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/valuetodays/envshelf/backend/internal/core"
 	"io"
 	"strings"
+
+	"github.com/valuetodays/envshelf/backend/internal/core"
 )
 
 type previewKeys struct{ sign, input, session [32]byte }
@@ -50,11 +51,13 @@ func mac(key [32]byte, s string) []byte {
 	h.Write([]byte(s))
 	return h.Sum(nil)
 }
+
 func (k previewKeys) issue(c claims) string {
 	b, _ := json.Marshal(c)
 	head := "espt_" + rawURL.EncodeToString(b)
 	return head + "." + rawURL.EncodeToString(mac(k.sign, head))
 }
+
 func canonicalMAC(s string) []byte {
 	b, err := rawURL.DecodeString(s)
 	if err != nil || len(b) != 32 || rawURL.EncodeToString(b) != s {
@@ -62,6 +65,7 @@ func canonicalMAC(s string) []byte {
 	}
 	return b
 }
+
 func (k previewKeys) verify(token string, want claims, now int64) (claims, error) {
 	if len(token) > 2048 || !strings.HasPrefix(token, "espt_") {
 		return claims{}, invalidPreview
