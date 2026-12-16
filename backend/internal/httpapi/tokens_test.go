@@ -220,7 +220,14 @@ func TestTokenRowCapacity(t *testing.T) {
 		hash[0] = byte(i)
 		hash[1] = byte(i >> 8)
 		hash[2] = byte(i >> 16)
-		if _, err := tx.Exec("INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at,revision) VALUES(?,?,NULL,NULL,1,1,1)", fmt.Sprintf("seed-%04d", i), hash); err != nil {
+		var expiresAt any
+		var revokedAt any
+		if i%3 == 0 {
+			expiresAt = int64(1)
+		} else if i%3 == 1 {
+			revokedAt = int64(1)
+		}
+		if _, err := tx.Exec("INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at,revision) VALUES(?,?,?,?,1,1,1)", fmt.Sprintf("seed-%04d", i), hash, expiresAt, revokedAt); err != nil {
 			t.Fatal(err)
 		}
 	}
