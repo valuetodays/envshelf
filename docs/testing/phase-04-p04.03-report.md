@@ -1,10 +1,10 @@
 # P04.03 Compatible Dotenv verification
 
-Authorized 2026-12-16. Owner-run EXP-04.03 completed on 2026-12-16 at commit `2540d0a0402b913e675a195a8561e278b194a405`; independent evidence is verified below. Final P04.03 acceptance remains pending explicit owner confirmation. Phase 04 and AC04 remain open. P04.04 is unauthorized.
+Authorized 2026-12-16. Owner-run EXP-04.03 completed on 2026-12-16 at commit `2540d0a0402b913e675a195a8561e278b194a405`; independent evidence is verified below. P04.03 was formally accepted by the owner on 2026-12-16 after review of the independent EXP-04.03 evidence. P04.03 is closed; Phase 04 and AC04 remain open. P04.04 is unauthorized. Phase 04 and AC04 remain open. P04.04 is unauthorized.
 
 ## PR #2 review follow-up
 
-Implementation HEAD `8fa5d8a354820db198f1f59a4f3d99b292625ead` passed [push CI 49713465083](https://github.com/valuetodays/envshelf/actions/runs/49713465083) and [PR CI 49713471551](https://github.com/valuetodays/envshelf/actions/runs/49713471551). The latest branch HEAD before this evidence update is `2540d0a0402b913e675a195a8561e278b194a405`; its [push CI 49713832958](https://github.com/valuetodays/envshelf/actions/runs/49713832958) and [PR CI 49713838875](https://github.com/valuetodays/envshelf/actions/runs/49713838875) both passed all jobs. PR #2 remains open and unmerged.
+Implementation HEAD `8fa5d8a354820db198f1f59a4f3d99b292625ead` passed [push CI 49713465083](https://github.com/valuetodays/envshelf/actions/runs/49713465083) and [PR CI 49713471551](https://github.com/valuetodays/envshelf/actions/runs/49713471551). The latest branch HEAD before this evidence update is `2540d0a0402b913e675a195a8561e278b194a405`; its [push CI 49713832958](https://github.com/valuetodays/envshelf/actions/runs/49713832958) and [PR CI 49713838875](https://github.com/valuetodays/envshelf/actions/runs/49713838875) both passed all jobs on source commit `2540d0a0402b913e675a195a8561e278b194a405`. PR #2 contains the formal acceptance documentation and is undergoing final-head CI before merge.
 
 TestSerializeDiagnosticLimit passed on Windows with 1,000 simultaneous five-error entries plus aggregate overflow: 5,002 diagnostics exactly fill the configured cap. The next diagnostic replaces the final slot with `DIAGNOSTICS_TRUNCATED`. The test also checks 50,000 invalid values. The original 2,003-error assertion remains intact. Full Go tests, formatting, module verification, tidy diff, vet, build and native smoke passed again.
 
