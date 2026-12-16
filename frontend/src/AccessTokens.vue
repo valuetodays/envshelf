@@ -136,8 +136,8 @@ async function fetchPages<T>(path: string): Promise<T[]> {
   }
 }
 
-function loadResources(): Promise<void> {
-  if (resourcesPromise) {
+function loadResources(force = false): Promise<void> {
+  if (resourcesPromise && !force) {
     return resourcesPromise
   }
   const sequence = ++resourceSequence.value
@@ -233,7 +233,7 @@ function expiryValue(): string | null {
 }
 
 async function openCreate() {
-  await loadResources()
+  await loadResources(true)
   mode.value = 'create'
   editToken.value = undefined
   editorName.value = ''
@@ -248,7 +248,7 @@ async function openDetail(id: number) {
   busy.value = true
   error.value = ''
   try {
-    await loadResources()
+    await loadResources(true)
     const value = validateDetail(await request<TokenDetail>('tokens/' + id))
     detail.value = value
     detailDialog.value?.showModal()
@@ -263,7 +263,7 @@ async function openEdit() {
   if (!detail.value) {
     return
   }
-  await loadResources()
+  await loadResources(true)
   mode.value = 'edit'
   editToken.value = detail.value
   editorName.value = detail.value.name
