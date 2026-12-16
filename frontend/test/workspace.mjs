@@ -1,3 +1,4 @@
+import { imports } from './import.mjs'
 import assert from 'node:assert/strict'
 
 export async function workspace(page, lan, paste, signIn) {
@@ -23,17 +24,19 @@ export async function workspace(page, lan, paste, signIn) {
     assert.ok(!(await page.content()).includes(probe))
     assert.equal(await page.locator('textarea').count(), 0)
   }
+  await root.getByText('Create your first folder to get started.').waitFor()
+  await button('New folder').press('Enter')
+  await dialog.locator('input').fill('Group')
+  await save()
+  await create('New collection', 'Dev')
+  await imports(page, paste, signIn)
   let fetches = 0
   page.on('request', req => {
     if (req.url().endsWith('/reveal')) {
       fetches++
     }
   })
-  await root.getByText('Create your first folder to get started.').waitFor()
-  await button('New folder').press('Enter')
-  await dialog.locator('input').fill('Group')
-  await save()
-  await create('New collection', 'Dev')
+
   await root.getByText('No variables yet.').waitFor()
   await click('Add variable')
   await dialog.locator('input').fill('ALPHA')

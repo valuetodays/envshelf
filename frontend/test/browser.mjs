@@ -40,7 +40,8 @@ let browser
 let proxy
 try {
   await Promise.race([once(server.stdout, 'data'), ended.then(() => assert.fail('Startup failed'))])
-  const options = { channel: 'chrome' }
+  const options = process.env.ENVSHELF_EXP_CHROME === '1'
+    ? { executablePath: chromium.executablePath() } : { channel: 'chrome' }
   if (lan) {
     // Route only the test origin to the private listener. Keep Chrome's Host and Origin intact.
     proxy = createProxy((req, res) => {
@@ -61,6 +62,7 @@ try {
     options.proxy = { server: 'http://127.0.0.1:' + proxy.address().port }
   }
   browser = await chromium.launch(options)
+  console.log('Chrome version ' + browser.version())
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   const errors = []
   page.on('pageerror', error => errors.push(error.name))

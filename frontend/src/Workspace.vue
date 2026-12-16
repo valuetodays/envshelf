@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder as FolderIcon, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { request } from './api'
+import ImportDialog from './ImportDialog.vue'
 import ExactText from './ExactText.vue'
 
 interface Item { id: number; name: string; variableCount: number }
@@ -16,6 +17,14 @@ type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'd
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, te } = useI18n()
+const importing = ref(false)
+async function imported(unknown: boolean) {
+  importing.value = false
+  await load(activeFolder.value?.id, activeCollection.value?.id, !unknown)
+  if (unknown) {
+    message.value = t('ws.unknown')
+  }
+}
 const folders = ref<Folder[]>([])
 const collections = ref<Collection[]>([])
 const rows = ref<Variable[]>([])
@@ -50,6 +59,7 @@ function clear() {
   error.value = message.value = ''
 }
 function close() {
+  importing.value = false
   clear()
   mode.value = undefined
   dialog.value?.close()
@@ -296,6 +306,9 @@ function revealAll() {
         <div class="row">
           <h2 ref="heading" tabindex="-1">{{ activeCollection.name }}</h2>
           <div class="actions">
+            <ImportDialog v-if="importing" :key="activeCollection.id" :target="activeCollection"
+              @close="importing = false" @refresh="imported" @expired="emit('expired')" />
+            <button :disabled="pending" @click="clear(); importing = true">{{ t('ws.import') }}</button>
             <button @click="open('move')">{{ t('ws.move') }}</button>
             <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
             <button class="danger" :aria-label="t('ws.deleteCollection')" @click="open('deleteCollection')"><Trash2 /></button>
