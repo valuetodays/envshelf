@@ -29,17 +29,19 @@ function start() {
   exited = once(app, 'exit')
   app.stdout.on('data', chunk => { logs += chunk.toString() })
   app.stderr.on('data', chunk => { logs += chunk.toString() })
-  return Promise.race([
-    once(app.stdout, 'data').then(() => {
-      started.push(performance.now() - begin)
-    }),
-    exited.then(() => {
-      assert.fail('server exited during startup')
-    }),
-    delay(15000).then(() => {
-      assert.fail('server startup timeout')
-    }),
-  ])
+  const controller = new AbortController()
+  try {
+    await Promise.race([
+      once(app.stdout, 'data'),
+      exited.then(() => { throw new Error('server exited during startup') }),
+      delay(15000, undefined, { signal: controller.signal }).then(() => {
+        throw new Error('server startup timeout')
+      }),
+    ])
+    started.push(performance.now() - begin)
+  } finally {
+    controller.abort()
+  }
 }
 
 function call(path, method = 'GET', body, session = cookie, expected = 200, bearer) {

@@ -34,7 +34,7 @@ def call(*cmd, cwd=None):
     # Only retain allowlisted output. Browser and transport exceptions may carry cookies.
     lines = []
     for line in proc.stdout.splitlines():
-        if re.match(r"^(RSS |PERSIST |APPLY |Chrome version |Chrome account|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
+        if re.match(r"^(TOK |Chrome version |Chrome account|Chrome Access Token|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
             lines.append(line)
         if line.startswith("Chrome version "):
             manifest["chrome"] = line.split()[-1]
@@ -75,7 +75,7 @@ def experiment(src):
     base = (src / "deploy/Dockerfile").read_text()
     manifest["bases"] = re.findall(r"^FROM (\S+)", base, re.M) + [browser]
     with (src / ".dockerignore").open("a") as ignore:
-        print("\n!frontend/test/\n!frontend/test/*.mjs\n!tools/exp-04.05/probe.mjs\n!docs/design/import.openapi.json", file=ignore)
+        print("\n!frontend/test/\n!frontend/test/*.mjs\n!tools/exp-04.05/probe.mjs\n!docs/design/import.openapi.json\n!docs/design/core.openapi.yaml", file=ignore)
     # Name the production stage to measure it without tagging any deployment image.
     base = re.sub(r"^FROM (alpine:\S+)$", r"FROM \1 AS runtime", base, flags=re.M)
     (src / "Dockerfile").write_text(base + """
