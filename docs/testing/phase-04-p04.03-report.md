@@ -22,7 +22,7 @@ The owner ran `./tools/exp-04.03/run.sh` on the independent Linux amd64 VM `vm-p
 - The Go suite passed, including the six rejected fixture maps and serializer/parser tests. FuzzSerialize passed 1,460,709 executions (95 new interesting inputs); FuzzParse passed 1,160,739 executions (89 new interesting inputs). No failure or minimized reproducer was recorded.
 - All seven files listed in `sha256.txt` matched their SHA-256 digests. Uploaded archive SHA-256: `9634740b8e8bccb08ec868ddcb5829e3329f4dad1c962ccf734e1a8d65d7798e`.
 
-The manifest explicitly records provenance `Reconstructed + synthetic` and an empty historical inventory. This run therefore verifies the committed reconstructed/synthetic corpus; it does not claim byte-identical replay of the unavailable original RES-04.02 fixtures. The uploaded archive is retained as owner-supplied evidence for this review.
+The manifest explicitly records provenance `Reconstructed + synthetic` and an empty historical inventory. This run therefore verifies the committed reconstructed/synthetic corpus; it does not claim byte-identical replay of the unavailable original RES-04.02 fixtures. The uploaded archive was provided as owner-supplied evidence for this review.
 
 ## Baseline and scope
 
