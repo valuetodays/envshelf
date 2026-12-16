@@ -252,10 +252,10 @@ func TestTokenNameValidationAndCaseSensitivity(t *testing.T) {
 	for _, name := range []string{
 		strings.Repeat("😀", 129),
 		"   ",
-		"line\\nbreak",
-		"nul\\x00byte",
+		"line\nbreak",
+		"nul\x00byte",
 	} {
-		body := fmt.Sprintf("{\\"name\\":%q,\\"expiresAt\\":null,\\"collectionIds\\":[]}", name)
+		body := fmt.Sprintf("{\"name\":%q,\"expiresAt\":null,\"collectionIds\":[]}", name)
 		c.call("POST", "tokens", body, session, 400)
 	}
 }
