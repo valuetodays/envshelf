@@ -70,24 +70,24 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 ## API — P04.04
 
-Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import-kickoff.md). All API/IMP rows remain pending until actual evidence is available.
+Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import-kickoff.md). The linked [P04.04 engineering report](phase-04-p04.04-report.md) records commands, platforms and measured results. Engineering passes below do not imply owner acceptance.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| API01 | OpenAPI and strict fields | Pending |
-| API02 | Invalid UTF-8/JSON Unicode | Pending |
-| API03 | HTTP and decoded input limits | Pending |
-| API04 | Preview signature tampering | Pending |
-| API05 | Expiry exact boundary and transaction recheck | Pending |
-| API06 | Cross-user/session binding | Pending |
-| API07 | Cross-target/mode binding | Pending |
-| API08 | Exact original byte changes | Pending |
-| API09 | Restart invalidation | Pending |
-| API10 | Two shared import slots and 503 | Pending |
-| API11 | Cancel and slot release | Pending |
-| API12 | Real timeout and rollback | Pending |
-| API13 | Secret-free error responses | Pending |
-| API14 | Maximum capacity and peak memory | Pending |
+| API01 | OpenAPI and strict fields | [Pass · OpenAPI and Strict](phase-04-p04.04-report.md#api-evidence) |
+| API02 | Invalid UTF-8/JSON Unicode | [Pass · Strict](phase-04-p04.04-report.md#api-evidence) |
+| API03 | HTTP and decoded input limits | [Pass · Strict and Linux probe](phase-04-p04.04-report.md#api-evidence) |
+| API04 | Preview signature tampering | [Pass · PreviewKeys](phase-04-p04.04-report.md#api-evidence) |
+| API05 | Expiry exact boundary and transaction recheck | [Pass · PreviewKeys and Admission](phase-04-p04.04-report.md#api-evidence) |
+| API06 | Cross-user/session binding | [Pass · BindingRace](phase-04-p04.04-report.md#api-evidence) |
+| API07 | Cross-target/mode binding | [Pass · Differential and BindingRace](phase-04-p04.04-report.md#api-evidence) |
+| API08 | Exact original byte changes | [Pass · BindingRace](phase-04-p04.04-report.md#api-evidence) |
+| API09 | Restart invalidation | [Pass · BindingRace and Chrome restart](phase-04-p04.04-report.md#api-evidence) |
+| API10 | Two shared import slots and 503 | [Pass · Serve](phase-04-p04.04-report.md#api-evidence) |
+| API11 | Cancel and slot release | [Pass · Serve and Admission](phase-04-p04.04-report.md#api-evidence) |
+| API12 | Real timeout and rollback | [Pass · KeepAliveBudgets, Serve and Admission](phase-04-p04.04-report.md#api-evidence) |
+| API13 | Secret-free error responses | [Pass · Strict and Faults](phase-04-p04.04-report.md#api-evidence) |
+| API14 | Maximum capacity and peak memory | [Pass · RoundTripLimits and Linux probe](phase-04-p04.04-report.md#api-evidence) |
 
 ## TOK — P04.05
 
@@ -136,20 +136,20 @@ Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| IMP01 | Preview no business writes | Pending |
-| IMP02 | Merge Overwrite | Pending |
-| IMP03 | Merge Skip | Pending |
-| IMP04 | Replace All | Pending |
-| IMP05 | Empty input and clear collection | Pending |
-| IMP06 | Existing ID/remark/creation preserved | Pending |
-| IMP07 | Unchanged ciphertext preserved | Pending |
-| IMP08 | Exactly one revision bump | Pending |
-| IMP09 | No-op unchanged revision/time | Pending |
-| IMP10 | Concurrent stale preview rejection | Pending |
-| IMP11 | Final capacity accounting | Pending |
-| IMP12 | Encryption/DB/audit fault rollback | Pending |
-| IMP13 | Replay and unknown response outcome | Pending |
-| IMP14 | Browser invalidation and secret cleanup | Pending |
+| IMP01 | Preview no business writes | [Pass · Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP02 | Merge Overwrite | [Pass · Plan and Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP03 | Merge Skip | [Pass · Plan and Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP04 | Replace All | [Pass · Plan and Chrome](phase-04-p04.04-report.md#imp-evidence) |
+| IMP05 | Empty input and clear collection | [Pass · Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP06 | Existing ID/remark/creation preserved | [Pass · Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP07 | Unchanged ciphertext preserved | [Pass · Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP08 | Exactly one revision bump | [Pass · Differential and BindingRace](phase-04-p04.04-report.md#imp-evidence) |
+| IMP09 | No-op unchanged revision/time | [Pass · Differential](phase-04-p04.04-report.md#imp-evidence) |
+| IMP10 | Concurrent stale preview rejection | [Pass · BindingRace](phase-04-p04.04-report.md#imp-evidence) |
+| IMP11 | Final capacity accounting | [Pass · RoundTripLimits](phase-04-p04.04-report.md#imp-evidence) |
+| IMP12 | Encryption/DB/audit fault rollback | [Pass · SealRollback and Faults](phase-04-p04.04-report.md#imp-evidence) |
+| IMP13 | Replay and unknown response outcome | [Pass · Differential and Chrome](phase-04-p04.04-report.md#imp-evidence) |
+| IMP14 | Browser invalidation and secret cleanup | [Pass · Chrome import suite](phase-04-p04.04-report.md#imp-evidence) |
 
 ## EXP — P04.06
 
@@ -172,11 +172,11 @@ Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import
 
 | ID | Requirement | Initial status |
 | --- | --- | --- |
-| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
-| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
+| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
 | RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
-| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
-| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
+| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
 | RT06 | Download, Copy All, API content agrees | Pending |
 | RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
 

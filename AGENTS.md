@@ -27,7 +27,7 @@ The owner accepted Phase 03 on 2026-12-15; see docs/testing/phase-03-report.md a
 
 ## Current execution gate
 
-P04.01–P04.03 are accepted; PR #2 merged at `00a98e490e8793286cbb1cae42acde7575c3fd22`, and main CI 49720989694 passed. The owner explicitly authorized P04.04 on 2026-12-16. Follow docs/tasks/p04.04-import-kickoff.md and the unchanged Phase 04 task section 6. Complete the entire increment with automated verification; no routine owner intervention. P04.05 and later increments remain unauthorized. Preserve migrations 001–004 and confirmed decisions. Phase 04 / AC04 remains open.
+P04.01–P04.03 are accepted; PR #2 merged at `00a98e490e8793286cbb1cae42acde7575c3fd22`, and main CI 49720989694 passed. The owner explicitly authorized P04.04 on 2026-12-16. Follow docs/tasks/p04.04-import-kickoff.md and the unchanged Phase 04 task section 6. P04.04 is implemented with automated verification. See docs/testing/phase-04-p04.04-report.md. Technical review, independent owner EXP-04.04 and explicit owner acceptance remain required. P04.05 and later increments remain unauthorized. Preserve migrations 001–004 and confirmed decisions. Phase 04 / AC04 remains open.
 
 ## Handoff
 
