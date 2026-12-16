@@ -170,13 +170,13 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 | ID | Requirement | Initial status |
 | --- | --- | --- |
-| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
-| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
-| RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
-| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
-| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
 | RT06 | Download, Copy All, API content agrees | Pending |
-| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
 
 ## Independent experiments
 
