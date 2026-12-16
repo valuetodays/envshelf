@@ -151,11 +151,11 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":4}`, session, 409)
 	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":4}`, session, 200)
 	c.expect(5, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
-	c.call("POST", "tokens", `{"name":"Build Token","expiresAt":null,"collectionIds":[]}`, session, 409)
+	c.call("POST", "tokens", `{"name":"Renamed Token","expiresAt":null,"collectionIds":[]}`, session, 409)
 	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":5}`, session, 409)
 	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":5}`, session, 204)
 	c.expect(0, "SELECT count(*) FROM access_tokens WHERE id=?", created.ID)
-	reusedName := createTestToken(c, session, "Build Token", "null", "[]")
+	reusedName := createTestToken(c, session, "Renamed Token", "null", "[]")
 	if reusedName.ID == created.ID {
 		t.Fatal("deleted token identity was unexpectedly reused")
 	}
