@@ -116,6 +116,12 @@ func TestInactiveTokenCascadeAndConcurrentRevisionConflicts(t *testing.T) {
 		t.Fatalf("concurrent revision outcomes: success=%d conflict=%d", successes, conflicts)
 	}
 	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", active.ID)
+	c.exec("CREATE TRIGGER deny_cascade_audit BEFORE INSERT ON activity_events WHEN NEW.action='access_token.update' BEGIN SELECT RAISE(ABORT,'deny'); END")
+	c.call("DELETE", "collections/2", `{"variableCount":0}`, session, 500)
+	c.expect(1, "SELECT count(*) FROM collections WHERE id=2")
+	c.expect(1, "SELECT count(*) FROM access_token_grants WHERE token_id=? AND collection_id=2", active.ID)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", active.ID)
+	c.exec("DROP TRIGGER deny_cascade_audit")
 
 	raceStatuses := make(chan int, 2)
 	wait.Add(2)
