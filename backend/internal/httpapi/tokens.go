@@ -158,6 +158,9 @@ func tokenExpiry(raw json.RawMessage) (*int64, error) {
 	if err != nil || strings.Contains(value, ",") {
 		return nil, auth.ErrInvalid
 	}
+	if !strings.HasSuffix(value, "Z") && !strings.HasSuffix(value, "+00:00") {
+		return nil, auth.ErrInvalid
+	}
 	parsed, err := time.Parse(time.RFC3339Nano, value)
 	if err != nil || parsed.Year() < 1 {
 		return nil, auth.ErrInvalid

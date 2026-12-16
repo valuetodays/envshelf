@@ -229,3 +229,33 @@ func TestTokenRowCapacity(t *testing.T) {
 	}
 	c.call("POST", "tokens", `{"name":"over capacity","expiresAt":null,"collectionIds":[]}`, session, 400)
 }
+
+
+func TestTokenNameValidationAndCaseSensitivity(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	upper := createTestToken(c, session, "CaseSensitive", "null", "[]")
+	lower := createTestToken(c, session, "casesensitive", "null", "[]")
+	if upper.ID == lower.ID || upper.Name != "CaseSensitive" || lower.Name != "casesensitive" {
+		t.Fatal("token names must be binary and case-sensitive")
+	}
+	c.call("POST", "tokens", `{"name":"CaseSensitive","expiresAt":null,"collectionIds":[]}`, session, 409)
+	preserved := createTestToken(c, session, "  Exact spelling 中文  ", "null", "[]")
+	if preserved.Name != "  Exact spelling 中文  " {
+		t.Fatal("accepted token name spelling was normalized")
+	}
+	validBoundary := strings.Repeat("😀", 128)
+	boundary := createTestToken(c, session, validBoundary, "null", "[]")
+	if boundary.Name != validBoundary {
+		t.Fatal("128-code-point, 512-byte name was rejected or changed")
+	}
+	for _, name := range []string{
+		strings.Repeat("😀", 129),
+		"   ",
+		"line\\nbreak",
+		"nul\\x00byte",
+	} {
+		body := fmt.Sprintf("{\\"name\\":%q,\\"expiresAt\\":null,\\"collectionIds\\":[]}", name)
+		c.call("POST", "tokens", body, session, 400)
+	}
+}
