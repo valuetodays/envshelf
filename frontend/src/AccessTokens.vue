@@ -123,6 +123,19 @@ async function refresh(nextOffset = offset.value) {
 
 let resourcesPromise: Promise<void> | undefined
 
+async function fetchPages<T>(path: string): Promise<T[]> {
+  const result: T[] = []
+  let nextOffset = 0
+  while (true) {
+    const page = await request<T[]>(path + '?limit=200&offset=' + nextOffset)
+    result.push(...page)
+    if (page.length < 200) {
+      return result
+    }
+    nextOffset += 200
+  }
+}
+
 function loadResources(): Promise<void> {
   if (resourcesPromise) {
     return resourcesPromise
@@ -131,14 +144,14 @@ function loadResources(): Promise<void> {
   resourceLoading.value = true
   const work = (async () => {
     try {
-      const folders = await request<Folder[]>('folders?limit=200')
+      const folders = await fetchPages<Folder>('folders')
       for (const folder of folders) {
         if (!safePositive(folder.id)) {
           throw new Error('unsafe_integer')
         }
       }
       const next = await Promise.all(folders.map(async folder => {
-        const collections = await request<Collection[]>('folders/' + folder.id + '/collections?limit=200')
+        const collections = await fetchPages<Collection>('folders/' + folder.id + '/collections')
         for (const collection of collections) {
           if (!safePositive(collection.id) || collection.folderId !== folder.id) {
             throw new Error('unsafe_integer')
@@ -273,6 +286,9 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
+    if (selectedIds.value.length > 1000) {
+      throw new Error('limit_exceeded')
+    }
     if (mode.value === 'create') {
       const created = await request<CreatedToken>('tokens', 'POST', {
         name: editorName.value,
