@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 is owner-authorized on 2026-12-16; P04.05 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 implementation, ChatGPT technical review, hosted CI and owner-run independent EXP-04.04 are complete; formal owner acceptance remains pending. P04.05 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -70,7 +70,7 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 ## API — P04.04
 
-Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import-kickoff.md). The linked [P04.04 engineering report](phase-04-p04.04-report.md) records commands, platforms and measured results. Engineering passes below do not imply owner acceptance.
+Owner authorized on 2026-12-16; implementation, technical review and hosted CI are complete. Owner-run independent [EXP-04.04 passed](phase-04-p04.04-report.md#owner-run-independent-exp-0404). The [P04.04 report](phase-04-p04.04-report.md) records the archive checksum, runtime versions, commands and measured results. Formal owner acceptance remains pending.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
@@ -133,6 +133,8 @@ Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import
 | IP18 | Effective source IP audit | Pending |
 
 ## IMP — P04.04
+
+Owner-run independent EXP-04.04: PASS. This is the integrated independent run for the increment; the individual API/IMP rows below retain their linked engineering test evidence. Formal owner acceptance remains pending.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |

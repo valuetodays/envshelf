@@ -1,6 +1,6 @@
 # P04.04 import engineering report
 
-2026-12-16 · Engineering verification only. ChatGPT technical review, the owner's independent EXP-04.04, resource assessment and explicit acceptance remain open. Phase 04 / AC04 remains open. No P04.05 work.
+2026-12-16 · Engineering verification, ChatGPT technical review, hosted CI and owner-run independent EXP-04.04 are complete. Formal owner acceptance and PR merge remain pending. Phase 04 / AC04 remains open. No P04.05 work.
 
 ## Revisions and verification
 
@@ -66,6 +66,36 @@ The [probe](../../tools/exp-04.04/probe.mjs) reads app VmRSS from /proc every 5 
 
 The highest sample was 605,332 KiB (591.1 MiB) during decoded-size rejection following two large uploads and a wire rejection. The first expanded upload peak fell from 379,568 to 279,492 KiB across runs, but overall observed peak increased. No general improvement claim follows from these two runs. The app shares a process across rounds. Retained Go heap pages and authentication costs affect baselines. Sampling can miss brief spikes. This is neither a hard memory bound nor a deployment SLA. Small-memory hosts should factor in this cost.
 
-## Owner gate
 
-From a clean checkout on the independent Linux Docker host run `./tools/exp-04.04/run.sh` once. Keep the printed archive for review. See [runner requirements and isolation](../../tools/exp-04.04/README.md). No manual CRUD steps. No performance threshold was assumed. The owner decides whether the measured cost is acceptable. Keep the PR unmerged until review and acceptance.
+## Owner-run independent EXP-04.04
+
+Owner-run experiment executed on `vm-peer1` from a clean tracked source checkout at `19b1e050dabcfdcfe05b6bc5b6a85bc175e6df2e`.
+
+- Result: `SUCCESS`; start `2026-12-16T08:23:47.697Z`, end `2026-12-16T08:30:43.594Z`, elapsed `415.897 s` including cleanup.
+- Archive: `exp404-0e6acebb7e9743af8a42e853477440c6.tar.gz`; outer SHA-256 `07e7da81ef1b103b92f996d56169d0f57f61ff76d3f456c171a369afac6a87b4`.
+- Archive contains `commands.log`, `manifest.json`, `report.md`, `result.json` and `sha256.txt`. All four internal SHA-256 entries verify. The manifest records the source commit and fixture hashes.
+- All 19 recorded commands exited 0, including pinned Docker builds, `go test -v -count=1 ./...`, browser E2E and the RSS/persistence probe. Docker images were removed by the runner cleanup.
+- Host before run: 4 vCPU, 3.8 GiB RAM, 4 GiB swap (0 used), 2.7 GiB available; 27 GiB disk available. Docker Engine `29.10.1 linux/amd64`; test containers used 2 CPUs, 4 GiB memory limit, 512 MiB shm and no network.
+- Tool versions recorded: Go `1.26.12`, browser-lab Node `v26.15.0`, npm `11.21.3`, Chrome `160.0.8195.19`. The manifest also pins `node:24.24.0-alpine` as a separate base image; the observed browser-lab Node version is v26.15.0.
+- Runtime image: `sha256:8f0a62491f62a106944d30c9d617c8f3752fae0cfa1e4691a826695da35a17db` (38,791,601 bytes). Checks image: `sha256:8077149d3253ccca5725251459f29580a4b6c31e26147878e4941edc9df44ea9` (999,631,339 bytes). Lab image: `sha256:7bad2629e17212b7a399b6039d3dea01c1433007462662aa195f62ba323eb3fb` (4,084,514,861 bytes).
+- Browser account, directory, session and layout checks passed at `http://127.0.0.1:37237` and `http://192.168.180.200:18080`.
+- Changed Apply returned `changed=true` in `99.12 ms`; no-op Apply returned `changed=false` in `139.67 ms`. Persistence probe recorded 12 samples, 8,388,608 decoded bytes, database size 1,249,280 bytes, startup `190.30 ms` and restart `15.13 ms`.
+
+### Independent RSS observations
+
+VmRSS was sampled from `/proc` every 5 ms. Values below are the highest observed peak across the two rounds; these are process RSS observations, not per-request allocations or a hard memory limit.
+
+| Scenario | HTTP | Peak RSS |
+|---|---:|---:|
+| Maximum decoded input (8 MiB) | 200 | 149.4 MiB |
+| Expanded 64 MiB chunked request | 200 | 255.4 MiB |
+| Two concurrent previews | 200 | 424.7 MiB |
+| Wire body one byte over 64 MiB | 413 | 545.2 MiB |
+| Decoded content one byte over 8 MiB | 413 | 570.4 MiB |
+| Malformed one-byte JSON | 400 | 566.5 MiB |
+
+The overall observed peak was `584,140 KiB` (`570.4 MiB`) during the second decoded-size rejection. The process was reused across scenarios and retained Go heap pages; the second-round baselines therefore include memory retained from earlier cases. This is not a steady-state deployment footprint or a hard memory bound. The owner chose to complete functional acceptance first and defer larger-capacity and memory-scaling research to a separate future study; no RSS threshold is imposed on P04.04.
+
+## Owner acceptance gate
+
+Owner-run independent EXP-04.04 passed with the archive and measurements recorded above. ChatGPT technical review found no blocking implementation defects, and the final hosted CI runs passed 4/4 jobs each. The remaining gate is the owner's explicit formal acceptance and authorization to merge PR #3. Keep the PR unmerged and do not start P04.05 until that authorization is given. Phase 04 / AC04 remains open.
