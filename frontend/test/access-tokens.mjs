@@ -87,7 +87,7 @@ export async function accessTokens(page, lan) {
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'browser-token-renamed', exact: true }).waitFor()
-  await dialog.getByText('Token E2E / browser-collection', { exact: true }).waitFor()
+  await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection' }).waitFor()
 
   const tokenID = await page.evaluate(async () => {
     const response = await fetch('/api/v1/tokens?limit=100&offset=0')

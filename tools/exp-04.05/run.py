@@ -144,7 +144,9 @@ finally:
         " seconds through cleanup.\n\nSee commands.log for individual runs. No resource threshold is asserted in P04.05; resource scaling is reserved for P04.08.\n\n~~~json\n" +
         json.dumps(result, indent=2) + "\n~~~\n")
     (out / "sha256.txt").write_text("".join(digest(p) + "  " + p.name + "\n" for p in sorted(out.iterdir())))
-    with tarfile.open(out.with_suffix(".tar.gz"), "w:gz") as tar:
+    archive = out.with_suffix(".tar.gz")
+    with tarfile.open(archive, "w:gz") as tar:
         tar.add(out, arcname=run_id)
-    print(result["status"], result["end"], result["seconds"], out.with_suffix(".tar.gz"))
+    print("SHA256", digest(archive))
+    print(result["status"], result["end"], result["seconds"], archive)
 sys.exit(0 if result["status"] == "SUCCESS" else 1)
