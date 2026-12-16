@@ -6,6 +6,8 @@ Run from a clean checkout on Linux amd64 with Python 3.11+, Git, a local Docker 
 ./tools/exp-04.03/run.sh
 ```
 
+Console output and report.md show START and SUCCESS or FAILED. result.json records events, started_at and ended_at (UTC RFC 3339 with milliseconds), and duration_seconds measured on a monotonic clock from startup through experiment cleanup, before report writing. The console prints SUCCESS only after evidence files are written.
+
 Keep the printed local-reports/exp403… directory. Check the exit code and report.md, then run `sha256sum -c sha256.txt` inside that directory. result.json records versions, commit, commands, exits and completed checks. manifest.json hashes each expected map as sorted Python JSON (UTF-8, ensure_ascii=False, default separators) and each successful file as emitted. consumer-results.json has observed hashes, extra/missing keys and byte mismatches, including both config observations. CON01 includes an explicit absent sentinel. go.txt and Fuzz*.txt give assertion and fuzz details. A failure stops the run with a nonzero exit. Any minimized inputs go under testdata. Do not treat incomplete groups as passes.
 
 The built-in C01–C10 and N01 are **Reconstructed** from RES-04.02 descriptions. Additional synthetic inputs include seed 403, normalization, control and whitespace probes. C09 and all negative cases stay inside Go. The runner inventories and hashes regular files under /tmp/envshelf-res04020[1-5].* without executing historical scripts. These are observations, not authentication of old hashes or claims of original replay. Compare with historical manifests before attributing original provenance.

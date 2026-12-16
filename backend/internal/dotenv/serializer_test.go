@@ -28,6 +28,10 @@ func checkExport(t *testing.T, m map[string]string) ([]byte, []ExportError) {
 			t.Fatal("unsafe key")
 		}
 		switch e.Code {
+		case "DIAGNOSTICS_TRUNCATED":
+			if len(original) <= 1000 || len(errs) != 5002 || errs[len(errs)-1] != e || e.Key != "" {
+				t.Fatal("invalid truncation")
+			}
 		case "INVALID_KEY", "UNSUPPORTED_KEY", "NUL", "INVALID_UTF8", "CR", "UNSUPPORTED_VALUE", "VALUE_TOO_LARGE", "TOO_MANY_VARIABLES", "AGGREGATE_TOO_LARGE":
 		default:
 			t.Fatal("unexpected diagnostic or internal round-trip failure")
@@ -128,6 +132,42 @@ func TestSerializeCapacity(t *testing.T) {
 	}
 	if _, e := checkExport(t, m); len(e) != 2003 || e[0].Code != "TOO_MANY_VARIABLES" {
 		t.Fatal("count and complete diagnostics")
+	}
+}
+
+func TestSerializeDiagnosticLimit(t *testing.T) {
+	m := map[string]string{}
+	value := strings.Repeat("x", 65536) + "\xff\x00\r"
+	for i := range 1000 {
+		m[fmt.Sprintf("bad-%04d", i)] = value
+	}
+	want := []ExportError{{"", "INVALID_KEY"}, {"", "VALUE_TOO_LARGE"}, {"", "INVALID_UTF8"}, {"", "NUL"}, {"", "CR"}}
+	raw, errs := checkExport(t, m)
+	if raw != nil || len(errs) != 5001 || errs[5000].Code != "AGGREGATE_TOO_LARGE" {
+		t.Fatal("missing diagnostics within the variable limit")
+	}
+	for i := range 1000 {
+		if !slices.Equal(errs[i*5:i*5+5], want) {
+			t.Fatal("incomplete variable diagnostics")
+		}
+	}
+	m["GOOD"] = ""
+	_, exact := checkExport(t, m)
+	if len(exact) != 5002 || exact[0].Code != "TOO_MANY_VARIABLES" || !slices.Equal(exact[1:], errs) {
+		t.Fatal("premature truncation at exact limit")
+	}
+	m["z"] = "\r"
+	raw, over := checkExport(t, m)
+	if raw != nil || len(over) != 5002 || !slices.Equal(over[:5001], exact[:5001]) || over[5001] != (ExportError{Code: "DIAGNOSTICS_TRUNCATED"}) {
+		t.Fatal("overflow must replace the last slot with a safe marker")
+	}
+	clear(m)
+	for i := range 50000 {
+		m[fmt.Sprintf("K%05d", i)] = "\r"
+	}
+	raw, over = checkExport(t, m)
+	if raw != nil || len(over) != 5002 || over[5000].Key != "K04999" || over[5001].Code != "DIAGNOSTICS_TRUNCATED" {
+		t.Fatal("oversized collection must fail with bounded diagnostics")
 	}
 }
 

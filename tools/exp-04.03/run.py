@@ -1,5 +1,7 @@
 """EXP-04.03. Run from run.sh on a Linux Docker host."""
 import hashlib
+from datetime import datetime, timezone
+import time
 import json
 import os
 import re
@@ -201,7 +203,14 @@ def consumers(lab, offline, positive):
     STATE["checks"].append("CON01–06")
 
 
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def main():
+    started = time.monotonic()
+    STATE["started_at"] = utc_now()
+    print(f"START EXP-04.03 {STATE['started_at']}", flush=True)
     OUT.mkdir(parents=True)
     print(OUT, flush=True)
     try:
@@ -216,6 +225,11 @@ def main():
         STATE["reason"] = str(error)
         raise
     finally:
+        STATE["ended_at"] = utc_now()
+        STATE["duration_seconds"] = round(time.monotonic() - started, 3)
+        outcome = "SUCCESS" if STATE["status"] == "PASS" else "FAILED"
+        STATE["events"] = ["START", outcome]
+        summary = f"{outcome} EXP-04.03 {STATE['ended_at']} ({STATE['duration_seconds']:.3f} s)"
         save(OUT/"manifest.json", MANIFEST)
         save(OUT/"consumer-results.json", RESULTS)
         save(OUT/"result.json", STATE)
@@ -223,6 +237,7 @@ def main():
                                "FuzzParse", "CON01–06") if s not in STATE["checks"]]
         (OUT/"report.md").write_text(
             f"# EXP-04.03 {STATE['status']}\n\nCommit {STATE.get('commit')}\n\n"
+            f"START EXP-04.03 {STATE['started_at']}\n\n{summary}\n\n"
             f"Completed checks — {', '.join(STATE['checks']) or 'none'}\n\n"
             f"Failed or not reached — {', '.join(missing) or 'none'}\n\n"
             f"{len(RESULTS)} consumer groups observed. Reconstructed and synthetic fixtures. "
@@ -230,6 +245,7 @@ def main():
             + STATE.get("reason", "") + "\n", encoding="utf8")
         files = sorted(p for p in OUT.rglob("*") if p.is_file())
         (OUT/"sha256.txt").write_text("".join(f"{digest(p.read_bytes())}  {p.relative_to(OUT)}\n" for p in files))
+        print(summary, flush=True)
 
 
 if __name__ == "__main__":

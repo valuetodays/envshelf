@@ -11,6 +11,9 @@ import (
 
 const maxAggregate = 1 << 20
 
+// Five independent problems per variable plus count and aggregate checks.
+const maxExportErrors = 5*maxAssignments + 2
+
 // ExportError identifies a rejection without reflecting values or malformed keys.
 // Empty Key indicates a collection error or a key that cannot be safely shown.
 type ExportError struct {
@@ -19,9 +22,15 @@ type ExportError struct {
 
 // Serialize returns Compatible Dotenv bytes or nil and all detected problems.
 // Even an empty successful collection has a non-nil byte slice.
+// At most 5,002 diagnostics are returned. Only on overflow, the final slot
+// becomes DIAGNOSTICS_TRUNCATED. All entries are still validated.
 func Serialize(values map[string]string) ([]byte, []ExportError) {
 	var problems []ExportError
 	add := func(key, code string) {
+		if len(problems) == maxExportErrors {
+			problems[maxExportErrors-1] = ExportError{Code: "DIAGNOSTICS_TRUNCATED"}
+			return
+		}
 		problems = append(problems, ExportError{key, code})
 	}
 	if len(values) > maxAssignments {

@@ -1,5 +1,7 @@
 # Project progress
 
+P04.03 review follow-up on PR #2 bounds serializer diagnostics at 5,002 and adds UTC timestamps and elapsed time to EXP-04.03. Independent owner acceptance remains pending.
+
 P04.02 is formally closed on 2026-12-15. Parser implementation, technical review, PAR01–PAR16 evidence, owner-run EXP-04.02 and final Ubuntu/Windows CI are complete. See the [final P04.02 acceptance record](docs/testing/phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole remains open. P04.03 was explicitly authorized on 2026-12-16; implementation and engineering verification are complete. See [P04.03 engineering kickoff](docs/tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized.
 
 See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and [one-command experiment](tools/exp-04.03/README.md). Independent owner EXP-04.03 and acceptance are pending. Application export is unavailable.
