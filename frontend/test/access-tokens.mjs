@@ -131,7 +131,11 @@ export async function accessTokens(page, lan) {
   const sessionSecret = await dialog.locator('textarea').inputValue()
   assert.match(sessionSecret, /^esat_[A-Za-z0-9_-]{43}$/)
   await page.context().clearCookies()
-  await section.locator('select').selectOption('active')
+  await section.locator('select').evaluate(element => {
+    const select = element
+    select.value = 'active'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   await page.getByLabel('Username', { exact: true }).waitFor()
   assert.ok(!(await page.content()).includes(sessionSecret))
   assert.ok((await page.content()).includes('Your session ended. Sign in again or check that your account is enabled.'))
