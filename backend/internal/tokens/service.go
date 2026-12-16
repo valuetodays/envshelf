@@ -208,6 +208,8 @@ func normalizeCollectionIDs(ctx context.Context, tx *sql.Tx, ids []int64) ([]int
 		if i > 0 && result[i-1] == id {
 			return nil, ErrInvalid
 		}
+	}
+	for _, id := range result {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM collections WHERE id=?)", id).Scan(&exists); err != nil {
 			return nil, err
