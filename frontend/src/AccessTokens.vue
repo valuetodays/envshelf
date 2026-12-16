@@ -120,40 +120,51 @@ async function refresh(nextOffset = offset.value) {
   }
 }
 
-async function loadResources() {
-  if (resourceLoading.value) {
-    return
+let resourcesPromise: Promise<void> | undefined
+
+function loadResources(): Promise<void> {
+  if (resourcesPromise) {
+    return resourcesPromise
   }
   const sequence = ++resourceSequence.value
   resourceLoading.value = true
-  try {
-    const folders = await request<Folder[]>('folders?limit=200')
-    for (const folder of folders) {
-      if (!safePositive(folder.id)) {
-        throw new Error('unsafe_integer')
-      }
-    }
-    const next = await Promise.all(folders.map(async folder => {
-      const collections = await request<Collection[]>('folders/' + folder.id + '/collections?limit=200')
-      for (const collection of collections) {
-        if (!safePositive(collection.id) || collection.folderId !== folder.id) {
+  const work = (async () => {
+    try {
+      const folders = await request<Folder[]>('folders?limit=200')
+      for (const folder of folders) {
+        if (!safePositive(folder.id)) {
           throw new Error('unsafe_integer')
         }
       }
-      return { folder, collections }
-    }))
-    if (sequence === resourceSequence.value) {
-      groups.value = next
+      const next = await Promise.all(folders.map(async folder => {
+        const collections = await request<Collection[]>('folders/' + folder.id + '/collections?limit=200')
+        for (const collection of collections) {
+          if (!safePositive(collection.id) || collection.folderId !== folder.id) {
+            throw new Error('unsafe_integer')
+          }
+        }
+        return { folder, collections }
+      }))
+      if (sequence === resourceSequence.value) {
+        groups.value = next
+      }
+    } catch (problem) {
+      if (sequence === resourceSequence.value) {
+        report(problem)
+      }
+    } finally {
+      if (sequence === resourceSequence.value) {
+        resourceLoading.value = false
+      }
     }
-  } catch (problem) {
-    if (sequence === resourceSequence.value) {
-      report(problem)
+  })()
+  resourcesPromise = work
+  void work.finally(() => {
+    if (resourcesPromise === work) {
+      resourcesPromise = undefined
     }
-  } finally {
-    if (sequence === resourceSequence.value) {
-      resourceLoading.value = false
-    }
-  }
+  })
+  return work
 }
 
 function clearEditor() {
@@ -299,9 +310,17 @@ async function save() {
       await openDetail(id)
     }
   } catch (problem) {
+    const conflictId = problem instanceof Error && problem.message === 'conflict' ? editToken.value?.id : undefined
     report(problem)
-    if (problem instanceof Error && problem.message === 'conflict') {
+    if (conflictId !== undefined) {
+      clearEditor()
       await refresh(offset.value)
+      try {
+        detail.value = validateDetail(await request<TokenDetail>('tokens/' + conflictId))
+        detailDialog.value?.showModal()
+      } catch (refreshProblem) {
+        report(refreshProblem)
+      }
       error.value = t('errors.token_conflict')
     }
   } finally {
@@ -326,9 +345,15 @@ async function revokeToken() {
     detail.value = { ...detail.value, ...updated }
     await refresh(offset.value)
   } catch (problem) {
+    const conflictId = problem instanceof Error && problem.message === 'conflict' ? detail.value?.id : undefined
     report(problem)
-    if (problem instanceof Error && problem.message === 'conflict') {
+    if (conflictId !== undefined) {
       await refresh(offset.value)
+      try {
+        detail.value = validateDetail(await request<TokenDetail>('tokens/' + conflictId))
+      } catch (refreshProblem) {
+        report(refreshProblem)
+      }
       error.value = t('errors.token_conflict')
     }
   } finally {
@@ -350,9 +375,15 @@ async function deleteToken() {
     clearDetail()
     await refresh(offset.value)
   } catch (problem) {
+    const conflictId = problem instanceof Error && problem.message === 'conflict' ? detail.value?.id : undefined
     report(problem)
-    if (problem instanceof Error && problem.message === 'conflict') {
+    if (conflictId !== undefined) {
       await refresh(offset.value)
+      try {
+        detail.value = validateDetail(await request<TokenDetail>('tokens/' + conflictId))
+      } catch (refreshProblem) {
+        report(refreshProblem)
+      }
       error.value = t('errors.token_conflict')
     }
   } finally {
