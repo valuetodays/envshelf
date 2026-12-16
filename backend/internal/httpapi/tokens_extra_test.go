@@ -60,7 +60,7 @@ func TestTokenOverlappingRotationAndCreatorIndependence(t *testing.T) {
 	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", afterPassword, 401)
 	expiredSession := c.login(newLoginBody, nil)
 	sessionHash := sha256.Sum256([]byte(expiredSession.Value))
-	c.exec("UPDATE sessions SET expires_at=1 WHERE token_hash=?", sessionHash[:])
+	c.exec("UPDATE sessions SET expires_at=1 WHERE digest=?", sessionHash[:])
 	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", expiredSession, 401)
 	c.call("PATCH", "users/2", `{"username":"second-renamed"}`, admin, 204)
 	c.call("PATCH", "users/2", `{"enabled":false}`, admin, 204)
