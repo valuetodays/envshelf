@@ -136,19 +136,31 @@ finally:
             call("docker", "image", "rm", image)
         except Exception:
             result["status"] = "FAILED"
-    for secret in secret_markers:
-        for artifact in out.iterdir():
-            if artifact.is_file() and secret.encode() in artifact.read_bytes():
-                result["status"] = "FAILED"
-                result["error"] = "SecretLeak"
     result.update(end=utc(), seconds=round(time.monotonic() - start, 3))
     for name, obj in [("manifest", manifest), ("result", result)]:
-        (out / (name + ".json")).write_text(json.dumps(obj, indent=2) + "\n")
-    (out / "report.md").write_text("# EXP-04.05 " + result["status"] + "\n\nSource " + str(manifest["source"]) +
-        "\n\n" + result["start"] + " to " + result["end"] + " UTC, " + str(result["seconds"]) +
-        " seconds through cleanup.\n\nSee commands.log for individual runs. No resource threshold is asserted in P04.05; resource scaling is reserved for P04.08.\n\n~~~json\n" +
-        json.dumps(result, indent=2) + "\n~~~\n")
-    (out / "sha256.txt").write_text("".join(digest(p) + "  " + p.name + "\n" for p in sorted(out.iterdir())))
+        (out / (name + ".json")).write_text(json.dumps(obj, indent=2) + "\\n")
+    (out / "report.md").write_text("# EXP-04.05 " + result["status"] + "\\n\\nSource " + str(manifest["source"]) +
+        "\\n\\n" + result["start"] + " to " + result["end"] + " UTC, " + str(result["seconds"]) +
+        " seconds through cleanup.\\n\\nSee commands.log for individual runs. No resource threshold is asserted in P04.05; resource scaling is reserved for P04.08.\\n\\n~~~json\\n" +
+        json.dumps(result, indent=2) + "\\n~~~\\n")
+    leaked = False
+    for artifact in out.iterdir():
+        if not artifact.is_file():
+            continue
+        raw = artifact.read_bytes()
+        sanitized = raw
+        for secret in secret_markers:
+            sanitized = sanitized.replace(secret.encode(), b"[REDACTED]")
+        if sanitized != raw:
+            leaked = True
+            artifact.write_bytes(sanitized)
+    if leaked:
+        result["status"] = "FAILED"
+        result["error"] = "SecretLeak"
+        (out / "result.json").write_text(json.dumps(result, indent=2) + "\\n")
+        (out / "report.md").write_text("# EXP-04.05 FAILED\\n\\nSecret material was found and redacted from the artifact.\\n\\n" +
+            json.dumps(result, indent=2) + "\\n")
+    (out / "sha256.txt").write_text("".join(digest(p) + "  " + p.name + "\\n" for p in sorted(out.iterdir())))
     archive = out.with_suffix(".tar.gz")
     with tarfile.open(archive, "w:gz") as tar:
         tar.add(out, arcname=run_id)
