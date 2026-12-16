@@ -81,6 +81,16 @@ export async function accessTokens(page, lan) {
     assert.ok(!copied.includes(secret))
   }
 
+  const tokenID = await page.evaluate(async () => {
+    const response = await fetch('/api/v1/tokens?limit=100&offset=0')
+    const items = await response.json()
+    return items.find(item => item.name === 'browser-token')?.id
+  })
+  assert.ok(Number.isSafeInteger(tokenID) && tokenID > 0)
+  const expiryBeforeEdit = await page.evaluate(async id => {
+    const response = await fetch('/api/v1/tokens/' + id)
+    return (await response.json()).expiresAt
+  }, tokenID)
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token-renamed')
@@ -88,13 +98,11 @@ export async function accessTokens(page, lan) {
   dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'browser-token-renamed', exact: true }).waitFor()
   await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection' }).waitFor()
-
-  const tokenID = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/tokens?limit=100&offset=0')
-    const items = await response.json()
-    return items.find(item => item.name === 'browser-token-renamed')?.id
-  })
-  assert.ok(Number.isSafeInteger(tokenID) && tokenID > 0)
+  const expiryAfterEdit = await page.evaluate(async id => {
+    const response = await fetch('/api/v1/tokens/' + id)
+    return (await response.json()).expiresAt
+  }, tokenID)
+  assert.equal(expiryAfterEdit, expiryBeforeEdit, 'renaming a token must preserve its exact expiry timestamp')
 
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')

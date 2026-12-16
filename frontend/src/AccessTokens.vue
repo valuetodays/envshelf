@@ -50,7 +50,7 @@ const listSequence = ref(0)
 const resourceSequence = ref(0)
 const origin = window.location.origin
 const hasPrevious = computed(() => offset.value > 0)
-const hasNext = computed(() => items.value.length === pageSize)
+const hasNext = ref(false)
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'
 
 function safePositive(value: unknown): value is number {
@@ -99,7 +99,7 @@ async function refresh(nextOffset = offset.value) {
   loading.value = true
   error.value = ''
   try {
-    const query = new URLSearchParams({ limit: String(pageSize), offset: String(nextOffset) })
+    const query = new URLSearchParams({ limit: String(pageSize + 1), offset: String(nextOffset) })
     if (filter.value !== 'all') {
       query.set('status', filter.value)
     }
@@ -107,7 +107,8 @@ async function refresh(nextOffset = offset.value) {
     if (sequence !== listSequence.value) {
       return
     }
-    items.value = response.map(validateMetadata)
+    items.value = response.slice(0, pageSize).map(validateMetadata)
+    hasNext.value = response.length > pageSize
     offset.value = nextOffset
   } catch (problem) {
     if (sequence === listSequence.value) {
@@ -198,7 +199,8 @@ function localDateTime(value: string): string {
   const date = new Date(value)
   const pad = (number: number) => String(number).padStart(2, '0')
   return String(date.getFullYear()) + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
-    'T' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+    'T' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds()) +
+    '.' + String(date.getMilliseconds()).padStart(3, '0')
 }
 
 function expiryValue(): string | null {
@@ -512,7 +514,7 @@ onBeforeUnmount(() => {
         </select>
         <label v-if="expiryChoice === 'custom'">
           {{ t('tokens.customExpiry') }}
-          <input v-model="customExpiry" type="datetime-local" :disabled="mode === 'edit' && editToken?.status !== 'active'" />
+          <input v-model="customExpiry" type="datetime-local" step="0.001" :disabled="mode === 'edit' && editToken?.status !== 'active'" />
           <small>{{ t('tokens.timeZone', { zone: timeZone }) }}</small>
         </label>
       </fieldset>
