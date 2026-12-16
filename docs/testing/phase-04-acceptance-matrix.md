@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 is owner-authorized on 2026-12-16; P04.05 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -69,6 +69,8 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 | SER16 | Fuzz deterministic output and round-trip | [Engineering PASS — FuzzSerialize](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
 
 ## API — P04.04
+
+Owner authorized on 2026-12-16; see [engineering kickoff](../tasks/p04.04-import-kickoff.md). All API/IMP rows remain pending until actual evidence is available.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
