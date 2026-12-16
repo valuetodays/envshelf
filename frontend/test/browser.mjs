@@ -1,4 +1,5 @@
 import { workspace } from './workspace.mjs'
+import { accessTokens } from './access-tokens.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -246,6 +247,7 @@ try {
   await renameSelf('first', 'owner', password)
   await page.reload()
   await visible('Welcome, owner')
+  await accessTokens(page, lan)
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')
