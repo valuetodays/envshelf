@@ -39,7 +39,15 @@ type Service struct {
 }
 
 func New(db *sql.DB) *Service {
-	return &Service{db: db, now: time.Now}
+	return NewWithClock(db, time.Now)
+}
+
+// NewWithClock keeps time-dependent authentication and token lifecycle tests deterministic.
+func NewWithClock(db *sql.DB, now func() time.Time) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{db: db, now: now}
 }
 
 func (s *Service) allow(name string) bool {
