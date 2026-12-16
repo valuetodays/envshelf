@@ -29,22 +29,17 @@ function start() {
   exited = once(app, 'exit')
   app.stdout.on('data', chunk => { logs += chunk.toString() })
   app.stderr.on('data', chunk => { logs += chunk.toString() })
-  return (async () => {
-    const deadline = Date.now() + 15000
-    while (Date.now() < deadline) {
-      if (app.exitCode !== null) {
-        throw new Error('server exited during startup')
-      }
-      try {
-        await call('/healthz', 'GET', undefined, undefined, 200)
-        started.push(performance.now() - begin)
-        return
-      } catch {
-        await delay(100)
-      }
-    }
-    throw new Error('server startup timeout')
-  })()
+  return Promise.race([
+    once(app.stdout, 'data').then(() => {
+      started.push(performance.now() - begin)
+    }),
+    exited.then(() => {
+      assert.fail('server exited during startup')
+    }),
+    delay(15000).then(() => {
+      assert.fail('server startup timeout')
+    }),
+  ])
 }
 
 function call(path, method = 'GET', body, session = cookie, expected = 200, bearer) {

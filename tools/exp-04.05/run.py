@@ -20,7 +20,7 @@ start = time.monotonic()
 run_id = "exp405-" + uuid.uuid4().hex
 out = Path("local-reports") / run_id
 out.mkdir(parents=True)
-result = {"start": utc(), "status": "FAILED", "commands": [], "samples": []}
+result = {"start": utc(), "status": "FAILED", "commands": []}
 manifest = {"fixtures": {}, "images": {}, "source": None}
 print("START", result["start"], out, flush=True)
 browser = "mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe"
@@ -36,10 +36,6 @@ def call(*cmd, cwd=None):
     for line in proc.stdout.splitlines():
         if re.match(r"^(RSS |PERSIST |APPLY |Chrome version |Chrome account|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
             lines.append(line)
-        if line.startswith("RSS "):
-            result["samples"].append(json.loads(line[4:]))
-        if line.startswith("APPLY "):
-            result.setdefault("apply", []).append(json.loads(line[6:]))
         if line.startswith("Chrome version "):
             manifest["chrome"] = line.split()[-1]
         if line.startswith("TOK "):
