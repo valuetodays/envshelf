@@ -189,6 +189,9 @@ try {
   assert.ok(bytes.includes(Buffer.from('access_token.create')))
   assert.ok(bytes.includes(Buffer.from('access_token.revoke')))
   assert.ok(bytes.includes(Buffer.from('access_token.delete')))
+  for (const secret of secrets) {
+    console.log('TOK_SECRET ' + secret)
+  }
   console.log('TOK ' + JSON.stringify({
     credentialFormat: true,
     entropyBytes: 32,

@@ -25,6 +25,7 @@ manifest = {"fixtures": {}, "images": {}, "source": None}
 print("START", result["start"], out, flush=True)
 browser = "mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe"
 built = []
+secret_markers = []
 
 
 def call(*cmd, cwd=None):
@@ -34,6 +35,9 @@ def call(*cmd, cwd=None):
     # Only retain allowlisted output. Browser and transport exceptions may carry cookies.
     lines = []
     for line in proc.stdout.splitlines():
+        if line.startswith("TOK_SECRET "):
+            secret_markers.append(line[len("TOK_SECRET "):])
+            continue
         if re.match(r"^(TOK |Chrome version |Chrome account|Chrome Access Token|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
             lines.append(line)
         if line.startswith("Chrome version "):
@@ -59,6 +63,10 @@ def digest(path):
 
 
 def experiment(src):
+    manifest["python"] = sys.version.split()[0]
+    if sys.version_info < (3, 12):
+        raise RuntimeError("requires Python 3.12+")
+    manifest["git"] = call("git", "--version")
     manifest["source"] = call("git", "rev-parse", "HEAD")
     if call("git", "status", "--porcelain", "--untracked-files=no"):
         raise RuntimeError("tracked changes")
@@ -123,6 +131,11 @@ finally:
             call("docker", "image", "rm", image)
         except Exception:
             result["status"] = "FAILED"
+    for secret in secret_markers:
+        for artifact in out.iterdir():
+            if artifact.is_file() and secret.encode() in artifact.read_bytes():
+                result["status"] = "FAILED"
+                result["error"] = "SecretLeak"
     result.update(end=utc(), seconds=round(time.monotonic() - start, 3))
     for name, obj in [("manifest", manifest), ("result", result)]:
         (out / (name + ".json")).write_text(json.dumps(obj, indent=2) + "\n")
