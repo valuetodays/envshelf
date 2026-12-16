@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -50,7 +51,7 @@ def call(*args, cwd=None, log=None):
 def version(name, expected, *args):
     actual = call(*args)
     STATE["versions"][name] = actual
-    if actual != expected:
+    if actual != expected and not (name == "Compose" and actual == "v"+expected):
         raise RuntimeError(f"{name} expected {expected}, observed {actual}")
 
 
@@ -91,17 +92,30 @@ def inventory():
                 with path.open("rb") as stream:
                     files[str(path.relative_to(folder))] = hashlib.file_digest(stream, "sha256").hexdigest()
         MANIFEST["historical"][str(folder)] = files
+        for name in ("sha256.txt", "SHA256SUMS"):
+            if name not in files:
+                continue
+            for line in (folder/name).read_text(encoding="utf8").splitlines():
+                match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](.+)", line)
+                if match:
+                    relative = match[2].removeprefix("./")
+                    if files.get(relative) != match[1].lower():
+                        raise ValueError("historical checksum mismatch or unavailable file")
 
 
 def cases(lab):
     positive, negative = examples()
-    # Only replay reviewed synthetic content. External paths cannot introduce
-    # arbitrary runtime options, Compose settings or executable names.
+    # Restrict additional synthetic keys to inert namespaces. External paths
+    # cannot introduce arbitrary runtime options or Compose settings.
     for index, filename in enumerate(sys.argv[1:]):
         data = Path(filename).read_bytes()
         values = json.loads(data)
-        if values not in positive.values():
-            raise ValueError("external fixture must match a reviewed positive map")
+        if not isinstance(values, dict) or not all(isinstance(v, str) for v in values.values()):
+            raise ValueError("expected a synthetic JSON string map")
+        if values not in positive.values() and not all(
+                re.fullmatch(r"(?:ES_PROBE_[A-Za-z0-9_]+|V[0-9]+|A|B|BASE)", k)
+                and k != "ES_PROBE_EXTRA" for k in values):
+            raise ValueError("external fixture has unreviewed runtime keys")
         name = f"Provided{index}"
         positive[name] = values
         MANIFEST[name] = dict(source_sha256=digest(data), source="user-supplied")
@@ -129,6 +143,10 @@ def engineering(lab, go):
     for name in positive:
         data = (lab/(name+".env")).read_bytes()
         MANIFEST["fixtures"][name]["dotenv_sha256"] = digest(data)
+    fixed = json.loads(Path("reconstructed.json").read_text(encoding="utf8"))
+    builtins = {k: v for k, v in MANIFEST["fixtures"].items() if not k.startswith("Provided")}
+    if builtins != fixed["fixtures"]:
+        raise ValueError("fixture or serializer bytes changed against reviewed manifest")
     for target in ("FuzzSerialize", "FuzzParse"):
         try:
             call(*go, "test", "-run=^$", "-parallel=2", "-fuzz=^"+target+"$", "-fuzztime=30s",
@@ -201,9 +219,12 @@ def main():
         save(OUT/"manifest.json", MANIFEST)
         save(OUT/"consumer-results.json", RESULTS)
         save(OUT/"result.json", STATE)
+        missing = [s for s in ("Pinned runtimes", "Go tests and rejection", "FuzzSerialize",
+                               "FuzzParse", "CON01–06") if s not in STATE["checks"]]
         (OUT/"report.md").write_text(
             f"# EXP-04.03 {STATE['status']}\n\nCommit {STATE.get('commit')}\n\n"
             f"Completed checks — {', '.join(STATE['checks']) or 'none'}\n\n"
+            f"Failed or not reached — {', '.join(missing) or 'none'}\n\n"
             f"{len(RESULTS)} consumer groups observed. Reconstructed and synthetic fixtures. "
             "Historical inventory is read-only. CON01 only sees mapped keys.\n\n"
             + STATE.get("reason", "") + "\n", encoding="utf8")

@@ -34,6 +34,7 @@ def examples():
         "C10": dict(constructor="a", toString="b", hasOwnProperty="c", proto="d"),
         "Space": whitespace,
         "Adjacent": dict(A="", B=VALUES[30], C="after", D=""),
+        "Runtime": dict(PATH="/usr/local/bin:/usr/bin:/bin", NODE_OPTIONS="", COMPOSE_PARALLEL_LIMIT="2"),
         "Separators": dict(A='x\u2028"a"', B="x\u2029'a'\u2028y", C="x\u2028"+chr(96)+"a"+chr(96)),
         "Random": {f"R{i}": "".join(rng.choices("abc #\n$\\\"é", k=32))+"z" for i in range(64)},
     }
