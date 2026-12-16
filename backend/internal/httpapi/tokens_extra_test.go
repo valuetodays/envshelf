@@ -1,0 +1,138 @@
+package httpapi
+
+import (
+	"bytes"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func rawTokenCall(c client, method, path, body string, cookie *http.Cookie) int {
+	request := httptest.NewRequest(method, c.url+"/api/v1/"+path, strings.NewReader(body))
+	request.Header.Set("Origin", c.url)
+	request.Header.Set("Content-Type", "application/json")
+	request.AddCookie(cookie)
+	response := httptest.NewRecorder()
+	c.handler.ServeHTTP(response, request)
+	return response.Code
+}
+
+func TestTokenOverlappingRotationAndCreatorIndependence(t *testing.T) {
+	c := api(t, lan)
+	admin := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Rotation"}`, admin, 200)
+	c.call("POST", "folders/1/collections", `{"name":"release"}`, admin, 200)
+
+	first := createTestToken(c, admin, "rotation-old", "null", "[1]")
+	second := createTestToken(c, admin, "rotation-new", "null", "[1]")
+	if first.ID == second.ID {
+		t.Fatal("overlapping credentials must have distinct identities")
+	}
+	c.call("POST", fmt.Sprintf("tokens/%d/revoke", first.ID), `{"revision":1}`, admin, 200)
+	secondDetail := c.call("GET", fmt.Sprintf("tokens/%d", second.ID), "", admin, 200).Body.String()
+	if !strings.Contains(secondDetail, `"status":"active"`) || !strings.Contains(secondDetail, `"collectionIds":[1]`) {
+		t.Fatal("revoking one token affected the overlapping replacement")
+	}
+
+	c.call("POST", "users", secondBody, admin, 200)
+	secondUser := c.login(secondBody, nil)
+	ownedBySecond := createTestToken(c, secondUser, "creator-independent", "null", "[1]")
+	c.call("PATCH", "users/2", `{"username":"second-renamed"}`, admin, 200)
+	c.call("PATCH", "users/2", `{"enabled":false}`, admin, 200)
+	c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", secondUser, 401)
+	c.call("DELETE", "users/2", "", admin, 204)
+	detail := c.call("GET", fmt.Sprintf("tokens/%d", ownedBySecond.ID), "", admin, 200).Body.String()
+	if !strings.Contains(detail, "creator-independent") {
+		t.Fatal("token did not survive creator rename, disable and deletion")
+	}
+	var actor string
+	if err := c.db.QueryRow("SELECT actor_name FROM activity_events WHERE action='access_token.create' AND target_id=?", ownedBySecond.ID).Scan(&actor); err != nil || actor != "second" {
+		t.Fatal("creator audit snapshot was not preserved", err, actor)
+	}
+}
+
+func TestInactiveTokenCascadeAndConcurrentRevisionConflicts(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Cascade"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"expired-grant"}`, session, 200)
+	expired := createTestToken(c, session, "inactive-cascade", "null", "[1]")
+	c.exec("UPDATE access_tokens SET expires_at=? WHERE id=?", time.Now().Add(-time.Minute).UnixMilli(), expired.ID)
+	c.call("DELETE", "collections/1", `{"variableCount":0}`, session, 204)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", expired.ID)
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", expired.ID)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", expired.ID)
+
+	c.call("POST", "folders/1/collections", `{"name":"concurrent"}`, session, 200)
+	active := createTestToken(c, session, "concurrent-token", "null", "[2]")
+	var wait sync.WaitGroup
+	statuses := make(chan int, 2)
+	for _, name := range []string{"winner-a", "winner-b"} {
+		wait.Add(1)
+		go func(nextName string) {
+			defer wait.Done()
+			body := fmt.Sprintf(`{"revision":1,"name":%q}`, nextName)
+			statuses <- rawTokenCall(c, "PATCH", fmt.Sprintf("tokens/%d", active.ID), body, session)
+		}(name)
+	}
+	wait.Wait()
+	close(statuses)
+	successes := 0
+	conflicts := 0
+	for status := range statuses {
+		if status == http.StatusOK {
+			successes++
+		}
+		if status == http.StatusConflict {
+			conflicts++
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent revision outcomes: success=%d conflict=%d", successes, conflicts)
+	}
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", active.ID)
+}
+
+func TestTokenGrantAndCommitFailuresRollback(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Failure injection"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"grant"}`, session, 200)
+
+	c.exec("CREATE TRIGGER deny_token_grant BEFORE INSERT ON access_token_grants BEGIN SELECT RAISE(ABORT,'deny'); END")
+	c.call("POST", "tokens", `{"name":"grant rollback","expiresAt":null,"collectionIds":[1]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.expect(0, "SELECT count(*) FROM access_token_grants")
+	c.exec("DROP TRIGGER deny_token_grant")
+
+	c.exec("CREATE TABLE token_commit_guard(parent_id INTEGER REFERENCES folders(id) DEFERRABLE INITIALLY DEFERRED) STRICT")
+	c.exec("CREATE TRIGGER token_commit_failure AFTER INSERT ON activity_events WHEN NEW.action='access_token.create' BEGIN INSERT INTO token_commit_guard(parent_id) VALUES(999999); END")
+	c.call("POST", "tokens", `{"name":"commit rollback","expiresAt":null,"collectionIds":[]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.create'")
+	c.exec("DROP TRIGGER token_commit_failure")
+	c.exec("DROP TABLE token_commit_guard")
+}
+
+func TestTokenInt64JSONPrecision(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	const id int64 = 9007199254740993
+	const revision int64 = 9007199254740993
+	hash := bytes.Repeat([]byte{0xa5}, 32)
+	if _, err := c.db.Exec("INSERT INTO access_tokens(id,name,token_hash,expires_at,revoked_at,created_at,updated_at,revision) VALUES(?,?,?,NULL,NULL,?,?,?)", id, "large-id", hash, time.Now().UnixMilli(), time.Now().UnixMilli(), revision); err != nil {
+		t.Fatal(err)
+	}
+	body := c.call("GET", fmt.Sprintf("tokens/%d", id), "", session, 200).Body.String()
+	if !strings.Contains(body, fmt.Sprintf(`"id":%d`, id)) || !strings.Contains(body, fmt.Sprintf(`"revision":%d`, revision)) {
+		t.Fatal("int64 values were rounded in JSON")
+	}
+	updated := c.call("PATCH", fmt.Sprintf("tokens/%d", id), fmt.Sprintf(`{"revision":%d,"name":"large-id-renamed"}`, revision), session, 200).Body.String()
+	if !strings.Contains(updated, fmt.Sprintf(`"revision":%d`, revision+1)) {
+		t.Fatal("large revision did not round-trip through PATCH")
+	}
+}
