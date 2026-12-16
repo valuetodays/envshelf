@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 implementation, ChatGPT technical review, hosted CI and owner-run independent EXP-04.04 are complete; formal owner acceptance remains pending. P04.05 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01–P04.04 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 is explicitly authorized; see [P04.05 kickoff](../tasks/p04.05-token-kickoff.md). P04.06–P04.08 remain unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -70,7 +70,9 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 ## API — P04.04
 
-Owner authorized on 2026-12-16; implementation, technical review and hosted CI are complete. Owner-run independent [EXP-04.04 passed](phase-04-p04.04-report.md#owner-run-independent-exp-0404). The [P04.04 report](phase-04-p04.04-report.md) records the archive checksum, runtime versions, commands and measured results. Formal owner acceptance remains pending.
+**Owner accepted — 2026-12-16.**
+
+Implementation, technical review, hosted CI and owner-run independent [EXP-04.04](phase-04-p04.04-report.md#owner-run-independent-exp-0404) passed. PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`; post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. The [P04.04 report](phase-04-p04.04-report.md) records archive checksum, runtime versions, commands and measured results. P04.04 is closed; this does not close Phase 04 / AC04.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
@@ -89,7 +91,7 @@ Owner authorized on 2026-12-16; implementation, technical review and hosted CI a
 | API13 | Secret-free error responses | [Pass · Strict and Faults](phase-04-p04.04-report.md#api-evidence) |
 | API14 | Maximum capacity and peak memory | [Pass · RoundTripLimits and Linux probe](phase-04-p04.04-report.md#api-evidence) |
 
-## TOK — P04.05
+## TOK — P04.05 (authorized; implementation pending)
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
@@ -134,7 +136,7 @@ Owner authorized on 2026-12-16; implementation, technical review and hosted CI a
 
 ## IMP — P04.04
 
-Owner-run independent EXP-04.04: PASS. This is the integrated independent run for the increment; the individual API/IMP rows below retain their linked engineering test evidence. Formal owner acceptance remains pending.
+Owner-run independent EXP-04.04: PASS on 2026-12-16. P04.04 is formally accepted and merged; post-merge main CI 49766102908 passed all four jobs. This is the integrated independent run for the increment; the individual API/IMP rows below retain their linked engineering test evidence.
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
@@ -188,9 +190,9 @@ Owner-run independent EXP-04.04: PASS. This is the integrated independent run fo
 | --- | --- |
 | EXP-04.01 | Passed on vm-peer1, see [owner evidence](phase-04-p04.01-report.md). Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
 | EXP-04.02 | [Owner Verified / PASS](phase-04-p04.02-report.md#owner-run-exp-0402) on 2026-12-15, Ubuntu VM x86_64 / Docker linux/amd64, pinned Go 1.26.12 Alpine image, network disabled and read-only repository mount. PAR01–PAR15 fixed fixtures passed (0.079s, exit 0); exact HEAD, image digest, command and environment are recorded in the report. PAR16 is separate Windows FuzzParse evidence. P04.02 final acceptance is recorded in the report. |
-| EXP-04.03 | Owner pending. [Engineering evidence](phase-04-p04.03-report.md#consumer-evidence). Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
-| EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
-| EXP-04.05 | Token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, rotation, cascade and stale edit. |
+| EXP-04.03 | Owner-run PASS and formal acceptance on 2026-12-16; see [P04.03 report](phase-04-p04.03-report.md#owner-run-independent-exp-0403). Actual pinned six consumers, accepted/rejected corpus, limits, SHA-256, deterministic output and re-import. |
+| EXP-04.04 | Owner-run PASS on 2026-12-16 at source `19b1e050dabcfdcfe05b6bc5b6a85bc175e6df2e`; archive `exp404-0e6acebb7e9743af8a42e853477440c6.tar.gz`, SHA-256 `07e7da81ef1b103b92f996d56169d0f57f61ff76d3f456c171a369afac6a87b4`. P04.04 formally accepted and merged; main CI 49766102908 passed 4/4. |
+| EXP-04.05 | Pending. One-command disposable Linux/Docker experiment must automatically verify token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, overlapping rotation, collection/folder cascade and stale edit. |
 | EXP-04.06 | Actual browser download/clipboard, curl and consumers, both auth modes, denied export and no partial replacement, RT01–07. |
 | EXP-04.07 | Runtime Web policy, actual direct and Nginx paths, spoof/missing header checks, IPv4/IPv6 where available, health probe, lockout guard, restart and offline recovery with original key. Document platform limits. |
 | EXP-04.08 | Same-host Phase 03 vs 04 image/RSS/CPU/startup, maximum import/export, two concurrent legal inputs, rejection, 1000 rules and SQLite/audit size. Record repeated samples and owner judgment. |
