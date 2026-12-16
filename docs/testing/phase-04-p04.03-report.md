@@ -2,11 +2,21 @@
 
 Authorized 2026-12-16. Engineering evidence only. Owner EXP-04.03 and acceptance remain pending. Phase 04 and AC04 remain open. P04.04 is unauthorized.
 
+## PR #2 review follow-up
+
+Final implementation HEAD `8fa5d8a354820db198f1f59a4f3d99b292625ead` triggered [push CI 49713465083](https://github.com/valuetodays/envshelf/actions/runs/49713465083) and [PR CI 49713471551](https://github.com/valuetodays/envshelf/actions/runs/49713471551). The subsequent report-only commit and its latest CI runs are recorded on [PR #2](https://github.com/valuetodays/envshelf/pull/2).
+
+TestSerializeDiagnosticLimit passed on Windows with 1,000 simultaneous five-error entries plus aggregate overflow, exactly 5,002 diagnostics, one more than the cap and 50,000 invalid values. The original 2,003-error assertion remains intact. Full Go tests, formatting, module verification, tidy diff, vet, build and native smoke passed again.
+
+EXP-04.03 emits START and SUCCESS or FAILED. Both reports record RFC 3339 UTC start and end instants to milliseconds and total elapsed seconds measured with a monotonic clock through cleanup. A local missing-Docker failure-path test verified the two timestamps, nonnegative duration and absence of SUCCESS. Historical runs below predate this change. Original research maps remain unavailable here. CI uses the explicitly reconstructed corpus plus new synthetic probes. Inventorying historical files does not make them part of that corpus.
+
+[EXP-04.03 job 153139404226](https://github.com/valuetodays/envshelf/actions/runs/49713471551/job/153139404226) passed with START at `2026-12-16T03:51:45.039Z` and SUCCESS at `2026-12-16T03:53:32.820Z` (107.781 seconds). The new diagnostic limit test passed in 0.10 seconds. Both 30-second fuzz targets passed with 19,280 serializer and 458,247 parser executions. [Experiment files](https://github.com/valuetodays/envshelf/actions/runs/49713471551/artifacts/16960378321) include result.json and report.md.
+
 ## Baseline and scope
 
 Fetched main was `0b17e40d314fa58fbfb10329aaf3d511bbc64f92`, identical to the specified baseline. Main [CI](https://github.com/valuetodays/envshelf/actions/runs/49524141635) passed. Kickoff HEAD was `c1e8d58e2c20dc6eef272fdd68d195c2989126cd`. P04.02 closure stands. No parser, migrations, storage, HTTP or UI changes.
 
-[Serialize](../../backend/internal/dotenv/serializer.go) sorts raw keys, checks the entire map, chooses literal delimiters and verifies Parse against the input before returning bytes. Empty success has a non-nil zero-length slice. Failure has nil bytes. Diagnostics omit malformed identifiers, use fixed codes and have no parser-style cutoff. The maximum is five per entry (key, size, UTF-8, NUL, CR or unsupported encoding) plus two collection errors. Input traversal and diagnostic storage scale with supplied entries even beyond 1,000. Production uses only the Go standard library.
+[Serialize](../../backend/internal/dotenv/serializer.go) sorts raw keys, checks the entire map, chooses literal delimiters and verifies Parse against the input before returning bytes. Empty success has a non-nil zero-length slice. Failure has nil bytes. Diagnostics omit malformed identifiers and use fixed codes. The 5,002-slot limit allows five per variable (key, size, UTF-8, NUL, CR or unsupported encoding) plus count and aggregate checks. All diagnostics fit within the 1,000-variable limit. Exactly 5,002 are retained. On overflow the first 5,001 remain and the final slot becomes DIAGNOSTICS_TRUNCATED with no key. Validation still covers every entry and returns nil bytes. Sorting still uses space proportional to the input key count. Production uses only the Go standard library.
 
 ## Automated evidence
 
