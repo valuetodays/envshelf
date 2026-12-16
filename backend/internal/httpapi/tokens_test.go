@@ -126,12 +126,11 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 		`{"name":"duplicate","name":"other","expiresAt":null,"collectionIds":[]}`,
 		`{"name":"wrong grant type","expiresAt":null,"collectionIds":[true]}`,
 		`{"name":"fractional grant","expiresAt":null,"collectionIds":[1.0]}`,
-		`{"name":"bad surrogate","expiresAt":null,"collectionIds":[]}`,
 	} {
 		c.call("POST", "tokens", body, session, 400)
 	}
 	c.call("POST", "tokens", `{"name":"trailing","expiresAt":null,"collectionIds":[]} {}`, session, 400)
-	c.call("POST", "tokens", `{"name":"bad surrogate \\ud800","expiresAt":null,"collectionIds":[]}`, session, 400)
+	c.call("POST", "tokens", `{"name":"bad surrogate \ud800","expiresAt":null,"collectionIds":[]}`, session, 400)
 	invalidUTF8 := string([]byte{'{', '"', 'n', 'a', 'm', 'e', '"', ':', '"', 0xff, '"', '}'})
 	c.call("POST", "tokens", invalidUTF8, session, 400)
 	c.call("GET", "tokens?limit=1&limit=2", "", session, 400)
