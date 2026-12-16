@@ -7,7 +7,7 @@ info:
     Responses use Cache-Control no-store. UTF-8 JSON bodies up to 1048576 bytes.
     Reject duplicate and unknown fields, null, invalid surrogate pairs and trailing data.
     Omit bodies where unspecified. Positive canonical decimal IDs only.
-    Lists sort by binary name or key then ID. Only the two paginated lists allow queries.
+    Lists sort by binary name or key then ID. Only endpoints documenting query parameters accept them.
     Variable lists contain at most 1000 rows and values total at most 1048576 decoded bytes.
     Counts in DELETE requests must match current counts. No-op edits return 204.
 servers:
@@ -282,6 +282,125 @@ paths:
         '403': { $ref: '#/components/responses/E403' }
         '404': { $ref: '#/components/responses/E404' }
         '500': { $ref: '#/components/responses/E500' }
+  /tokens:
+    get:
+      summary: List Access Tokens
+      description: Cookie-session-only. Status is computed at transaction time; IDs sort ascending.
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: status, schema: { type: string, enum: [active, expired, revoked] } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/TokenMetadata' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create Access Token
+      description: |
+        The credential is returned only in this successful response, after the token and audit event commit.
+        Persist it securely. EnvShelf never returns it again. An explicit empty collectionIds list is valid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenCreate' }
+      responses:
+        '200':
+          description: Created. The token field is disclosed once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenCreated' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /tokens/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: Get Access Token metadata and grants
+      description: Never returns the credential or its digest.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenDetail' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    patch:
+      summary: Update Access Token metadata and explicit grants
+      description: |
+        Requires the current revision. Actual changes increment revision and updatedAt once.
+        No-op updates do not increment revision or write an audit event.
+        Expired and revoked tokens may be renamed only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenPatch' }
+      responses:
+        '200':
+          description: Updated metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenMetadata' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Permanently delete an expired or revoked Access Token
+      description: Requires the current revision. Active tokens must be revoked first. Historical audit records remain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRevision' }
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /tokens/{id}/revoke:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Irreversibly revoke an Access Token
+      description: Expired tokens may be revoked. A revoked token cannot be reactivated or revoked again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRevision' }
+      responses:
+        '200':
+          description: Revoked metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenMetadata' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
 components:
   securitySchemes:
     Session: { type: apiKey, in: cookie, name: envshelf_session }
@@ -335,7 +454,7 @@ components:
             additionalProperties: false
             required: [code]
             properties:
-              code: { type: string, enum: [conflict] }
+              code: { type: string, enum: [conflict, name_taken, token_inactive, token_active] }
     E500:
       description: internal_error
       content:
@@ -461,3 +580,111 @@ components:
       required: [purpose]
       properties:
         purpose: { type: string, enum: [reveal, copy, edit], example: reveal }
+
+    TokenName:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: 1–128 Unicode code points and at most 512 UTF-8 bytes. Must not be blank or contain Unicode control characters. Exact spelling is preserved; uniqueness is global and case-sensitive.
+    TokenTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|\+00:00)$'
+      description: UTC RFC3339 timestamp with at most millisecond precision.
+      example: '2027-03-16T10:00:00.000Z'
+    TokenNullableTime:
+      oneOf:
+        - $ref: '#/components/schemas/TokenTime'
+        - type: 'null'
+      description: Null means no expiration or no revocation timestamp.
+    TokenStatus:
+      type: string
+      enum: [active, expired, revoked]
+    TokenMetadata:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+    TokenDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, collectionIds]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+          description: Sorted ascending.
+    TokenCreate:
+      type: object
+      additionalProperties: false
+      required: [name, expiresAt, collectionIds]
+      properties:
+        name: { $ref: '#/components/schemas/TokenName' }
+        expiresAt:
+          $ref: '#/components/schemas/TokenNullableTime'
+          description: Required. Null means never. Non-null must be strictly in the future when the write transaction begins.
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+    TokenCreated:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, token]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        token:
+          type: string
+          pattern: '^esat_[A-Za-z0-9_-]{43}$'
+          writeOnly: true
+          description: 32 random bytes encoded as unpadded Base64URL, prefixed esat_. Returned only in this successful create response.
+    TokenRevision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: { $ref: '#/components/schemas/ID' }
+    TokenPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      required: [revision]
+      properties:
+        revision: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+          description: Empty array removes all grants.
