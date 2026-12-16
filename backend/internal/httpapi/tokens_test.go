@@ -93,6 +93,7 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":1,"name":"Stale"}`, session, 409)
 
 	c.call("POST", "collections/2/copy", `{"folderId":1,"name":"prod-copy"}`, session, 200)
+	folderToken := createTestToken(c, session, "folder cascade", "null", "[2,3]")
 	detail = c.call("GET", fmt.Sprintf("tokens/%d", created.ID), "", session, 200).Body.String()
 	if !strings.Contains(detail, `"collectionIds":[1,2]`) {
 		t.Fatal("copy inherited token grant")
@@ -103,6 +104,9 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("DELETE", "folders/1", `{"collectionCount":2,"variableCount":0}`, session, 204)
 	c.expect(4, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
 	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", created.ID)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", folderToken.ID)
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", folderToken.ID)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", folderToken.ID)
 	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":4}`, session, 409)
 	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":4}`, session, 200)
 	c.expect(5, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
@@ -116,12 +120,23 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 		`{"name":"null grants","expiresAt":null,"collectionIds":null}`,
 		`{"name":"bad expiry","expiresAt":"2026-12-16T10:00:00.0000Z","collectionIds":[]}`,
 		`{"name":"bad offset","expiresAt":"2026-12-16T10:00:00+08:00","collectionIds":[]}`,
+		`{"name":"unknown offset","expiresAt":"2026-12-16T10:00:00-00:00","collectionIds":[]}`,
 		`{"name":"past","expiresAt":"2000-01-01T00:00:00Z","collectionIds":[]}`,
 		`{"name":"unknown","expiresAt":null,"collectionIds":[],"extra":1}`,
 		`{"name":"duplicate","name":"other","expiresAt":null,"collectionIds":[]}`,
+		`{"name":"wrong grant type","expiresAt":null,"collectionIds":[true]}`,
+		`{"name":"fractional grant","expiresAt":null,"collectionIds":[1.0]}`,
+		`{"name":"bad surrogate","expiresAt":null,"collectionIds":[]}`,
 	} {
 		c.call("POST", "tokens", body, session, 400)
 	}
+	c.call("POST", "tokens", `{"name":"trailing","expiresAt":null,"collectionIds":[]} {}`, session, 400)
+	c.call("POST", "tokens", `{"name":"bad surrogate \\ud800","expiresAt":null,"collectionIds":[]}`, session, 400)
+	invalidUTF8 := string([]byte{'{', '"', 'n', 'a', 'm', 'e', '"', ':', '"', 0xff, '"', '}'})
+	c.call("POST", "tokens", invalidUTF8, session, 400)
+	c.call("GET", "tokens?limit=1&limit=2", "", session, 400)
+	c.call("GET", "tokens/01", "", session, 400)
+	c.call("GET", "tokens/1?unknown=1", "", session, 400)
 	c.call("POST", "tokens", `{"name":"missing collection","expiresAt":null,"collectionIds":[999]}`, session, 404)
 	c.call("POST", "tokens", `{"name":"bad name","expiresAt":null,"collectionIds":[]}`, session, 200)
 }
