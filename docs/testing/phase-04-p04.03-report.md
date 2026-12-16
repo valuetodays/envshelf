@@ -1,16 +1,28 @@
 # P04.03 Compatible Dotenv verification
 
-Authorized 2026-12-16. Engineering evidence only. Owner EXP-04.03 and acceptance remain pending. Phase 04 and AC04 remain open. P04.04 is unauthorized.
+Authorized 2026-12-16. Owner-run EXP-04.03 completed on 2026-12-16 at commit `2540d0a0402b913e675a195a8561e278b194a405`; independent evidence is verified below. Final P04.03 acceptance remains pending explicit owner confirmation. Phase 04 and AC04 remain open. P04.04 is unauthorized.
 
 ## PR #2 review follow-up
 
-Final implementation HEAD `8fa5d8a354820db198f1f59a4f3d99b292625ead` triggered [push CI 49713465083](https://github.com/valuetodays/envshelf/actions/runs/49713465083) and [PR CI 49713471551](https://github.com/valuetodays/envshelf/actions/runs/49713471551). The subsequent report-only commit and its latest CI runs are recorded on [PR #2](https://github.com/valuetodays/envshelf/pull/2).
+Implementation HEAD `8fa5d8a354820db198f1f59a4f3d99b292625ead` passed [push CI 49713465083](https://github.com/valuetodays/envshelf/actions/runs/49713465083) and [PR CI 49713471551](https://github.com/valuetodays/envshelf/actions/runs/49713471551). The latest branch HEAD before this evidence update is `2540d0a0402b913e675a195a8561e278b194a405`; its [push CI 49713832958](https://github.com/valuetodays/envshelf/actions/runs/49713832958) and [PR CI 49713838875](https://github.com/valuetodays/envshelf/actions/runs/49713838875) both passed all jobs. PR #2 remains open and unmerged.
 
-TestSerializeDiagnosticLimit passed on Windows with 1,000 simultaneous five-error entries plus aggregate overflow, exactly 5,002 diagnostics, one more than the cap and 50,000 invalid values. The original 2,003-error assertion remains intact. Full Go tests, formatting, module verification, tidy diff, vet, build and native smoke passed again.
+TestSerializeDiagnosticLimit passed on Windows with 1,000 simultaneous five-error entries plus aggregate overflow: 5,002 diagnostics exactly fill the configured cap. The next diagnostic replaces the final slot with `DIAGNOSTICS_TRUNCATED`. The test also checks 50,000 invalid values. The original 2,003-error assertion remains intact. Full Go tests, formatting, module verification, tidy diff, vet, build and native smoke passed again.
 
 EXP-04.03 emits START and SUCCESS or FAILED. Both reports record RFC 3339 UTC start and end instants to milliseconds and total elapsed seconds measured with a monotonic clock through cleanup. A local missing-Docker failure-path test verified the two timestamps, nonnegative duration and absence of SUCCESS. Historical runs below predate this change. Original research maps remain unavailable here. CI uses the explicitly reconstructed corpus plus new synthetic probes. Inventorying historical files does not make them part of that corpus.
 
 [EXP-04.03 job 153139404226](https://github.com/valuetodays/envshelf/actions/runs/49713471551/job/153139404226) passed with START at `2026-12-16T03:51:45.039Z` and SUCCESS at `2026-12-16T03:53:32.820Z` (107.781 seconds). The new diagnostic limit test passed in 0.10 seconds. Both 30-second fuzz targets passed with 19,280 serializer and 458,247 parser executions. [Experiment files](https://github.com/valuetodays/envshelf/actions/runs/49713471551/artifacts/16960378321) include result.json and report.md.
+
+## Owner independent EXP-04.03 (2026-12-16)
+
+The owner ran `./tools/exp-04.03/run.sh` on the independent Linux amd64 VM `vm-peer1`, using source commit `2540d0a0402b913e675a195a8561e278b194a405`. The terminal transcript and uploaded evidence archive agree on START `2026-12-16T04:27:00.898Z`, SUCCESS `2026-12-16T04:29:18.824Z`, and monotonic duration `137.927 s` (wall-clock difference 137.926 s).
+
+- Runtime versions: Docker Engine 29.10.1; Compose 5.8.1; Go 1.26.12 linux/amd64; Node 24.24.0; npm 11.21.3; dotenv 18.0.10.
+- Both pinned image digests were pulled and inspected successfully. The runner recorded 58 commands; all 58 exit codes were zero.
+- `consumer-results.json`: 14 positive fixture groups × 7 observation modes = 98 exact comparisons. CON01–CON06 cover the six required consumer entrypoints; CON06env is the additional dotenv.config process-environment observation. Every comparison has zero missing, extra or changed keys/values.
+- The Go suite passed, including the six rejected fixture maps and serializer/parser tests. FuzzSerialize passed 1,460,709 executions (95 new interesting inputs); FuzzParse passed 1,160,739 executions (89 new interesting inputs). No failure or minimized reproducer was recorded.
+- All seven files listed in `sha256.txt` matched their SHA-256 digests. Uploaded archive SHA-256: `9634740b8e8bccb08ec868ddcb5829e3329f4dad1c962ccf734e1a8d65d7798e`.
+
+The manifest explicitly records provenance `Reconstructed + synthetic` and an empty historical inventory. This run therefore verifies the committed reconstructed/synthetic corpus; it does not claim byte-identical replay of the unavailable original RES-04.02 fixtures. The uploaded archive is retained as owner-supplied evidence for this review.
 
 ## Baseline and scope
 
@@ -40,7 +52,7 @@ go test ./backend/internal/dotenv -run '^$' -fuzz '^FuzzParse$' -fuzztime 15s -p
 
 ## Consumer evidence
 
-Run `./tools/exp-04.03/run.sh` once on the independent Linux amd64 host. Preserve the complete output directory and tested SHA for owner review. See [runner instructions](../../tools/exp-04.03/README.md), [expected maps](../../tools/exp-04.03/fixtures.py) and [hashes](../../tools/exp-04.03/reconstructed.json). The expected-map hashes come from the independent definitions. Output hashes freeze the Windows production serializer results for subsequent comparison.
+See the owner-run evidence above and [runner instructions](../../tools/exp-04.03/README.md), [expected maps](../../tools/exp-04.03/fixtures.py) and [hashes](../../tools/exp-04.03/reconstructed.json). The expected-map hashes come from the independent definitions. Output hashes freeze the production serializer results for comparison.
 
 Repository history and accessible local files contained no original RES-04.02 raw corpus. C01–10 and N01 are **Reconstructed** from the [research tables](../research/res-04.02-dotenv-serialization-research.md). C01 covers V01–37 except V28/29/34/35, which form N01. Historical 33/37 and 9/10 observations remain separate. No byte-identical historical replay claimed. The runner inventories old directories read-only and checks recognized SHA-256 lists. It never executes recovered scripts.
 
