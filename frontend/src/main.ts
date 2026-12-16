@@ -62,7 +62,7 @@ const i18n = createI18n({
       errors: {
         conflict: 'Name or key already used, or counts changed. Refresh and retry.',
         not_found: 'Item no longer available. Refresh and retry.',
-        limit_exceeded: 'A configured limit was exceeded. Check the maximum size and item count.'
+        limit_exceeded: 'A configured limit was exceeded. Check the maximum size and item count.',
         invalid_input: 'The request is malformed or too large. Check your input and try again.',
         invalid_username: 'Invalid username. @:nameHint',
         current_password: 'Incorrect current password.',
