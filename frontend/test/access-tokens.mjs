@@ -72,7 +72,7 @@ export async function accessTokens(page, lan) {
   await page.locator('[data-testid="token-secret-dialog"]').waitFor({ state: 'hidden' })
   assert.ok(!(await page.content()).includes(secret))
 
-  await section.locator('select').selectOption('active')
+  await section.locator('.token-toolbar select').selectOption('active')
   const row = section.locator('article').filter({ hasText: 'browser-token' })
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
@@ -151,7 +151,7 @@ export async function accessTokens(page, lan) {
   console.log('TOK_SECRET ' + sessionSecret)
   assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(sessionSecret), 'session-loss credential format mismatch')
   await page.context().clearCookies()
-  await section.locator('select').evaluate(element => {
+  await section.locator('.token-toolbar select').evaluate(element => {
     const select = element
     select.value = 'active'
     select.dispatchEvent(new Event('change', { bubbles: true }))
