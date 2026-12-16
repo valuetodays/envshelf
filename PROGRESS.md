@@ -21,7 +21,7 @@ Phase 01 through 03 implementation sections describe current behavior. Later sec
 | 01 — foundations | Owner accepted, all 15 criteria evidenced |
 | 02 — users | Owner accepted; all 14 criteria evidenced, final manual checks and hosted CI passed |
 | 03 — core collections | Owner accepted; all 14 criteria evidenced, seven independent experiments complete |
-| 04 — import/export and tokens | RES-04.01–06 complete; P04.01 and P04.02 accepted (including EXP-04.01/02); P04.03 formally accepted and closed on 2026-12-16 after owner EXP-04.03 PASS; P04.04 authorized, implementation pending; P04.05+ unauthorized; Phase 04 gate AC04 remains open |
+| 04 — import/export and tokens | RES-04.01–06 complete; P04.01 and P04.02 accepted (including EXP-04.01/02); P04.03 formally accepted and closed on 2026-12-16 after owner EXP-04.03 PASS; P04.04 implemented; independent EXP-04.04 and owner acceptance pending; P04.05+ unauthorized; Phase 04 gate AC04 remains open |
 | 05 — operations | Not started |
 | 06 — UX | Not started |
 | 07 — quality | Not started |
