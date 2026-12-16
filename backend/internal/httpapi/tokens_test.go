@@ -40,6 +40,20 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("POST", "folders/1/collections", `{"name":"prod"}`, session, 200)
 
 	created := createTestToken(c, session, "Build Token", "null", "[1,2]")
+	var createMetadata string
+	if err := c.db.QueryRow("SELECT metadata FROM activity_events WHERE action='access_token.create' AND target_id=?", created.ID).Scan(&createMetadata); err != nil {
+		t.Fatal(err)
+	}
+	var createChange struct {
+		Revision int64
+		Grants   int64
+	}
+	if err := json.Unmarshal([]byte(createMetadata), &createChange); err != nil || createChange.Revision != 1 || createChange.Grants != 2 {
+		t.Fatal("create audit metadata mismatch", err, createMetadata)
+	}
+	if strings.Contains(createMetadata, created.Token) || strings.Contains(createMetadata, "prod") || strings.Contains(createMetadata, "dev") {
+		t.Fatal("audit metadata contains credential or raw collection information")
+	}
 	if created.ID < 1 || created.Revision != 1 || created.Status != "active" || created.CollectionCount != 2 {
 		t.Fatalf("unexpected create metadata: %+v", created)
 	}
@@ -120,6 +134,17 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", folderToken.ID)
 	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", folderToken.ID)
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", folderToken.ID)
+	var cascadeMetadata string
+	if err := c.db.QueryRow("SELECT metadata FROM activity_events WHERE action='access_token.update' AND target_id=?", folderToken.ID).Scan(&cascadeMetadata); err != nil {
+		t.Fatal(err)
+	}
+	var cascadeChange struct {
+		Revision int64
+		Grants   int64
+	}
+	if err := json.Unmarshal([]byte(cascadeMetadata), &cascadeChange); err != nil || cascadeChange.Revision != 2 || cascadeChange.Grants != 0 {
+		t.Fatal("folder cascade audit metadata mismatch", err, cascadeMetadata)
+	}
 	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", moveToken.ID)
 	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", moveToken.ID)
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", moveToken.ID)
