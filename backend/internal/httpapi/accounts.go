@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"github.com/valuetodays/envshelf/backend/internal/core"
 	"io"
 	"mime"
 	"net"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -27,7 +29,18 @@ type credentials struct {
 // encoding/json silently replaces unpaired UTF-16 escapes with U+FFFD.
 // Reject those requests so a credential cannot change during decoding.
 func validSurrogates(body []byte) bool {
+	return validSurrogatesContext(context.Background(), body)
+}
+
+func validSurrogatesContext(ctx context.Context, body []byte) bool {
+	nextCheck := 0
 	for i := 0; i+1 < len(body); i++ {
+		if i >= nextCheck {
+			if ctx.Err() != nil {
+				return false
+			}
+			nextCheck = i + 65536
+		}
 		if body[i] != '\\' {
 			continue
 		}
@@ -118,6 +131,9 @@ type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
 func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler {
 	mux := http.NewServeMux()
+	imports := newImports(s, cipher)
+	mux.HandleFunc("POST /api/v1/collections/{id}/import/preview", imports.handler(origin, false))
+	mux.HandleFunc("POST /api/v1/collections/{id}/import/apply", imports.handler(origin, true))
 	secure := strings.HasPrefix(origin, "https://")
 	route := func(pattern string, fn endpoint) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +252,13 @@ func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
+			// Prevent ServeMux from redirecting noncanonical import POSTs.
+			clean := path.Clean(r.URL.Path)
+			if r.Method == "POST" && strings.HasPrefix(clean, "/api/v1/collections/") && (strings.HasSuffix(clean, "/import/preview") || strings.HasSuffix(clean, "/import/apply")) && clean != r.URL.EscapedPath() {
+				w.Header().Set("Content-Type", "application/json")
+				sendError(w, auth.ErrInvalid)
+				return
+			}
 			mux.ServeHTTP(w, r)
 			return
 		}

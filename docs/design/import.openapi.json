@@ -1,0 +1,679 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EnvShelf dotenv import",
+    "version": "1",
+    "description": "Exact Host/Origin and enabled cookie session first. Canonical positive decimal ID, literal path, no query. Two shared slots. Single application/json media type. Body up to 67108864 bytes including chunked. Recheck session after upload. Reject duplicate, extra or missing fields, null, invalid UTF-8 or surrogate escapes and trailing JSON. Check decoded size, then Apply credential and bindings, then parse. Check session again under transaction, then expiry, target, revision and final capacity. Responses are no-store. After transport loss refresh and preview again. Never automatically retry Apply."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "Session": []
+    }
+  ],
+  "paths": {
+    "/collections/{id}/import/preview": {
+      "post": {
+        "operationId": "importPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only masked plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_input"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/collections/{id}/import/apply": {
+      "post": {
+        "operationId": "importApply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed change or no-op",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Apply"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "envshelf_session"
+      }
+    },
+    "schemas": {
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "merge_overwrite",
+          "merge_skip",
+          "replace_all"
+        ]
+      },
+      "PreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "content"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "content": {
+            "type": "string",
+            "description": "Up to 8388608 decoded UTF-8 bytes. Empty string is valid. Send exactly the same text on Apply."
+          }
+        }
+      },
+      "ApplyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "content",
+          "previewToken"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "content": {
+            "type": "string",
+            "description": "Up to 8388608 decoded UTF-8 bytes. Empty string is valid. Send exactly the same text on Apply."
+          },
+          "previewToken": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^espt_[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "added",
+          "updated",
+          "deleted",
+          "unchanged",
+          "skipped",
+          "retained",
+          "beforeCount",
+          "afterCount"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "updated": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "deleted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "retained": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "beforeCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "afterCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "action"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "added",
+              "updated",
+              "deleted",
+              "unchanged",
+              "skipped",
+              "retained"
+            ]
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collectionId",
+          "revision",
+          "mode",
+          "previewToken",
+          "expiresAt",
+          "hasChanges",
+          "summary",
+          "items"
+        ],
+        "properties": {
+          "collectionId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "previewToken": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^espt_[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, 900 seconds after issue."
+          },
+          "hasChanges": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 2000,
+            "description": "Union in ascending ASCII key order.",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          }
+        }
+      },
+      "Apply": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collectionId",
+          "revisionBefore",
+          "revisionAfter",
+          "changed",
+          "summary"
+        ],
+        "properties": {
+          "collectionId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "revisionBefore": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "revisionAfter": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        }
+      },
+      "Diagnostic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "line"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]+$"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "firstDefinedLine": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Validation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "details",
+          "truncated",
+          "incomplete"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "import_validation_failed"
+            ]
+          },
+          "details": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "incomplete": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "responses": {
+      "E400": {
+        "description": "invalid_input, invalid_preview_token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "invalid_input",
+                    "invalid_preview_token"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E401": {
+        "description": "invalid_session",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "invalid_session"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E403": {
+        "description": "forbidden",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "forbidden"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E404": {
+        "description": "not_found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "not_found"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E409": {
+        "description": "preview_expired, preview_mismatch, revision_conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "preview_expired",
+                    "preview_mismatch",
+                    "revision_conflict"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E413": {
+        "description": "payload_too_large",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "payload_too_large"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E422": {
+        "description": "collection_limit_exceeded or invalid dotenv",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "collection_limit_exceeded"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "E500": {
+        "description": "internal_error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "internal_error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "E503": {
+        "description": "import_busy",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "import_busy"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

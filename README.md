@@ -2,9 +2,9 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.02 strict dotenv parser was formally accepted and closed on 2026-12-15 after technical review, PAR01–PAR16 verification, owner-run EXP-04.02 and successful Ubuntu/Windows CI. See the [final P04.02 acceptance record](docs/testing/phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole remains open. P04.03 was explicitly authorized on 2026-12-16 and is implemented with automated engineering evidence; see the [P04.03 engineering kickoff](docs/tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized.
+P04.02 strict dotenv parser was formally accepted and closed on 2026-12-15 after technical review, PAR01–PAR16 verification, owner-run EXP-04.02 and successful Ubuntu/Windows CI. See the [final P04.02 acceptance record](docs/testing/phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole remains open. P04.03 was explicitly authorized on 2026-12-16 and is implemented with automated engineering evidence; see the [P04.03 engineering kickoff](docs/tasks/p04.03-serializer-kickoff.md). P04.04 implementation, technical review, hosted CI and owner-run independent EXP-04.04 are complete; formal owner acceptance remains pending. P04.05 and later increments remain unauthorized.
 
-See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and [one-command experiment](tools/exp-04.03/README.md). Independent owner EXP-04.03 passed and P04.03 was formally accepted on 2026-12-16. Phase 04 / AC04 remains open; P04.04 is unauthorized. Application export is unavailable.
+See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and [one-command experiment](tools/exp-04.03/README.md). Independent owner EXP-04.03 passed and P04.03 was formally accepted on 2026-12-16. Phase 04 / AC04 remains open; P04.04 import implementation, technical review, hosted CI and owner-run independent EXP-04.04 are complete; formal owner acceptance remains pending. Application export is unavailable.
 
 Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This intermediate build refuses service startup with an enabled whitelist. HTTP enforcement and token operations are pending. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
@@ -132,7 +132,15 @@ Search filters keys locally. Select visible rows and use Delete selected for one
 
 For a Phase 02 or 03 upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to schema 004. Databases already upgraded by withdrawn build e52eedb are rejected as newer. There is no automatic downgrade. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
 
-Dotenv operations, access tokens, the activity viewer and backup/restore commands remain future work.
+### Import dotenv
+
+Select a collection and choose **Import dotenv**. Paste text or open a local UTF-8 file, then choose **Preview**. Merge & Overwrite updates matching keys. Merge & Skip keeps existing values. Replace All removes missing keys and requires confirmation of the deletion count. Empty input clears the collection only in Replace All. The preview lists keys and actions. The editor still contains the original text. Comments never become remarks.
+
+Files preserve a leading BOM, CRLF and Unicode. Paste preserves what the browser delivers, but the clipboard or OS may normalize line endings beforehand. Files are read locally and their contents are sent as JSON. Use HTTPS. Input is limited to 8 MiB and 1,000 assignments. A collection holds up to 1,000 variables and 1 MiB of values, with 65,536 bytes per value.
+
+Choose **Apply import** after reviewing changes. A preview expires after 15 minutes or a server restart. Changes to collection variables require a fresh preview. If the result is unknown, inspect the refreshed collection before previewing and confirming again. There is no automatic retry. Close the dialog to discard the draft. This clears application references without guaranteeing physical memory erasure.
+
+See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Export, access tokens, the activity viewer and backup/restore commands remain future work.
 
 ## Stack
 
@@ -165,7 +173,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 04 task — P04.02 accepted; P04.03 authorized](docs/tasks/phase-04-dotenv-tokens-security.md)
 - [P04.03 Compatible Dotenv Serializer engineering kickoff](docs/tasks/p04.03-serializer-kickoff.md)
 - [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
-- [Current execution gate — P04.03 authorized; later increments await authorization](PROGRESS.md#next-gate)
+- [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
+- [Current execution gate — P04.04 owner acceptance](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)

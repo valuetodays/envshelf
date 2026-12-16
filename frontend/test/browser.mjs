@@ -32,15 +32,24 @@ const env = {
   ENVSHELF_PASSWORD: password,
 }
 delete env.ENVSHELF_MASTER_KEY_FILE
-const server = spawn(binary, ['serve'], { env, windowsHide: true })
-const ended = once(server, 'exit')
+let server = spawn(binary, ['serve'], { env, windowsHide: true })
+let ended = once(server, 'exit')
 let stderr = ''
 server.stderr.on('data', chunk => { stderr += chunk })
+async function restart() {
+  server.kill()
+  await ended
+  server = spawn(binary, ['serve'], { env, windowsHide: true })
+  ended = once(server, 'exit')
+  server.stderr.on('data', chunk => { stderr += chunk })
+  await Promise.race([once(server.stdout, 'data'), ended.then(() => assert.fail('Restart failed'))])
+}
 let browser
 let proxy
 try {
   await Promise.race([once(server.stdout, 'data'), ended.then(() => assert.fail('Startup failed'))])
-  const options = { channel: 'chrome' }
+  const options = process.env.ENVSHELF_EXP_CHROME === '1'
+    ? { executablePath: chromium.executablePath() } : { channel: 'chrome' }
   if (lan) {
     // Route only the test origin to the private listener. Keep Chrome's Host and Origin intact.
     proxy = createProxy((req, res) => {
@@ -61,6 +70,7 @@ try {
     options.proxy = { server: 'http://127.0.0.1:' + proxy.address().port }
   }
   browser = await chromium.launch(options)
+  console.log('Chrome version ' + browser.version())
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   const errors = []
   page.on('pageerror', error => errors.push(error.name))
@@ -161,7 +171,7 @@ try {
   await login('first', password)
   await page.reload()
   await visible('Welcome, first')
-  await workspace(page, lan, paste, () => login('first', password))
+  await workspace(page, lan, paste, () => login('first', password), restart)
   await click('Settings')
   await visible('Protected')
   const protectedRow = page.locator('article').filter({ hasText: 'Protected' })
@@ -238,7 +248,7 @@ try {
   await visible('Welcome, owner')
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
-  assert.ok(stderr === (lan ? warning : ''), 'Unexpected startup diagnostics')
+  assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')
   console.log('Chrome account, directory, session and layout checks passed for ' + origin)
 } finally {
   await browser?.close()

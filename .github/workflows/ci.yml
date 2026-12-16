@@ -36,6 +36,21 @@ jobs:
           path: local-reports/exp403*
           if-no-files-found: error
 
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./tools/exp-04.04/run.sh
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: exp-04.04
+          path: local-reports/exp404*.tar.gz
+          if-no-files-found: error
+
   verify:
     strategy:
       fail-fast: false
