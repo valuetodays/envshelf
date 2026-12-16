@@ -230,7 +230,6 @@ func TestTokenRowCapacity(t *testing.T) {
 	c.call("POST", "tokens", `{"name":"over capacity","expiresAt":null,"collectionIds":[]}`, session, 400)
 }
 
-
 func TestTokenNameValidationAndCaseSensitivity(t *testing.T) {
 	c := api(t, lan)
 	session := c.login(loginBody, nil)
