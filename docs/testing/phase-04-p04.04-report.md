@@ -1,10 +1,13 @@
 # P04.04 import engineering report
 
-2026-12-16 · Engineering verification, ChatGPT technical review, hosted CI and owner-run independent EXP-04.04 are complete. Formal owner acceptance and PR merge remain pending. Phase 04 / AC04 remains open. No P04.05 work.
+2026-12-16 · P04.04 formally owner-accepted and merged. Engineering verification, ChatGPT technical review, hosted CI and owner-run independent EXP-04.04 passed. PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`; post-merge main CI 49766102908 passed all four jobs. P04.05 Access Token management was explicitly authorized. Phase 04 / AC04 remains open.
 
 ## Revisions and verification
 
 Branch `codex/p04-04-kickoff` began at `0cec9b3854f1a0e482dedcceecb3b0f98c5bf0e5`. The remote main preflight found `00a98e490e8793286cbb1cae42acde7575c3fd22` with [successful CI](https://github.com/valuetodays/envshelf/actions/runs/49720989694). No migrations changed. The two POST operations are defined in the [OpenAPI contract](../design/import.openapi.json). The [task](../tasks/phase-04-dotenv-tokens-security.md) and confirmed product decisions are unchanged.
+
+- PR #3 merged on 2026-12-16 at `6836f10a54c290d73620971322e05d0f3c39087d`. Migration files 001–004 were unchanged.
+- Post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) completed successfully; all four jobs passed: Ubuntu verification, Windows verification, import suite and consumer suite.
 
 - [First hosted run](https://github.com/valuetodays/envshelf/actions/runs/49744386288) at `11abaf0f9340ed52f54b07e472c68f7b3b439514` passed all four jobs. [Initial experiment archive](https://github.com/valuetodays/envshelf/actions/runs/49744386288/artifacts/16972893820). The largest observed RSS was 528,308 KiB on chunked rejection. A full bytes.Buffer could double while checking EOF. The follow-up hides ReaderFrom from io.Copy so only actual bytes grow the buffer. It also adds session revocation during upload, a real keep-alive deadline check, Chrome process restart and direct schema checks.
 - Tested code `f6af4b2649f15603b8fda593cdf4b10c9419a467` · [hosted verification](https://github.com/valuetodays/envshelf/actions/runs/49745290608). All four jobs passed. The [Ubuntu job](https://github.com/valuetodays/envshelf/actions/runs/49745290608/job/153243336373) runs Linux race detection and Docker recreation in addition to shared checks. The [Windows job](https://github.com/valuetodays/envshelf/actions/runs/49745290608/job/153243336777), [six-consumer and fuzz suite](https://github.com/valuetodays/envshelf/actions/runs/49745290608/job/153243336847) and import lab passed.
@@ -96,6 +99,8 @@ VmRSS was sampled from `/proc` every 5 ms. Values below are the highest observed
 
 The overall observed peak was `584,140 KiB` (`570.4 MiB`) during the second decoded-size rejection. The process was reused across scenarios and retained Go heap pages; the second-round baselines therefore include memory retained from earlier cases. This is not a steady-state deployment footprint or a hard memory bound. The owner chose to complete functional acceptance first and defer larger-capacity and memory-scaling research to a separate future study; no RSS threshold is imposed on P04.04.
 
-## Owner acceptance gate
+## Final owner acceptance and merge
 
-Owner-run independent EXP-04.04 passed with the archive and measurements recorded above. ChatGPT technical review found no blocking implementation defects, and the final hosted CI runs passed 4/4 jobs each. The remaining gate is the owner's explicit formal acceptance and authorization to merge PR #3. Keep the PR unmerged and do not start P04.05 until that authorization is given. Phase 04 / AC04 remains open.
+The owner formally accepted P04.04 on 2026-12-16 after reviewing the implementation, technical review, hosted CI and independent EXP-04.04 result. The owner authorized merge; PR #3 was merged into main at `6836f10a54c290d73620971322e05d0f3c39087d`. Post-merge main CI [49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) completed successfully with all four jobs passing. P04.04 is closed.
+
+The owner explicitly authorized P04.05 Access Token management on 2026-12-16. Its implementation is not included in this report; see the [P04.05 engineering kickoff](../tasks/p04.05-token-kickoff.md). P04.06–P04.08 remain unauthorized. Phase 04 / AC04 remains open; no Phase 04 closure is inferred from P04.04 acceptance.
