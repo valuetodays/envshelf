@@ -24,6 +24,12 @@ The owner ran `./tools/exp-04.03/run.sh` on the independent Linux amd64 VM `vm-p
 
 The manifest explicitly records provenance `Reconstructed + synthetic` and an empty historical inventory. This run therefore verifies the committed reconstructed/synthetic corpus; it does not claim byte-identical replay of the unavailable original RES-04.02 fixtures. The uploaded archive was provided as owner-supplied evidence for this review.
 
+## Formal owner acceptance (2026-12-16)
+
+The owner explicitly confirmed acceptance after reviewing the uploaded independent EXP-04.03 archive and its verified results. Acceptance covers P04.03 SER01–SER16 and the serializer-level RT evidence applicable to this increment. The independent run used source commit `2540d0a0402b913e675a195a8561e278b194a405`; the uploaded archive SHA-256 is recorded above.
+
+This acceptance closes P04.03 only. It does not close Phase 04 / AC04, accept later application-level import/export criteria, or authorize P04.04. RT06 (browser download/Copy All/API integration) and full application-level round-trip remain assigned to the later integration work as already stated in the matrix.
+
 ## Baseline and scope
 
 Fetched main was `0b17e40d314fa58fbfb10329aaf3d511bbc64f92`, identical to the specified baseline. Main [CI](https://github.com/valuetodays/envshelf/actions/runs/49524141635) passed. Kickoff HEAD was `c1e8d58e2c20dc6eef272fdd68d195c2989126cd`. P04.02 closure stands. No parser, migrations, storage, HTTP or UI changes.
