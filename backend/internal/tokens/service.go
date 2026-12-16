@@ -73,7 +73,7 @@ type Metadata struct {
 	Name            string  "json:\"name\""
 	Status          string  "json:\"status\""
 	Revision        int64   "json:\"revision\""
-	CollectionCount int64  "json:\"collectionCount\""
+	CollectionCount int64   "json:\"collectionCount\""
 	CreatedAt       string  "json:\"createdAt\""
 	UpdatedAt       string  "json:\"updatedAt\""
 	ExpiresAt       *string "json:\"expiresAt\""
