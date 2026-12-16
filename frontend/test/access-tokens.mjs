@@ -69,7 +69,7 @@ export async function accessTokens(page, lan) {
     assert.ok(await page.evaluate(() => navigator.clipboard.readText()) === secret, 'clipboard did not receive the created credential')
   }
   await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await page.locator('[data-testid="token-secret-dialog"]').waitFor({ state: 'hidden' })
   assert.ok(!(await page.content()).includes(secret))
 
   await section.locator('select').selectOption('active')
@@ -130,8 +130,8 @@ export async function accessTokens(page, lan) {
   }, tokenID)
   assert.equal(external, 200)
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
-  await dialog.getByLabel('Token name').waitFor({ state: 'hidden' })
-  dialog = page.getByRole('dialog')
+  await page.locator('[data-testid="token-editor-dialog"]').waitFor({ state: 'hidden' })
+  dialog = page.locator('[data-testid="token-detail-dialog"]')
   await dialog.getByRole('heading', { name: 'external-change', exact: true }).waitFor()
   await dialog.getByRole('alert').filter({ hasText: 'This token changed elsewhere.' }).waitFor()
 
@@ -140,7 +140,7 @@ export async function accessTokens(page, lan) {
   await dialog.getByText('Revoked', { exact: true }).waitFor()
   page.once('dialog', prompt => prompt.accept())
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
-  await dialog.waitFor({ state: 'hidden' })
+  await page.locator('[data-testid="token-detail-dialog"]').waitFor({ state: 'hidden' })
 
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')

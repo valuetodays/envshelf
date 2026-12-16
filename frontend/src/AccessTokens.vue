@@ -511,7 +511,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <dialog ref="editorDialog" class="token-dialog" @cancel.prevent="!busy && clearEditor()">
+  <dialog ref="editorDialog" data-testid="token-editor-dialog" class="token-dialog" @cancel.prevent="!busy && clearEditor()">
     <form @submit.prevent="save">
       <h2>{{ mode === 'create' ? t('tokens.createTitle') : t('tokens.editTitle') }}</h2>
       <label>
@@ -555,7 +555,7 @@ onBeforeUnmount(() => {
     </form>
   </dialog>
 
-  <dialog ref="detailDialog" class="token-dialog" @cancel.prevent="clearDetail()">
+  <dialog ref="detailDialog" data-testid="token-detail-dialog" class="token-dialog" @cancel.prevent="clearDetail()">
     <template v-if="detail">
       <div class="row">
         <h2>{{ detail.name }}</h2>
@@ -594,7 +594,7 @@ onBeforeUnmount(() => {
     </template>
   </dialog>
 
-  <dialog ref="secretDialog" class="token-dialog" @cancel.prevent="clearSecret()">
+  <dialog ref="secretDialog" data-testid="token-secret-dialog" class="token-dialog" @cancel.prevent="clearSecret()">
     <h2>{{ t('tokens.secretTitle') }}</h2>
     <p>{{ t('tokens.secretWarning') }}</p>
     <textarea :value="secret" readonly rows="3" aria-label="One-time access token" @focus="selectSecret" />
