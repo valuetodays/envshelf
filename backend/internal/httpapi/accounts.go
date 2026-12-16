@@ -118,6 +118,9 @@ type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
 func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler {
 	mux := http.NewServeMux()
+	imports := newImports(s, cipher)
+	mux.HandleFunc("POST /api/v1/collections/{id}/import/preview", imports.handler(origin, false))
+	mux.HandleFunc("POST /api/v1/collections/{id}/import/apply", imports.handler(origin, true))
 	secure := strings.HasPrefix(origin, "https://")
 	route := func(pattern string, fn endpoint) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {

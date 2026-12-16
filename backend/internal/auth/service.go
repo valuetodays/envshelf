@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -137,17 +138,20 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 // Validate the session and execute the operation under the same lock. A revoked
 // session cannot continue a previously authorized write after a reset.
 func (s *Service) Authorized(token string, fn func(*sql.Tx, User, int64) error) error {
+	return s.AuthorizedContext(context.Background(), token, fn)
+}
+func (s *Service) AuthorizedContext(ctx context.Context, token string, fn func(*sql.Tx, User, int64) error) error {
 	if len(token) != 43 {
 		return ErrSession
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var actor User
 	now := s.now().UnixMilli()
-	err = tx.QueryRow(`SELECT u.id,u.username,u.enabled FROM users u JOIN sessions s ON s.user_id=u.id
+	err = tx.QueryRowContext(ctx, `SELECT u.id,u.username,u.enabled FROM users u JOIN sessions s ON s.user_id=u.id
  WHERE s.digest=? AND s.expires_at>? AND u.enabled=?`, digest(token), now, true).Scan(&actor.ID, &actor.Username, &actor.Enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSession

@@ -30,6 +30,7 @@ type Event struct {
 type Metadata interface{ allowed(string) bool }
 type Import struct {
 	Mode                                         string
+	RevisionBefore, Unchanged, Retained          int64
 	Revision, Created, Updated, Deleted, Skipped int64
 }
 
