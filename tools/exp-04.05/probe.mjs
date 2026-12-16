@@ -123,6 +123,7 @@ try {
     collectionIds: [collection.id],
   })
   secrets.push(first.token)
+  console.log('TOK_SECRET ' + first.token)
   assert.match(first.token, /^esat_[A-Za-z0-9_-]{43}$/)
   assert.equal(Buffer.from(first.token.slice(5), 'base64url').length, 32)
   assert.equal(digest(first.token).length, 64)
@@ -139,6 +140,7 @@ try {
     collectionIds: [collection.id],
   })
   secrets.push(second.token)
+  console.log('TOK_SECRET ' + second.token)
   await call('/api/v1/tokens/' + first.id + '/revoke', 'POST', { revision: 1 })
   const secondDetail = await call('/api/v1/tokens/' + second.id)
   assert.equal(secondDetail.status, 'active')
@@ -168,6 +170,7 @@ try {
     collectionIds: [],
   })
   secrets.push(persistent.token)
+  console.log('TOK_SECRET ' + persistent.token)
   assertNoSecretOnDisk(secrets)
   assert.equal(logs.includes(persistent.token), false)
   await stop()
@@ -189,9 +192,6 @@ try {
   assert.ok(bytes.includes(Buffer.from('access_token.create')))
   assert.ok(bytes.includes(Buffer.from('access_token.revoke')))
   assert.ok(bytes.includes(Buffer.from('access_token.delete')))
-  for (const secret of secrets) {
-    console.log('TOK_SECRET ' + secret)
-  }
   console.log('TOK ' + JSON.stringify({
     credentialFormat: true,
     entropyBytes: 32,

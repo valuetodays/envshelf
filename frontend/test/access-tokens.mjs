@@ -38,7 +38,8 @@ export async function accessTokens(page, lan) {
   dialog = page.getByRole('dialog')
   await dialog.getByText('This secret is shown only once. Copy it and store it in a secure secret manager. EnvShelf cannot retrieve it later.').waitFor()
   const secret = await dialog.locator('textarea').inputValue()
-  assert.match(secret, /^esat_[A-Za-z0-9_-]{43}$/)
+  console.log('TOK_SECRET ' + secret)
+  assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(secret), 'created credential format mismatch')
   assert.equal(secret.length, 48)
   assert.deepEqual(await page.evaluate(async () => [
     localStorage.length,
@@ -58,7 +59,7 @@ export async function accessTokens(page, lan) {
     ])
   } else {
     await dialog.getByText('Copied to clipboard.', { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), secret)
+    assert.ok(await page.evaluate(() => navigator.clipboard.readText()) === secret, 'clipboard did not receive the created credential')
   }
   await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
@@ -137,7 +138,8 @@ export async function accessTokens(page, lan) {
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')
   const sessionSecret = await dialog.locator('textarea').inputValue()
-  assert.match(sessionSecret, /^esat_[A-Za-z0-9_-]{43}$/)
+  console.log('TOK_SECRET ' + sessionSecret)
+  assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(sessionSecret), 'session-loss credential format mismatch')
   await page.context().clearCookies()
   await section.locator('select').evaluate(element => {
     const select = element

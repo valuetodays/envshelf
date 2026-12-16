@@ -50,10 +50,15 @@ def call(*cmd, cwd=None):
         if line.startswith(("TOK ", "Chrome ", "--- FAIL")):
             print(line, flush=True)
     if proc.returncode:
-        if cmd[:2] == ("docker", "build"):
-            for line in proc.stdout.splitlines()[-12:]:
-                if "ERROR" in line and "http" not in line and "@" not in line:
-                    print(line[:240])
+        safe_output = proc.stdout
+        for secret in secret_markers:
+            safe_output = safe_output.replace(secret, "[REDACTED]")
+        failure_lines = [line[:400] for line in safe_output.splitlines() if not line.startswith("TOK_SECRET ")]
+        result["failure"] = {"command": list(cmd), "lines": failure_lines[-100:]}
+        with (out / "commands.log").open("a") as log:
+            print("FAILURE OUTPUT", json.dumps(list(cmd)), *failure_lines[-100:], sep="\\n", file=log)
+        for line in failure_lines[-100:]:
+            print(line, flush=True)
         raise RuntimeError("command failed")
     return proc.stdout.strip()
 
