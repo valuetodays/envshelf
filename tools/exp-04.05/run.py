@@ -35,8 +35,8 @@ def call(*cmd, cwd=None):
     # Only retain allowlisted output. Browser and transport exceptions may carry cookies.
     lines = []
     for line in proc.stdout.splitlines():
-        if line.startswith("TOK_SECRET "):
-            secret_markers.append(line[len("TOK_SECRET "):])
+        if "TOK_SECRET " in line:
+            secret_markers.append(line.split("TOK_SECRET ", 1)[1].strip())
             continue
         if re.match(r"^(TOK |Chrome version |Chrome account|Chrome Access Token|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
             lines.append(line)
