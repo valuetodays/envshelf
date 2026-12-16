@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized on 2026-12-16; implementation and engineering checks are complete. See [P04.03 engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized on 2026-12-16; implementation, engineering checks and independent owner EXP-04.03 are complete. Final acceptance remains pending. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -51,22 +51,22 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| SER01 | UTF-8/no BOM/LF | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER02 | ASCII sorting/determinism | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER03 | Empty map/value | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER04 | Unquoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER05 | Single-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER06 | Double-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER07 | Whitespace/Unicode boundaries | [Engineering PASS — TestSerializeBoundaries](phase-04-p04.03-report.md#automated-evidence) |
-| SER08 | Hash/dollar/backslash combinations | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER09 | Multiline and adjacent record integrity | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence) |
-| SER10 | Incompatible key | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence) |
-| SER11 | Incompatible value | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence) |
-| SER12 | Whole rejection and safe all-key diagnostics | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence) |
-| SER13 | Maximum capacity | [Engineering PASS — TestSerializeCapacity](phase-04-p04.03-report.md#automated-evidence) |
-| SER14 | All six real pinned consumers | [Engineering PASS — CON01–06](phase-04-p04.03-report.md#consumer-evidence) |
-| SER15 | Exact parser/serializer round-trip | [Engineering PASS — checkExport](phase-04-p04.03-report.md#automated-evidence) |
-| SER16 | Fuzz deterministic output and round-trip | [Engineering PASS — FuzzSerialize](phase-04-p04.03-report.md#automated-evidence) |
+| SER01 | UTF-8/no BOM/LF | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER02 | ASCII sorting/determinism | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER03 | Empty map/value | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER04 | Unquoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER05 | Single-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER06 | Double-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER07 | Whitespace/Unicode boundaries | [Engineering PASS — TestSerializeBoundaries](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER08 | Hash/dollar/backslash combinations | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER09 | Multiline and adjacent record integrity | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER10 | Incompatible key | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER11 | Incompatible value | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER12 | Whole rejection and safe all-key diagnostics | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER13 | Maximum capacity | [Engineering PASS — TestSerializeCapacity](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER14 | All six real pinned consumers | [Engineering PASS — CON01–06](phase-04-p04.03-report.md#consumer-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER15 | Exact parser/serializer round-trip | [Engineering PASS — checkExport](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
+| SER16 | Fuzz deterministic output and round-trip | [Engineering PASS — FuzzSerialize](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md) |
 
 ## API — P04.04
 
@@ -170,13 +170,13 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 | ID | Requirement | Initial status |
 | --- | --- | --- |
-| RT01 | Exact key set on re-import into separate collection | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
-| RT02 | Exact UTF-8 value bytes | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
-| RT03 | Re-export identical bytes and SHA-256 | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
-| RT04 | Maximum capacity collection round-trip | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
-| RT05 | Empty collection round-trip | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
+| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
+| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
 | RT06 | Download, Copy All, API content agrees | Pending |
-| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer verified](phase-04-p04.03-report.md#automated-evidence), integrated checks pending |
+| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md#owner-independent-exp-04.03-2026-12-16), integrated checks pending |
 
 ## Independent experiments
 
