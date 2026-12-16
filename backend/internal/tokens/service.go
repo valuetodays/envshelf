@@ -261,12 +261,9 @@ func (s *Service) List(ctx context.Context, session string, query Query) ([]Meta
 		}
 		defer rows.Close()
 		for rows.Next() {
-			value, err := readStored(rows)
-			if err != nil {
-				return err
-			}
+			var value stored
 			var grants int64
-			if err := rows.Scan(&grants); err != nil {
+			if err := rows.Scan(&value.id, &value.name, &value.expires, &value.revoked, &value.created, &value.updated, &value.revision, &grants); err != nil {
 				return err
 			}
 			result = append(result, metadata(value, now, grants))
@@ -473,14 +470,20 @@ func (s *Service) Patch(ctx context.Context, session string, id int64, input Pat
 		if err := replaceGrants(ctx, tx, id, before, after, now); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE access_tokens SET name=?,expires_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?", nextName, expiry(func() *int64 {
-			if nextExpiry.Valid {
-				v := nextExpiry.Int64
-				return &v
-			}
-			return nil
-		}()), now, id, input.Revision); err != nil {
+		var nextExpiryValue any
+		if nextExpiry.Valid {
+			nextExpiryValue = nextExpiry.Int64
+		}
+		updated, err := tx.ExecContext(ctx, "UPDATE access_tokens SET name=?,expires_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?", nextName, nextExpiryValue, now, id, input.Revision)
+		if err != nil {
 			return err
+		}
+		affectedRows, err := updated.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affectedRows != 1 {
+			return ErrConflict
 		}
 		nextRevision := value.revision + 1
 		if err := writeAudit(tx, actor, now, source, "access_token.update", id, len(after), nextRevision, int64(len(after))); err != nil {
