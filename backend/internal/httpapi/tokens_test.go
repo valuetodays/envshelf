@@ -93,7 +93,20 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":1,"name":"Stale"}`, session, 409)
 
 	c.call("POST", "collections/2/copy", `{"folderId":1,"name":"prod-copy"}`, session, 200)
-	folderToken := createTestToken(c, session, "folder cascade", "null", "[2,3]")
+	copiedDetail := c.call("GET", fmt.Sprintf("tokens/%d", created.ID), "", session, 200).Body.String()
+	if !strings.Contains(copiedDetail, `"collectionIds":[1,2]`) {
+		t.Fatal("copy unexpectedly inherited an explicit token grant")
+	}
+	c.call("POST", "folders", `{"name":"Destination"}`, session, 200)
+	c.call("POST", "folders/2/collections", `{"name":"move-source"}`, session, 200)
+	moveToken := createTestToken(c, session, "move-preserves-grant", "null", "[4]")
+	c.call("PATCH", "collections/4", `{"name":"renamed-only"}`, session, 204)
+	c.call("PATCH", "collections/4", `{"folderId":1}`, session, 204)
+	moveDetail := c.call("GET", fmt.Sprintf("tokens/%d", moveToken.ID), "", session, 200).Body.String()
+	if !strings.Contains(moveDetail, `"collectionIds":[4]`) {
+		t.Fatal("rename or move changed an explicit collection grant")
+	}
+	folderToken := createTestToken(c, session, "folder cascade", "null", "[2,3,4]")
 	detail = c.call("GET", fmt.Sprintf("tokens/%d", created.ID), "", session, 200).Body.String()
 	if !strings.Contains(detail, `"collectionIds":[1,2]`) {
 		t.Fatal("copy inherited token grant")
@@ -101,12 +114,15 @@ func TestTokenLifecycleAndCascade(t *testing.T) {
 	c.call("DELETE", "collections/1", `{"variableCount":0}`, session, 204)
 	c.expect(3, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
 	c.expect(1, "SELECT count(*) FROM access_token_grants WHERE token_id=?", created.ID)
-	c.call("DELETE", "folders/1", `{"collectionCount":2,"variableCount":0}`, session, 204)
+	c.call("DELETE", "folders/1", `{"collectionCount":3,"variableCount":0}`, session, 204)
 	c.expect(4, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
 	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", created.ID)
 	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", folderToken.ID)
 	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", folderToken.ID)
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", folderToken.ID)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", moveToken.ID)
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", moveToken.ID)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", moveToken.ID)
 	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":4}`, session, 409)
 	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":4}`, session, 200)
 	c.expect(5, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
