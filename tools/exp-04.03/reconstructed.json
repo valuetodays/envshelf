@@ -1,0 +1,100 @@
+{
+  "fixtures": {
+    "Adjacent": {
+      "dotenv_sha256": "634145a798d16a45996cc4c254cae4b362d5420343c4e5943a08bebb8ac793dd",
+      "expected_sha256": "4cb1c379585616baa18d79120b3b8a62a20877bffa901f53b197c528d1c48555",
+      "reject": false
+    },
+    "C01": {
+      "dotenv_sha256": "2d507124652d3ae37fb27fd0bd269d562afdee55450ce4be9d6189224781cb9e",
+      "expected_sha256": "5ecd65fb4716e95e081eecac07a9d6f4e5a961a055abf10a52d5ac6001436c76",
+      "reject": false
+    },
+    "C02": {
+      "dotenv_sha256": "54a30ffcd7663abb32e61329ab0a1fb3db78d6c5b906151e2d4f5efeeab38638",
+      "expected_sha256": "c649de7677cd760611c1d35818a79fd1f2fed2bb3a00019fc65a1b56c79a3d46",
+      "reject": false
+    },
+    "C03": {
+      "dotenv_sha256": "63bbb4a8125c83992a507898839215848055200d4b8972b3fc158eca9f1daec1",
+      "expected_sha256": "7f426605cd2deb6e2eb9622f17f02fd398ef7b47b5888adf2e981f8de32bb564",
+      "reject": false
+    },
+    "C04": {
+      "dotenv_sha256": "15b19c9f1f2f9f323139d9c4e6fa161993563c1acf340ffef4d48a92f2aec2f8",
+      "expected_sha256": "8bd2c4ab9cfac548fb78e6d1a57dcb0cff37f362ba59a737d2a93b89a0fce2d2",
+      "reject": false
+    },
+    "C05": {
+      "dotenv_sha256": "855f8ecc0b2711b3e77bd41260ec647c4aa44bc717f83e1563761ee1c8231d00",
+      "expected_sha256": "4a2f98b48cbf68059e4227e8b5d28f81e85a9bb12dc0a24a8202cb6d9674e360",
+      "reject": false
+    },
+    "C06": {
+      "dotenv_sha256": "a62306b43034abae685473f9eb604dfc0fc1bb447d7e600ab978163f61b93b31",
+      "expected_sha256": "b59e7d517e2cd686fe1935b813994f687d9a730e0825e2c0ed841f41d5bdefd9",
+      "reject": false
+    },
+    "C07": {
+      "dotenv_sha256": "b514cff44851822042f30a15844f5a49eff4a744eb9d3526864eb98846cc6c98",
+      "expected_sha256": "e2f8db596b2ca466cd048a095b0e59e2623db64bdbab6b5300cdc37a213a8c22",
+      "reject": false
+    },
+    "C08": {
+      "dotenv_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "reject": false
+    },
+    "C09": {
+      "expected_sha256": "d415301c3eecd42311d014b2ad2463e0de0907e0cc04766d20fcc699ae6ebb2e",
+      "reject": true
+    },
+    "C10": {
+      "dotenv_sha256": "86fbade9dc6a91605253337fbdf0e1a64509979184e538fdf1290e700a912ae9",
+      "expected_sha256": "994c6f66e5a28513ed29ed00c8f6bec743a1e5438e156cce2c5bdeb833ab446f",
+      "reject": false
+    },
+    "Count": {
+      "expected_sha256": "a39c08b1f1c960b8c42f3b74b2650985b087fa2c04ad08ddd7e06c1674bee144",
+      "reject": true
+    },
+    "Mixed": {
+      "expected_sha256": "7b9e0303af5e03850446784536c372fa5bed9a68b2ec258757f91f8acc38a137",
+      "reject": true
+    },
+    "N01": {
+      "expected_sha256": "da0babdc1c81864b265b3f097fdd05fe681789af9d90e0119fbf3319f4bc8e6d",
+      "reject": true
+    },
+    "Random": {
+      "dotenv_sha256": "73e103486e1d2f043cddc01a724d9b18e406de9f65eb871b18b587069e4e4136",
+      "expected_sha256": "ee2fd70cfa13e439b5d55ee6cc75401cce8b6936638261bd19a6927b30b91119",
+      "reject": false
+    },
+    "Runtime": {
+      "dotenv_sha256": "6c848280c8ac5abf1c2a9f2b3eb4c760d4101d1bcb79db470365b7e5c26df153",
+      "expected_sha256": "e328cf10c6e0ea87ecf7384b7f806c0629021a6a1af265dee3e872fad2c1f933",
+      "reject": false
+    },
+    "Separators": {
+      "dotenv_sha256": "a6996b2740a96052df7bbd5fc1e984aec32b3db2ec7a9af241538e1d6492418d",
+      "expected_sha256": "734314ec294d85eb99efc73e55ba36cc61c920ea74b19c5f481113f48961a460",
+      "reject": false
+    },
+    "Size": {
+      "expected_sha256": "3b7e9639217fa650d52fcf2c76638768b313cc526b4f35268089a32f3bcee342",
+      "reject": true
+    },
+    "Space": {
+      "dotenv_sha256": "454d3745a8ba2bb44a1b3d9fa7275404ccb25e66b29e0cbf6f776b557c3bc0d3",
+      "expected_sha256": "ad39e0a7902ff11cab2b5884f98e9a0b9ab386147ebdaafc659473fc798b6304",
+      "reject": false
+    },
+    "Total": {
+      "expected_sha256": "317b7c67aa582e868b21d8964140ab4e63e1c3eb7c56d3c22fc9eb3e2d722074",
+      "reject": true
+    }
+  },
+  "historical": {},
+  "provenance": "Reconstructed + synthetic"
+}

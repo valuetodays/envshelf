@@ -1,0 +1,49 @@
+package dotenv
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"math/rand"
+	"os"
+	"slices"
+	"testing"
+)
+
+func TestConsumerMaps(t *testing.T) {
+	var cases map[string]struct {
+		Expected map[string]string
+		Reject   bool
+	}
+	b, err := os.ReadFile("cases.json")
+	if err != nil || json.Unmarshal(b, &cases) != nil || len(cases) == 0 {
+		t.Fatal("invalid fixture file")
+	}
+	for id, c := range cases {
+		t.Run(id, func(t *testing.T) {
+			raw, errs := checkExport(t, c.Expected)
+			if c.Reject != (len(errs) > 0) {
+				t.Fatalf("rejection mismatch %v", errs)
+			}
+			if c.Reject {
+				t.Log(errs)
+				return
+			}
+			keys := slices.Sorted(maps.Keys(c.Expected))
+			rand.New(rand.NewSource(403)).Shuffle(len(keys), func(i, j int) {
+				keys[i], keys[j] = keys[j], keys[i]
+			})
+			shuffled := map[string]string{}
+			for _, k := range keys {
+				shuffled[k] = c.Expected[k]
+			}
+			result, problems := Serialize(shuffled)
+			if len(problems) > 0 || !bytes.Equal(result, raw) {
+				t.Fatal("shuffled bytes")
+			}
+			if err := os.WriteFile(id+".env", raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

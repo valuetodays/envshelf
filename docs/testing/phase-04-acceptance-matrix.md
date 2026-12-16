@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 and later increments are not started and are not authorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). Phase 04 as a whole and gate AC04 remain open. P04.03 was explicitly owner-authorized and formally owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03. This closes P04.03 only; Phase 04 / AC04 remains open. See [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 and later increments remain unauthorized. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -45,28 +45,28 @@ Status: P04.01 and P04.02 are accepted at their respective increment gates; P04.
 
 ### P04.02 final acceptance
 
-P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementation is `11e41f451d6892ed84f465970d675f901de07c24`. PAR01–PAR15 passed Windows automated tests and the owner's independent Ubuntu Docker fixed-fixture experiment; PAR16 passed the separate 30-second Windows FuzzParse run. Final hosted CI [Run 49522115629](https://github.com/valuetodays/envshelf/actions/runs/49522115629) passed Ubuntu 24.04 and Windows 2025 on documentation-closure commit `fea5b0f488672ceca05c67e7bc39cf72107db318`; Linux race detection and Docker build/recreation passed on Ubuntu. This closes P04.02 only. Phase 04 and gate AC04 remain open; P04.03 is pending and not authorized.
+P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementation is `11e41f451d6892ed84f465970d675f901de07c24`. PAR01–PAR15 passed Windows automated tests and the owner's independent Ubuntu Docker fixed-fixture experiment; PAR16 passed the separate 30-second Windows FuzzParse run. Final hosted CI [Run 49522115629](https://github.com/valuetodays/envshelf/actions/runs/49522115629) passed Ubuntu 24.04 and Windows 2025 on documentation-closure commit `fea5b0f488672ceca05c67e7bc39cf72107db318`; Linux race detection and Docker build/recreation passed on Ubuntu. This closes P04.02 only. Phase 04 and gate AC04 remain open. The owner subsequently authorized P04.03 on 2026-12-16; implementation follows [the P04.03 kickoff](../tasks/p04.03-serializer-kickoff.md).
 
 ## SER — P04.03
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| SER01 | UTF-8/no BOM/LF | Pending |
-| SER02 | ASCII sorting/determinism | Pending |
-| SER03 | Empty map/value | Pending |
-| SER04 | Unquoted candidate | Pending |
-| SER05 | Single-quoted candidate | Pending |
-| SER06 | Double-quoted candidate | Pending |
-| SER07 | Whitespace/Unicode boundaries | Pending |
-| SER08 | Hash/dollar/backslash combinations | Pending |
-| SER09 | Multiline and adjacent record integrity | Pending |
-| SER10 | Incompatible key | Pending |
-| SER11 | Incompatible value | Pending |
-| SER12 | Whole rejection and safe all-key diagnostics | Pending |
-| SER13 | Maximum capacity | Pending |
-| SER14 | All six real pinned consumers | Pending |
-| SER15 | Exact parser/serializer round-trip | Pending |
-| SER16 | Fuzz deterministic output and round-trip | Pending |
+| SER01 | UTF-8/no BOM/LF | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER02 | ASCII sorting/determinism | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER03 | Empty map/value | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER04 | Unquoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER05 | Single-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER06 | Double-quoted candidate | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER07 | Whitespace/Unicode boundaries | [Engineering PASS — TestSerializeBoundaries](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER08 | Hash/dollar/backslash combinations | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER09 | Multiline and adjacent record integrity | [Engineering PASS — TestSerializeBytes](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER10 | Incompatible key | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER11 | Incompatible value | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER12 | Whole rejection and safe all-key diagnostics | [Engineering PASS — TestSerializeReject](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER13 | Maximum capacity | [Engineering PASS — TestSerializeCapacity](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER14 | All six real pinned consumers | [Engineering PASS — CON01–06](phase-04-p04.03-report.md#consumer-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER15 | Exact parser/serializer round-trip | [Engineering PASS — checkExport](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
+| SER16 | Fuzz deterministic output and round-trip | [Engineering PASS — FuzzSerialize](phase-04-p04.03-report.md#automated-evidence); [Owner EXP-04.03 PASS](phase-04-p04.03-report.md); Owner accepted 2026-12-16 |
 
 ## API — P04.04
 
@@ -170,13 +170,13 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 
 | ID | Requirement | Initial status |
 | --- | --- | --- |
-| RT01 | Exact key set on re-import into separate collection | Pending |
-| RT02 | Exact UTF-8 value bytes | Pending |
-| RT03 | Re-export identical bytes and SHA-256 | Pending |
-| RT04 | Maximum capacity collection round-trip | Pending |
-| RT05 | Empty collection round-trip | Pending |
+| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
 | RT06 | Download, Copy All, API content agrees | Pending |
-| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | Pending |
+| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
 
 ## Independent experiments
 
@@ -184,7 +184,7 @@ P04.02 was formally accepted and closed on 2026-12-15. The reviewed implementati
 | --- | --- |
 | EXP-04.01 | Passed on vm-peer1, see [owner evidence](phase-04-p04.01-report.md). Database upgrade on independent stopped-source volume copy; before/after safe SQL snapshots, key verification, schema/integrity, user/session and ciphertext comparisons. Fresh/002/003 engineering fixtures, actual source upgrade evidence. |
 | EXP-04.02 | [Owner Verified / PASS](phase-04-p04.02-report.md#owner-run-exp-0402) on 2026-12-15, Ubuntu VM x86_64 / Docker linux/amd64, pinned Go 1.26.12 Alpine image, network disabled and read-only repository mount. PAR01–PAR15 fixed fixtures passed (0.079s, exit 0); exact HEAD, image digest, command and environment are recorded in the report. PAR16 is separate Windows FuzzParse evidence. P04.02 final acceptance is recorded in the report. |
-| EXP-04.03 | Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
+| EXP-04.03 | Owner pending. [Engineering evidence](phase-04-p04.03-report.md#consumer-evidence). Actual pinned six consumers, accepted/rejected corpus, full limits, SHA-256, deterministic output and re-import; save versions, manifests and raw synthetic evidence. |
 | EXP-04.04 | Browser/API preview and modes, identity/remark/envelope persistence, revision conflicts, empty/no-op, state cleanup; engineering fault evidence reviewed. |
 | EXP-04.05 | Token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, rotation, cascade and stale edit. |
 | EXP-04.06 | Actual browser download/clipboard, curl and consumers, both auth modes, denied export and no partial replacement, RT01–07. |

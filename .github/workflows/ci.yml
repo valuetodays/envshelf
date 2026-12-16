@@ -4,6 +4,38 @@ permissions:
   contents: read
 
 jobs:
+  consumers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pin Docker on disposable Ubuntu runner
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64
+          fetch() {
+            curl -fsSL --retry 3 "$base/${1}_${2}-1~ubuntu.24.04~noble_amd64.deb" -o "$1.deb"
+            echo "$3  $1.deb" | sha256sum -c -
+            dpkg-deb -x "$1.deb" pinned
+          }
+          fetch docker-ce 29.10.1 79d7738aaf80901e4f7670d6307aaf140602838190d95c401e3d81de2e2e3b49
+          fetch docker-ce-cli 29.10.1 0d5ea2fbce633569e771faa9af8c983721b7403a4096e3c7e9f98287de316574
+          fetch docker-compose-plugin 5.8.1 9929835b00e60dadf2e8e7b843c2cd3fc3920cc3ea7148db4d1f15c9287eae10
+          sudo install pinned/usr/bin/dockerd "$(command -v dockerd)"
+          sudo install pinned/usr/bin/docker /usr/local/bin/docker
+          install -D pinned/usr/libexec/docker/cli-plugins/docker-compose ~/.docker/cli-plugins/docker-compose
+          sudo systemctl restart docker
+          docker compose version
+      - run: ./tools/exp-04.03/run.sh
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: always()
+        with:
+          name: exp-04.03
+          path: local-reports/exp403*
+          if-no-files-found: error
+
   verify:
     strategy:
       fail-fast: false
