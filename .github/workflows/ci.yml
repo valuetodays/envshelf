@@ -83,6 +83,7 @@ jobs:
         run: |
           go mod verify
           go mod tidy -diff
+          gofmt -d backend/internal/httpapi/tokens_test.go
           gofmt -l backend
           test -z "$(gofmt -l backend)"
           go vet ./...
