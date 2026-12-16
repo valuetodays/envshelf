@@ -116,6 +116,47 @@ func TestInactiveTokenCascadeAndConcurrentRevisionConflicts(t *testing.T) {
 		t.Fatalf("concurrent revision outcomes: success=%d conflict=%d", successes, conflicts)
 	}
 	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", active.ID)
+
+	raceStatuses := make(chan int, 2)
+	wait.Add(2)
+	go func() {
+		defer wait.Done()
+		body := `{"revision":2,"name":"race-with-cascade"}`
+		raceStatuses <- rawTokenCall(c, "PATCH", fmt.Sprintf("tokens/%d", active.ID), body, session)
+	}()
+	go func() {
+		defer wait.Done()
+		raceStatuses <- rawTokenCall(c, "DELETE", "collections/2", `{"variableCount":0}`, session)
+	}()
+	wait.Wait()
+	close(raceStatuses)
+	patchStatus := 0
+	deleteStatus := 0
+	for status := range raceStatuses {
+		if status == http.StatusNoContent {
+			deleteStatus++
+		} else {
+			patchStatus = status
+		}
+	}
+	if deleteStatus != 1 || (patchStatus != http.StatusOK && patchStatus != http.StatusConflict) {
+		t.Fatalf("patch/cascade race outcomes: patch=%d deleteCount=%d", patchStatus, deleteStatus)
+	}
+	var finalRevision int64
+	if err := c.db.QueryRow("SELECT revision FROM access_tokens WHERE id=?", active.ID).Scan(&finalRevision); err != nil {
+		t.Fatal(err)
+	}
+	if finalRevision != 3 && finalRevision != 4 {
+		t.Fatalf("unexpected revision after patch/cascade race: %d", finalRevision)
+	}
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", active.ID)
+	var updateEvents int64
+	if err := c.db.QueryRow("SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", active.ID).Scan(&updateEvents); err != nil {
+		t.Fatal(err)
+	}
+	if updateEvents != finalRevision-1 {
+		t.Fatalf("revision/audit mismatch after cascade race: revision=%d updates=%d", finalRevision, updateEvents)
+	}
 }
 
 func TestTokenGrantAndCommitFailuresRollback(t *testing.T) {
@@ -124,11 +165,23 @@ func TestTokenGrantAndCommitFailuresRollback(t *testing.T) {
 	c.call("POST", "folders", `{"name":"Failure injection"}`, session, 200)
 	c.call("POST", "folders/1/collections", `{"name":"grant"}`, session, 200)
 
+	c.exec("CREATE TRIGGER deny_token_insert BEFORE INSERT ON access_tokens BEGIN SELECT RAISE(ABORT,'deny'); END")
+	c.call("POST", "tokens", `{"name":"insert rollback","expiresAt":null,"collectionIds":[]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.create'")
+	c.exec("DROP TRIGGER deny_token_insert")
+
 	c.exec("CREATE TRIGGER deny_token_grant BEFORE INSERT ON access_token_grants BEGIN SELECT RAISE(ABORT,'deny'); END")
 	c.call("POST", "tokens", `{"name":"grant rollback","expiresAt":null,"collectionIds":[1]}`, session, 500)
 	c.expect(0, "SELECT count(*) FROM access_tokens")
 	c.expect(0, "SELECT count(*) FROM access_token_grants")
 	c.exec("DROP TRIGGER deny_token_grant")
+
+	c.exec("CREATE TRIGGER deny_token_audit BEFORE INSERT ON activity_events WHEN NEW.action='access_token.create' BEGIN SELECT RAISE(ABORT,'deny'); END")
+	c.call("POST", "tokens", `{"name":"audit rollback","expiresAt":null,"collectionIds":[]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.create'")
+	c.exec("DROP TRIGGER deny_token_audit")
 
 	c.exec("CREATE TABLE token_commit_guard(parent_id INTEGER REFERENCES folders(id) DEFERRABLE INITIALLY DEFERRED) STRICT")
 	c.exec("CREATE TRIGGER token_commit_failure AFTER INSERT ON activity_events WHEN NEW.action='access_token.create' BEGIN INSERT INTO token_commit_guard(parent_id) VALUES(999999); END")
