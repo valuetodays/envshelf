@@ -1,0 +1,231 @@
+package httpapi
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type tokenResponse struct {
+	ID              int64   "json:\"id\""
+	Name            string  "json:\"name\""
+	Status          string  "json:\"status\""
+	Revision        int64   "json:\"revision\""
+	CollectionCount int64   "json:\"collectionCount\""
+	Token           string  "json:\"token\""
+}
+
+func createTestToken(c client, cookie *http.Cookie, name string, expiry string, ids string) tokenResponse {
+	c.t.Helper()
+	body := fmt.Sprintf("{\"name\":%q,\"expiresAt\":%s,\"collectionIds\":%s}", name, expiry, ids)
+	response := c.call("POST", "tokens", body, cookie, http.StatusOK)
+	var result tokenResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		c.t.Fatal(err)
+	}
+	return result
+}
+
+func TestTokenLifecycleAndCascade(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Token folder"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"dev"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"prod"}`, session, 200)
+
+	created := createTestToken(c, session, "Build Token", "null", "[1,2]")
+	if created.ID < 1 || created.Revision != 1 || created.Status != "active" || created.CollectionCount != 2 {
+		t.Fatalf("unexpected create metadata: %+v", created)
+	}
+	if !strings.HasPrefix(created.Token, "esat_") || len(created.Token) != 48 {
+		t.Fatal("credential format")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(created.Token, "esat_"))
+	if err != nil || len(raw) != 32 {
+		t.Fatal("credential entropy encoding")
+	}
+	hash := sha256.Sum256([]byte(created.Token))
+	var stored []byte
+	if err := c.db.QueryRow("SELECT token_hash FROM access_tokens WHERE id=?", created.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(stored, hash[:]) {
+		t.Fatal("stored digest does not match full credential")
+	}
+	var persisted int
+	if err := c.db.QueryRow("SELECT count(*) FROM access_tokens WHERE instr(CAST(token_hash AS TEXT),?)>0", created.Token).Scan(&persisted); err != nil || persisted != 0 {
+		t.Fatal("plaintext persisted")
+	}
+
+	detail := c.call("GET", fmt.Sprintf("tokens/%d", created.ID), "", session, 200).Body.String()
+	if strings.Contains(detail, created.Token) || !strings.Contains(detail, `"collectionIds":[1,2]`) {
+		t.Fatal("detail response disclosed credential or omitted grants")
+	}
+	list := c.call("GET", "tokens?status=active&limit=100&offset=0", "", session, 200).Body.String()
+	if strings.Contains(list, created.Token) || !strings.Contains(list, `"id":1`) {
+		t.Fatal("list response")
+	}
+	c.call("GET", "tokens", "", nil, 401, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+created.Token)
+	})
+	c.call("GET", "tokens", "", session, 400, func(r *http.Request) {
+		r.URL.RawQuery = "unknown=1"
+	})
+
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":1,"name":"Renamed Token"}`, session, 200)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
+	beforeAudit := 0
+	if err := c.db.QueryRow("SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", created.ID).Scan(&beforeAudit); err != nil {
+		t.Fatal(err)
+	}
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":2,"name":"Renamed Token"}`, session, 200)
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
+	afterAudit := 0
+	if err := c.db.QueryRow("SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", created.ID).Scan(&afterAudit); err != nil || afterAudit != beforeAudit {
+		t.Fatal("no-op patch wrote audit")
+	}
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":1,"name":"Stale"}`, session, 409)
+
+	c.call("POST", "collections/2/copy", `{"folderId":1,"name":"prod-copy"}`, session, 200)
+	detail = c.call("GET", fmt.Sprintf("tokens/%d", created.ID), "", session, 200).Body.String()
+	if !strings.Contains(detail, `"collectionIds":[1,2]`) {
+		t.Fatal("copy inherited token grant")
+	}
+	c.call("DELETE", "collections/1", `{"variableCount":0}`, session, 204)
+	c.expect(3, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
+	c.expect(1, "SELECT count(*) FROM access_token_grants WHERE token_id=?", created.ID)
+	c.call("DELETE", "folders/1", `{"collectionCount":2,"variableCount":0}`, session, 204)
+	c.expect(4, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", created.ID)
+	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":4}`, session, 409)
+	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":4}`, session, 200)
+	c.expect(5, "SELECT revision FROM access_tokens WHERE id=?", created.ID)
+	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":5}`, session, 409)
+	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":5}`, session, 204)
+	c.expect(0, "SELECT count(*) FROM access_tokens WHERE id=?", created.ID)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='access_token.delete' AND target_id=?", created.ID)
+
+	for _, body := range []string{
+		`{"name":"duplicate grants","expiresAt":null,"collectionIds":[1,1]}`,
+		`{"name":"null grants","expiresAt":null,"collectionIds":null}`,
+		`{"name":"bad expiry","expiresAt":"2026-12-16T10:00:00.0000Z","collectionIds":[]}`,
+		`{"name":"bad offset","expiresAt":"2026-12-16T10:00:00+08:00","collectionIds":[]}`,
+		`{"name":"past","expiresAt":"2000-01-01T00:00:00Z","collectionIds":[]}`,
+		`{"name":"unknown","expiresAt":null,"collectionIds":[],"extra":1}`,
+		`{"name":"duplicate","name":"other","expiresAt":null,"collectionIds":[]}`,
+	} {
+		c.call("POST", "tokens", body, session, 400)
+	}
+	c.call("POST", "tokens", `{"name":"missing collection","expiresAt":null,"collectionIds":[999]}`, session, 404)
+	c.call("POST", "tokens", `{"name":"bad name","expiresAt":null,"collectionIds":[]}`, session, 200)
+}
+
+func TestTokenExpiredLifecycleAndAtomicAudit(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	future := time.Now().UTC().Add(24 * time.Hour).Format("2006-01-02T15:04:05.000Z")
+	created := createTestToken(c, session, "Expiring", `"`+future+`"`, "[]")
+	c.exec("UPDATE access_tokens SET expires_at=? WHERE id=?", time.Now().Add(-time.Second).UnixMilli(), created.ID)
+	list := c.call("GET", "tokens?status=expired", "", session, 200).Body.String()
+	if !strings.Contains(list, `"status":"expired"`) {
+		t.Fatal("expiry status")
+	}
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":1,"name":"Expired renamed"}`, session, 200)
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":2,"expiresAt":null}`, session, 409)
+	c.call("PATCH", fmt.Sprintf("tokens/%d", created.ID), `{"revision":2,"collectionIds":[]}`, session, 409)
+	c.call("POST", fmt.Sprintf("tokens/%d/revoke", created.ID), `{"revision":2}`, session, 200)
+	c.call("DELETE", fmt.Sprintf("tokens/%d", created.ID), `{"revision":3}`, session, 204)
+
+	c.exec("CREATE TRIGGER deny_token_audit BEFORE INSERT ON activity_events WHEN NEW.action='access_token.create' BEGIN SELECT RAISE(ABORT,'deny'); END")
+	before := 0
+	if err := c.db.QueryRow("SELECT count(*) FROM access_tokens").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	c.call("POST", "tokens", `{"name":"audit rollback","expiresAt":null,"collectionIds":[]}`, session, 500)
+	after := 0
+	if err := c.db.QueryRow("SELECT count(*) FROM access_tokens").Scan(&after); err != nil || after != before {
+		t.Fatal("token create survived failed audit")
+	}
+	c.exec("DROP TRIGGER deny_token_audit")
+	c.exec("CREATE TRIGGER deny_token_insert BEFORE INSERT ON access_tokens BEGIN SELECT RAISE(ABORT,'deny'); END")
+	c.call("POST", "tokens", `{"name":"insert rollback","expiresAt":null,"collectionIds":[]}`, session, 500)
+	c.exec("DROP TRIGGER deny_token_insert")
+
+	oversized := strings.Repeat(" ", (1<<20)+1)
+	c.call("POST", "tokens", oversized, session, 400)
+}
+
+func TestTokenCapacityAndPagination(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Capacity"}`, session, 200)
+
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 1001; i++ {
+		if _, err := tx.Exec("INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(1,?,?,?)", fmt.Sprintf("c-%04d", i), 1, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int, 1000)
+	for i := range ids {
+		ids[i] = i + 1
+	}
+	rawIDs, err := json.Marshal(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf("{\"name\":\"max grants\",\"expiresAt\":null,\"collectionIds\":%s}", rawIDs)
+	created := c.call("POST", "tokens", body, session, 200)
+	var result tokenResponse
+	if err := json.Unmarshal(created.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.CollectionCount != 1000 {
+		t.Fatal("maximum grant count")
+	}
+	tooMany := append(ids, 1001)
+	rawTooMany, _ := json.Marshal(tooMany)
+	c.call("POST", "tokens", fmt.Sprintf("{\"name\":\"too many grants\",\"expiresAt\":null,\"collectionIds\":%s}", rawTooMany), session, 400)
+	page1 := c.call("GET", "tokens?limit=1&offset=0", "", session, 200).Body.String()
+	page2 := c.call("GET", "tokens?limit=1&offset=1", "", session, 200).Body.String()
+	if page1 == page2 || !strings.Contains(page1, `"id":1`) {
+		t.Fatal("stable ID pagination")
+	}
+	c.call("GET", "tokens?limit=201", "", session, 400)
+	c.call("GET", "tokens?limit=01", "", session, 400)
+	c.call("GET", "tokens?status=unknown", "", session, 400)
+}
+
+func TestTokenRowCapacity(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 1000; i++ {
+		hash := make([]byte, 32)
+		hash[0] = byte(i)
+		hash[1] = byte(i >> 8)
+		hash[2] = byte(i >> 16)
+		if _, err := tx.Exec("INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at,revision) VALUES(?,?,NULL,NULL,1,1,1)", fmt.Sprintf("seed-%04d", i), hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	c.call("POST", "tokens", `{"name":"over capacity","expiresAt":null,"collectionIds":[]}`, session, 400)
+}

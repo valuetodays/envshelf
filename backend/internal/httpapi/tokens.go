@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/tokens"
