@@ -1,6 +1,6 @@
 # P04.03 Compatible Dotenv verification
 
-Authorized 2026-12-16. Owner-run EXP-04.03 completed on 2026-12-16 at commit `2540d0a0402b913e675a195a8561e278b194a405`; independent evidence is verified below. P04.03 was formally accepted by the owner on 2026-12-16 after review of the independent EXP-04.03 evidence. P04.03 is closed; Phase 04 and AC04 remain open. P04.04 is unauthorized. Phase 04 and AC04 remain open. P04.04 is unauthorized.
+Authorized and formally accepted by the owner on 2026-12-16 after independent EXP-04.03 PASS. The owner-run experiment used source commit `2540d0a0402b913e675a195a8561e278b194a405`; its evidence is recorded below. P04.03 is closed. Phase 04 / AC04 remains open, and P04.04 is unauthorized.
 
 ## PR #2 review follow-up
 
