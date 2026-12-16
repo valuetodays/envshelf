@@ -13,12 +13,12 @@ import (
 )
 
 type tokenResponse struct {
-	ID              int64   "json:\"id\""
-	Name            string  "json:\"name\""
-	Status          string  "json:\"status\""
-	Revision        int64   "json:\"revision\""
-	CollectionCount int64   "json:\"collectionCount\""
-	Token           string  "json:\"token\""
+	ID              int64  "json:\"id\""
+	Name            string "json:\"name\""
+	Status          string "json:\"status\""
+	Revision        int64  "json:\"revision\""
+	CollectionCount int64  "json:\"collectionCount\""
+	Token           string "json:\"token\""
 }
 
 func createTestToken(c client, cookie *http.Cookie, name string, expiry string, ids string) tokenResponse {

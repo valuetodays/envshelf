@@ -69,15 +69,15 @@ type PatchInput struct {
 }
 
 type Metadata struct {
-	ID             int64   "json:\"id\""
-	Name           string  "json:\"name\""
-	Status         string  "json:\"status\""
-	Revision       int64   "json:\"revision\""
+	ID              int64   "json:\"id\""
+	Name            string  "json:\"name\""
+	Status          string  "json:\"status\""
+	Revision        int64   "json:\"revision\""
 	CollectionCount int64  "json:\"collectionCount\""
-	CreatedAt      string  "json:\"createdAt\""
-	UpdatedAt      string  "json:\"updatedAt\""
-	ExpiresAt      *string "json:\"expiresAt\""
-	RevokedAt      *string "json:\"revokedAt\""
+	CreatedAt       string  "json:\"createdAt\""
+	UpdatedAt       string  "json:\"updatedAt\""
+	ExpiresAt       *string "json:\"expiresAt\""
+	RevokedAt       *string "json:\"revokedAt\""
 }
 
 type Detail struct {
@@ -144,15 +144,15 @@ func statusAt(value stored, now int64) string {
 
 func metadata(value stored, now int64, grants int64) Metadata {
 	return Metadata{
-		ID: value.id,
-		Name: value.name,
-		Status: statusAt(value, now),
-		Revision: value.revision,
+		ID:              value.id,
+		Name:            value.name,
+		Status:          statusAt(value, now),
+		Revision:        value.revision,
 		CollectionCount: grants,
-		CreatedAt: timeText(value.created),
-		UpdatedAt: timeText(value.updated),
-		ExpiresAt: optionalTime(value.expires),
-		RevokedAt: optionalTime(value.revoked),
+		CreatedAt:       timeText(value.created),
+		UpdatedAt:       timeText(value.updated),
+		ExpiresAt:       optionalTime(value.expires),
+		RevokedAt:       optionalTime(value.revoked),
 	}
 }
 
