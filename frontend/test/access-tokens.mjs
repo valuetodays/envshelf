@@ -45,7 +45,9 @@ export async function accessTokens(page, lan) {
   dialog = page.getByRole('dialog')
   await dialog.getByText('This secret is shown only once. Copy it and store it in a secure secret manager. EnvShelf cannot retrieve it later.').waitFor()
   const secret = await dialog.locator('textarea').inputValue()
-  console.log('TOK_SECRET ' + secret)
+  if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
+    console.log('TOK_SECRET ' + secret)
+  }
   assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(secret), 'created credential format mismatch')
   assert.equal(secret.length, 48)
   assert.deepEqual(await page.evaluate(async () => [
@@ -148,7 +150,9 @@ export async function accessTokens(page, lan) {
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')
   const sessionSecret = await dialog.locator('textarea').inputValue()
-  console.log('TOK_SECRET ' + sessionSecret)
+  if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
+    console.log('TOK_SECRET ' + sessionSecret)
+  }
   assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(sessionSecret), 'session-loss credential format mismatch')
   await page.context().clearCookies()
   await section.locator('.token-toolbar select').evaluate(element => {

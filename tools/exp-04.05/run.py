@@ -101,7 +101,7 @@ RUN npm ci
 COPY frontend/test/ test/
 COPY tools/exp-04.05/probe.mjs /lab/probe.mjs
 COPY --from=build /envshelf /lab/bin/envshelf
-ENV ENVSHELF_EXP_CHROME=1
+ENV ENVSHELF_EXP_CHROME=1 ENVSHELF_EXP_SECRET_SCAN=1
 """)
     for target in ["runtime", "checks", "lab"]:
         tag = run_id + "-" + target
