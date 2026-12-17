@@ -31,7 +31,7 @@ export async function accessTokens(page, lan) {
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token')
-  const expirySelect = dialog.getByLabel('Expiry', { exact: true })
+  const expirySelect = dialog.getByLabel('Expiration', { exact: true })
   assert.equal(await expirySelect.inputValue(), '90')
   const expiryOptions = await expirySelect.locator('option').evaluateAll(options => options.map(option => option.value))
   assert.deepEqual(expiryOptions, ['7', '30', '90', '365', 'custom', 'never'])

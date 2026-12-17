@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
       </label>
       <fieldset>
         <legend>{{ t('tokens.expiry') }}</legend>
-        <select v-model="expiryChoice" :disabled="mode === 'edit' && editToken?.status !== 'active'">
+        <select v-model="expiryChoice" :aria-label="t('tokens.expiry')" :disabled="mode === 'edit' && editToken?.status !== 'active'">
           <option value="7">{{ t('tokens.days', { count: 7 }) }}</option>
           <option value="30">{{ t('tokens.days', { count: 30 }) }}</option>
           <option value="90">{{ t('tokens.days', { count: 90 }) }}</option>
