@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-export async function accessTokens(page, lan) {
+export async function accessTokens(page, lan, loginOwner) {
   const nav = page.getByRole('button', { name: 'Settings', exact: true })
   await nav.click()
   const section = page.locator('.token-management')
@@ -295,7 +295,7 @@ export async function accessTokens(page, lan) {
     document.cookie,
   ]), [0, 0, 0, ''])
 
-  await loginOwner(page)
+  await loginOwner()
   await nav.click()
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
@@ -336,9 +336,3 @@ export async function accessTokens(page, lan) {
   console.log('Google Chrome Access Token CRUD, grants, lifecycle, pagination, one-time secret and cleanup checks passed for ' + (lan ? 'simulated LAN' : 'loopback'))
 }
 
-async function loginOwner(page) {
-  await page.getByLabel('Username', { exact: true }).fill('owner')
-  await page.locator('main input[type=password]').fill('Aa1' + '0'.repeat(36))
-  await page.locator('main input[type=password]').press('Enter')
-  await page.getByText('Welcome, owner', { exact: true }).waitFor()
-}

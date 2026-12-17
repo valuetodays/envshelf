@@ -247,7 +247,7 @@ try {
   await renameSelf('first', 'owner', password)
   await page.reload()
   await visible('Welcome, owner')
-  await accessTokens(page, lan)
+  await accessTokens(page, lan, () => login('owner', password))
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')
