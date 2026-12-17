@@ -49,8 +49,7 @@ let browser
 let proxy
 try {
   await Promise.race([once(server.stdout, 'data'), ended.then(() => assert.fail('Startup failed'))])
-  const options = process.env.ENVSHELF_EXP_CHROME === '1'
-    ? { executablePath: chromium.executablePath() } : { channel: 'chrome' }
+  const options = { channel: 'chrome' }
   if (lan) {
     // Route only the test origin to the private listener. Keep Chrome's Host and Origin intact.
     proxy = createProxy((req, res) => {
