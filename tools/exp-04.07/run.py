@@ -40,7 +40,7 @@ def call(*cmd, cwd=None):
         if "TOK_SECRET " in line:
             secret_markers.append(line.split("TOK_SECRET ", 1)[1].strip())
             continue
-        if re.match(r"^(IP407 |nginx version: |TOK |Chrome version |Chrome account|Chrome Access Token|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
+        if re.match(r"^(IP407 |BenchmarkMatch1000Rules|nginx version: |TOK |Chrome version |Chrome account|Chrome Access Token|ok\s+github.com/valuetodays/|--- (PASS|FAIL): Test\w+ |go version go|v\d+\.\d+\.\d+$)", line):
             lines.append(line)
         if line.startswith("Chrome version "):
             manifest["chrome"] = line.split()[-1]
@@ -117,6 +117,7 @@ ENV ENVSHELF_EXP_SECRET_SCAN=1
         if target == "checks":
             manifest["go"] = call(*run, "go", "version")
             call(*run, "go", "test", "-v", "-count=1", "./...")
+            call(*run, "go", "test", "-run", "^$", "-bench", "^BenchmarkMatch1000Rules$", "-benchmem", "-count=3", "./backend/internal/ippolicy")
         else:
             manifest["node"] = call(*run, "node", "--version")
             manifest["npm"] = call(*run, "npm", "--version")

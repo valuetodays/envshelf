@@ -115,6 +115,8 @@ Owner-run EXP-04.05 passed on 2026-12-17 at `c4e3848d061689d8fa724661533ae162be6
 
 ## IP — P04.07
 
+Implementation and test code are committed in Draft PR #8. [Engineering verification record](phase-04-p04.07-report.md) maps planned assertions to criteria; rows remain pending until actual evidence is reviewed.
+
 | ID | Required verification | Initial status |
 | --- | --- | --- |
 | IP01 | Disabled default/upgrade | Pending |

@@ -263,3 +263,84 @@ func TestIPWhitelistPublication(t *testing.T) {
 		t.Fatal("published policy not committed")
 	}
 }
+
+func TestIPWhitelistCommitFailure(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.exec("CREATE TABLE policy_commit_guard(parent_id INTEGER REFERENCES folders(id) DEFERRABLE INITIALLY DEFERRED) STRICT")
+	c.exec("CREATE TRIGGER policy_commit_failure AFTER INSERT ON activity_events WHEN NEW.action='security.ip_whitelist.update' BEGIN INSERT INTO policy_commit_guard(parent_id) VALUES(999999); END")
+	policyRequest(c, session, true, []string{"192.0.2.1"}, 1, 500)
+	policyStatus(c, "GET", "/healthz", "198.51.100.1:1234", 200)
+	current, err := storage.LoadWhitelist(c.db)
+	if err != nil || current.Enabled || current.Revision != 1 || len(current.Entries) != 0 {
+		t.Fatal("failed commit changed persisted policy")
+	}
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='security.ip_whitelist.update'")
+}
+
+func TestIPWhitelistAdmissionDoesNotUseDatabase(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	policyRequest(c, session, true, []string{"192.0.2.1"}, 1, 200)
+	tx, err := c.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	result := make(chan int, 1)
+	go func() {
+		r := httptest.NewRequest("GET", c.url+"/healthz", nil)
+		w := httptest.NewRecorder()
+		c.handler.ServeHTTP(w, r)
+		result <- w.Code
+	}()
+	select {
+	case status := <-result:
+		if status != 200 {
+			t.Fatal("allowed health check failed", status)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("admission or health check waited for database")
+	}
+}
+
+func TestIPWhitelistConcurrentRevisions(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	start := make(chan struct{})
+	codes := make(chan int, 2)
+	for _, body := range []string{
+		`{"enabled":true,"entries":["192.0.2.1","::1"],"revision":1}`,
+		`{"enabled":true,"entries":["192.0.2.1","198.51.100.1"],"revision":1}`,
+	} {
+		go func(body string) {
+			<-start
+			r := httptest.NewRequest("PUT", c.url+"/api/v1/"+policyPath, strings.NewReader(body))
+			r.Header.Set("Origin", c.url)
+			r.Header.Set("Content-Type", "application/json")
+			r.AddCookie(session)
+			w := httptest.NewRecorder()
+			c.handler.ServeHTTP(w, r)
+			codes <- w.Code
+		}(body)
+	}
+	close(start)
+	statuses := make([]int, 0, 2)
+	for range 2 {
+		select {
+		case code := <-codes:
+			statuses = append(statuses, code)
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent policy update deadlocked")
+		}
+	}
+	slices.Sort(statuses)
+	if !slices.Equal(statuses, []int{200, 409}) {
+		t.Fatal("concurrent revisions not serialized", statuses)
+	}
+	current, err := storage.LoadWhitelist(c.db)
+	if err != nil || !current.Enabled || current.Revision != 2 || len(current.Entries) != 2 {
+		t.Fatal("concurrent policy state mismatch")
+	}
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='security.ip_whitelist.update'")
+}

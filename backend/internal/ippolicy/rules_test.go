@@ -123,3 +123,32 @@ func TestResolveClient(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkMatch1000Rules(b *testing.B) {
+	entries := make([]string, MaxRules)
+	for i := range entries {
+		entries[i] = fmt.Sprintf("2001:db8::%x", i+1)
+	}
+	rules, err := Parse(entries, MaxRules)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, candidate := range []struct {
+		name string
+		ip   string
+		want bool
+	}{
+		{"hit", entries[MaxRules-1], true},
+		{"miss", "2001:db9::1", false},
+	} {
+		b.Run(candidate.name, func(b *testing.B) {
+			ip := netip.MustParseAddr(candidate.ip)
+			b.ReportAllocs()
+			for b.Loop() {
+				if rules.Contains(ip) != candidate.want {
+					b.Fatal("unexpected rule match")
+				}
+			}
+		})
+	}
+}
