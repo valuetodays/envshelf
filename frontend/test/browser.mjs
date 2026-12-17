@@ -1,4 +1,5 @@
 import { workspace } from './workspace.mjs'
+import { accessTokens } from './access-tokens.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -48,8 +49,7 @@ let browser
 let proxy
 try {
   await Promise.race([once(server.stdout, 'data'), ended.then(() => assert.fail('Startup failed'))])
-  const options = process.env.ENVSHELF_EXP_CHROME === '1'
-    ? { executablePath: chromium.executablePath() } : { channel: 'chrome' }
+  const options = { channel: 'chrome' }
   if (lan) {
     // Route only the test origin to the private listener. Keep Chrome's Host and Origin intact.
     proxy = createProxy((req, res) => {
@@ -90,10 +90,11 @@ try {
   const newPassword = dialog.locator('input[autocomplete=new-password]')
   async function paste(input, value) {
     // Exercise Chrome's keyboard clipboard path even on insecure LAN origins.
-    await page.evaluate(() => {
+    await input.evaluate(element => {
       const source = document.createElement('textarea')
       source.id = 'synthetic-copy-source'
-      document.querySelector('dialog[open] form, main form').append(source)
+      const form = element.closest('form')
+      ;(form ?? document.body).append(source)
     })
     const source = page.locator('#synthetic-copy-source')
     await source.fill(value)
@@ -246,6 +247,7 @@ try {
   await renameSelf('first', 'owner', password)
   await page.reload()
   await visible('Welcome, owner')
+  await accessTokens(page, lan, () => login('owner', password))
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')

@@ -3,6 +3,7 @@ package core
 import (
 	"database/sql"
 	"errors"
+	"net/netip"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -24,6 +25,7 @@ type Tx struct {
 	Cipher *crypto.Cipher
 	Actor  auth.User
 	Now    int64
+	Source netip.Addr
 }
 
 type Folder struct {
@@ -66,6 +68,15 @@ func (t Tx) writeOne(query string, args ...any) error {
 
 func (t Tx) audit(action, kind string, id int64, count int, outcome string) error {
 	return (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: action, Target: kind, TargetID: id, Affected: &count, Outcome: outcome}).Write(t.Tx)
+}
+
+func (t Tx) auditTokenCascade(id int64, removed, remaining int, revision int64) error {
+	return (audit.Event{
+		Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username,
+		Action: "access_token.update", Target: "access_token", TargetID: id,
+		Affected: &removed, Outcome: "success", Source: t.Source,
+		Metadata: audit.TokenChange{Revision: revision, Grants: int64(remaining)},
+	}).Write(t.Tx)
 }
 
 // Run isolates failed operations before attempting a failure audit.
@@ -281,8 +292,50 @@ func (t Tx) Delete(kind string, id int64, n, v *int) error {
 			return Conflict
 		}
 	}
+	type affectedToken struct {
+		id      int64
+		removed int
+	}
+	affected := make([]affectedToken, 0)
+	grantQuery := "SELECT token_id,count(*) FROM access_token_grants WHERE collection_id=? GROUP BY token_id ORDER BY token_id"
+	grantArgs := []any{id}
+	if kind == "folder" {
+		grantQuery = "SELECT g.token_id,count(*) FROM access_token_grants g JOIN collections c ON c.id=g.collection_id WHERE c.folder_id=? GROUP BY g.token_id ORDER BY g.token_id"
+	}
+	rows, err := t.Query(grantQuery, grantArgs...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var item affectedToken
+		if err := rows.Scan(&item.id, &item.removed); err != nil {
+			rows.Close()
+			return err
+		}
+		affected = append(affected, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
 	if err := t.writeOne(query, id); err != nil {
 		return err
+	}
+	for _, item := range affected {
+		if err := t.writeOne("UPDATE access_tokens SET revision=revision+1,updated_at=? WHERE id=?", t.Now, item.id); err != nil {
+			return err
+		}
+		var revision int64
+		var remaining int
+		if err := t.QueryRow("SELECT revision,(SELECT count(*) FROM access_token_grants WHERE token_id=?) FROM access_tokens WHERE id=?", item.id, item.id).Scan(&revision, &remaining); err != nil {
+			return err
+		}
+		if err := t.auditTokenCascade(item.id, item.removed, remaining, revision); err != nil {
+			return err
+		}
 	}
 	return t.audit("delete", kind, id, *v, "success")
 }

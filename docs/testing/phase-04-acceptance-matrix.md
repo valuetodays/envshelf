@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01–P04.04 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 is explicitly authorized; see [P04.05 kickoff](../tasks/p04.05-token-kickoff.md). P04.06–P04.08 remain unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01–P04.04 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 was formally accepted on 2026-12-17; see [P04.05 verification report](phase-04-p04.05-report.md). P04.06–P04.08 remain unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -91,25 +91,27 @@ Implementation, technical review, hosted CI and owner-run independent [EXP-04.04
 | API13 | Secret-free error responses | [Pass · Strict and Faults](phase-04-p04.04-report.md#api-evidence) |
 | API14 | Maximum capacity and peak memory | [Pass · RoundTripLimits and Linux probe](phase-04-p04.04-report.md#api-evidence) |
 
-## TOK — P04.05 (authorized; implementation pending)
+## TOK — P04.05 (engineering and owner EXP PASS; formally accepted 2026-12-17)
 
-| ID | Required verification | Initial status |
+Owner-run EXP-04.05 passed on 2026-12-17 at `c4e3848d061689d8fa724661533ae162be6fbab9`. Both hosted CI runs passed 4/4. See the [verification report](phase-04-p04.05-report.md#tok-evidence-mapping) for inspected assertions, actual execution and coverage limitations. The owner formally accepted P04.05 and authorized PR #5 merge on 2026-12-17.
+
+| ID | Required verification | Evidence status |
 | --- | --- | --- |
-| TOK01 | Random format and SHA-256 storage | Pending |
-| TOK02 | Plaintext once only | Pending |
-| TOK03 | Name uniqueness and validation | Pending |
-| TOK04 | Zero/multiple grants | Pending |
-| TOK05 | Expiry boundary and inactive edits | Pending |
-| TOK06 | Irreversible revoke | Pending |
-| TOK07 | Inactive-only permanent deletion | Pending |
-| TOK08 | Manual overlapping rotation | Pending |
-| TOK09 | Creator disable/delete independence | Pending |
-| TOK10 | Collection copy/move/delete and cascading grants | Pending |
-| TOK11 | Revision races including cascade | Pending |
-| TOK12 | Session vs token isolation | Pending |
-| TOK13 | Transaction and audit failure rollback | Pending |
-| TOK14 | Secret leakage scan | Pending |
-| TOK15 | Capacity and pagination | Pending |
+| TOK01 | Random format and SHA-256 storage | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK02 | Plaintext once only | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK03 | Name uniqueness and validation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK04 | Zero/multiple grants | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK05 | Expiry boundary and inactive edits | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK06 | Irreversible revoke | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK07 | Inactive-only permanent deletion | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK08 | Manual overlapping rotation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK09 | Creator disable/delete independence | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK10 | Collection copy/move/delete and cascading grants | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK11 | Revision races including cascade | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK12 | Session vs token isolation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK13 | Transaction and audit failure rollback | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK14 | Secret leakage scan | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK15 | Capacity and pagination | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
 
 ## IP — P04.07
 

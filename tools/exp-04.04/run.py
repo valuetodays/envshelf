@@ -88,11 +88,10 @@ COPY docs/design/import.openapi.json docs/design/
 FROM """ + browser + """ AS lab
 WORKDIR /lab/frontend
 COPY frontend/package*.json ./
-RUN npm ci
+RUN npm ci && npx playwright-core install chrome
 COPY frontend/test/ test/
 COPY tools/exp-04.04/probe.mjs /lab/probe.mjs
 COPY --from=build /envshelf /lab/bin/envshelf
-ENV ENVSHELF_EXP_CHROME=1
 """)
     for target in ["runtime", "checks", "lab"]:
         tag = run_id + "-" + target

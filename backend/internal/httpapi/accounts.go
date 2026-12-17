@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/valuetodays/envshelf/backend/internal/core"
+	"github.com/valuetodays/envshelf/backend/internal/tokens"
 	"io"
 	"mime"
 	"net"
@@ -103,20 +105,24 @@ func sameOrigin(r *http.Request, origin string) bool {
 
 func sendError(w http.ResponseWriter, err error) {
 	var status int
-	switch err {
-	case auth.ErrCredentials, auth.ErrSession:
+	switch {
+	case errors.Is(err, auth.ErrCredentials), errors.Is(err, auth.ErrSession):
 		status = 401
-	case core.Limit, auth.ErrInvalid, auth.ErrUsername, auth.ErrPasswordLength, auth.ErrPasswordBytes,
-		auth.ErrPasswordControl, auth.ErrPasswordEncoding, auth.ErrPasswordBlank,
-		auth.ErrPasswordUpper, auth.ErrPasswordLower, auth.ErrPasswordDigit:
+	case errors.Is(err, core.Limit), errors.Is(err, auth.ErrInvalid), errors.Is(err, auth.ErrUsername),
+		errors.Is(err, auth.ErrPasswordLength), errors.Is(err, auth.ErrPasswordBytes),
+		errors.Is(err, auth.ErrPasswordControl), errors.Is(err, auth.ErrPasswordEncoding),
+		errors.Is(err, auth.ErrPasswordBlank), errors.Is(err, auth.ErrPasswordUpper),
+		errors.Is(err, auth.ErrPasswordLower), errors.Is(err, auth.ErrPasswordDigit),
+		errors.Is(err, tokens.ErrInvalid), errors.Is(err, tokens.ErrLimit):
 		status = 400
-	case auth.ErrForbidden:
+	case errors.Is(err, auth.ErrForbidden):
 		status = 403
-	case auth.ErrNotFound, core.Missing:
+	case errors.Is(err, auth.ErrNotFound), errors.Is(err, core.Missing), errors.Is(err, tokens.ErrNotFound):
 		status = 404
-	case auth.ErrConflict, core.Conflict:
+	case errors.Is(err, auth.ErrConflict), errors.Is(err, core.Conflict), errors.Is(err, tokens.ErrConflict),
+		errors.Is(err, tokens.ErrNameTaken), errors.Is(err, tokens.ErrInactive), errors.Is(err, tokens.ErrActive):
 		status = 409
-	case auth.ErrLimited:
+	case errors.Is(err, auth.ErrLimited):
 		status = 429
 	default:
 		w.WriteHeader(500)
@@ -132,6 +138,8 @@ type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler {
 	mux := http.NewServeMux()
 	imports := newImports(s, cipher)
+	tokenRoutes := newTokenAPI(s)
+	tokenRoutes.routes(mux, origin)
 	mux.HandleFunc("POST /api/v1/collections/{id}/import/preview", imports.handler(origin, false))
 	mux.HandleFunc("POST /api/v1/collections/{id}/import/apply", imports.handler(origin, true))
 	secure := strings.HasPrefix(origin, "https://")

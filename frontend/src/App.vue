@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
 import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
 import Workspace from './Workspace.vue'
+import AccessTokens from './AccessTokens.vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
@@ -268,6 +269,7 @@ onMounted(() => {
               size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
           </div>
         </article>
+        <AccessTokens v-if="!busy" @expired="expired" />
       </template>
     </template>
     <section v-if="!me || page === 'overview'">
