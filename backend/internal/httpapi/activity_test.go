@@ -32,3 +32,25 @@ func TestActivityQuery(t *testing.T) {
 		t.Fatal("pagination failed")
 	}
 }
+
+func TestActivityHistoricalActorAndReadOnly(t *testing.T) {
+	c := api(t, "")
+	first := c.login(loginBody, nil)
+	c.call("POST", "users", secondBody, first, 200)
+	second := c.login(secondBody, nil)
+	c.call("POST", "folders", `{"name":"history-fixture"}`, second, 200)
+	c.call("PATCH", "users/2", `{"username":"third"}`, first, 204)
+	third := c.login(`{"username":"third","password":"synthetic-A1secret"}`, nil)
+	c.call("GET", "activity?actorId=2", "", third, 200)
+	c.call("PATCH", "users/2", `{"enabled":false}`, first, 204)
+	c.call("GET", "activity", "", third, 401)
+	c.call("GET", "activity", "", second, 401)
+	c.call("DELETE", "users/2", "", first, 204)
+	w := c.call("GET", "activity?actorId=2&actorName=second&action=create", "", first, 200)
+	var p audit.Page
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Items) != 1 || p.Items[0].Name != "second" || p.Items[0].Target != "folder" {
+		t.Fatal("historical actor snapshot lost", err)
+	}
+	c.call("DELETE", "activity", "", first, 405)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE actor_id=2 AND action='create' AND target_type='folder'")
+}

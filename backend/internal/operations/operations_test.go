@@ -294,3 +294,73 @@ func TestRestorePublicationFailurePreservesOriginal(t *testing.T) {
 		t.Fatal("staging directory leaked", err)
 	}
 }
+
+func TestRestoreRejectsInvalidSnapshotState(t *testing.T) {
+	ctx := context.Background()
+	key := [32]byte{1}
+	dir := t.TempDir()
+	db, err := storage.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "envshelf.db")
+	before, err := result(target, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		sql  []string
+	}{
+		{"schema-version", []string{"INSERT INTO schema_migrations(version,applied_at) VALUES(5,1)"}},
+		{"schema-object", []string{"CREATE TABLE unexpected(id INTEGER)"}},
+		{"account-state", []string{"UPDATE system_metadata SET value=X'00' WHERE key='account_initialized'"}},
+		{"ciphertext", []string{"INSERT INTO folders(name,created_at,updated_at) VALUES('fixture',1,1)", "INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(1,'fixture',1,1)", "INSERT INTO variables(collection_id,key,envelope,remark,created_at,updated_at) VALUES(1,'CHECK',X'00','',1,1)"}},
+		{"foreign-key", []string{"PRAGMA foreign_keys=OFF", "INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(999,'fixture',1,1)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := t.TempDir()
+			input := filepath.Join(fixture, "envshelf.db")
+			if _, err := Backup(ctx, dir, input, key); err != nil {
+				t.Fatal(err)
+			}
+			bad, err := storage.OpenExisting(fixture, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, query := range tc.sql {
+				if _, err := bad.Exec(query); err != nil {
+					bad.Close()
+					t.Fatal(err)
+				}
+			}
+			if err := bad.Close(); err != nil {
+				t.Fatal(err)
+			}
+			initial, err := result(input, 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Restore(ctx, dir, input, key, true, false); err == nil {
+				t.Fatal("accepted invalid snapshot")
+			}
+			after, err := result(target, 4)
+			if err != nil || after.SHA256 != before.SHA256 {
+				t.Fatal("changed original", err)
+			}
+			after, err = result(input, 4)
+			if err != nil || after.SHA256 != initial.SHA256 {
+				t.Fatal("changed invalid input", err)
+			}
+		})
+	}
+}
