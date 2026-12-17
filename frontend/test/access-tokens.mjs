@@ -105,7 +105,7 @@ export async function accessTokens(page, lan, loginOwner) {
   }
 
   const tokenID = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/tokens?limit=100&offset=0')
+    const response = await fetch('/api/v1/tokens?limit=200&offset=0')
     const items = await response.json()
     return items.find(item => item.name === 'browser-token')?.id
   })
