@@ -21,3 +21,7 @@ First release focuses on core use, not enterprise extensions. Avoid adding depen
 ## Owner scheduling clarification (2026-12-17)
 
 P04.01–07 accepted. Finish remaining functional scope first (Phase 05, then Phase 06 as separately approved). Defer P04.08 dedicated resource/load/stability work to Phase 07; [confirmed targets](../product/03-product-decisions.md#2026-12-17--feature-first-sequencing-and-provisional-resource-targets). AC04 remains open until evidence and owner acceptance are complete; timing exception only, not a waiver. Routine correctness/security tests continue. No Phase 05 implementation until its task is approved; no release with outstanding gates.
+
+## Phase 05 closure (2026-12-17)
+
+Phase 05 functional and engineering acceptance completed on the merged revision `d86cca2e45c684b8cc13327593ac836ce4616b4b`; [report](../testing/phase-05-report.md#final-acceptance-2026-12-17). Owner deferred page layout/interaction polish to Phase 06. Next gate is Phase 06 scope/task approval, not automatic implementation. AC04 and dedicated Phase 07 resource/stability evidence remain open.

@@ -1,6 +1,6 @@
-# Phase 05 — Operations verification (interim)
- 
-Status: implementation under verification; **not accepted**, PR #11 remains draft. Owner acceptance is one final feature/page review. Do not close AC04 or begin Phase 06.
+# Phase 05 — Operations verification and acceptance
+
+**Final status: functional and engineering acceptance completed on 2026-12-17.** PR #11 merged; owner explicitly deferred layout/interaction polish to Phase 06. See [final acceptance](#final-acceptance-2026-12-17). Earlier sections record historical observations, not current status. AC04 remains open; Phase 06 requires an approved task before implementation.
 
 ## Verified evidence (2026-12-17)
  
@@ -65,3 +65,39 @@ Final review adds Compose retention propagation, direct path/cancellation/corrup
 | C01 | Full cumulative 4/4 jobs on push and PR at green candidate; final additions require CI. AC04 remains open. |
 
 Remaining platform/test limits: no forced power loss, no exhaustive arbitrary filesystem/permission fault injection, no certification for network filesystems or external writers bypassing the lock. UI visual preference remains owner acceptance. These are not claims of verified crash safety or full matrix PASS. No resource benchmarks in Phase 05.
+
+## Final acceptance (2026-12-17)
+
+### Hosted engineering evidence
+
+Final candidate `d097e12220cde65304c6723330fc548013b2f473`: [Push 50044902087](https://github.com/valuetodays/envshelf/actions/runs/50044902087) and [PR 50044909953](https://github.com/valuetodays/envshelf/actions/runs/50044909953) both 4/4 PASS, including the last added regression assertions and cumulative EXP-04.03–07. PR merge-test revision `ad48431e0689f3a54d39573eb2f78010a8f0c600`. [PR #11](https://github.com/valuetodays/envshelf/pull/11) merged to main at `d86cca2e45c684b8cc13327593ac836ce4616b4b`; identical candidate Git tree `8052d39904685dd745dcfd0308049167fe9db864`. [Post-merge main CI 50046875913](https://github.com/valuetodays/envshelf/actions/runs/50046875913) completed 4/4 PASS (Ubuntu, Windows, import, consumers); Chrome, EXP-05 and Linux Docker backup/restore passed. Earlier green candidate and intermediate failures are retained above.
+
+Four final candidate EXP-05 archives downloaded and independently checked: ZIP SHA256 matched GitHub metadata; inner SHA256SUMS matched result.txt and commands.log; exact tested revision, SUCCESS, synthetic CLI coverage and fixture cleanup checked.
+
+| Artifact | ID | Elapsed | ZIP SHA256 |
+|---|---|---|---|
+| Push Linux | 17111600426 | 1s | 35d61a5d3100e1711db533187fd06ad7a75488613bd87b083789c5c90fa6274c |
+| Push Windows | 17110702929 | 6s | 9cff0217c7dfa3694ff8491f9c9ad8a547fdde6989ad252daed17e36e9df9fee |
+| PR Linux | 17110632961 | 2s | 0d363bcc25c81fd8c0e6869adee9272c5a3a03ee0afd31bb5f1121c764029c8e |
+| PR Windows | 17109988901 | 5s | 38d07c4a53f94df72a5ef5c314a056c0c7236b62499d4de40b5d9b3d772ce99a |
+
+### Owner's independent Ubuntu acceptance
+
+Tested application revision `d86cca2e45c684b8cc13327593ac836ce4616b4b`. Ubuntu 24.04.4 LTS, Linux 6.8.0-124-generic x86_64, 3.8 GiB RAM, 42 GiB available disk, Git 2.43.0, Docker 29.5.2, Compose 5.1.4. Separate containers, volumes and a dedicated synthetic-test master key. No real credentials or key material archived. Evidence is owner-supplied terminal output and completed checklists, not independent access to the owner's VM.
+
+- Deployment PASS: verified checkout, Go modules verified, Vue typecheck/build, Go build, image creation, isolated volumes, HTTP health `{"status":"ok"}`; 54 seconds on this VM (cached layers present; not a cold-build benchmark). Image tag `envshelf:phase05-d86cca2e`.
+- Activity Log functional PASS (5/5): recorded recent operations; actor/time/action/outcome correct; filtering; detail view; no variable plaintext in logs. Owner explicitly deferred page layout to Phase 06, rather than reporting a failed functional item.
+- Online backup PASS: `docker exec envshelf-exp05 envshelf backup --output /backups/phase05.db`, UTC start 2026-12-17T12:18:59.949301993Z, end 2026-12-17T12:18:59.956848642Z, elapsed 7.548434ms, schema 004, 114688 bytes (112 KiB), owner envshelf, POSIX mode 0600. Independent sha256sum matched CLI output: `e68b7fbf268eee5b72db1fbcfba1373e3ca2b0801c9b2b37f920721cc987d1f3`. This single fixture measurement is not a performance benchmark.
+- Offline restore into separate data volume PASS (7/7, owner checklist): original credentials work; folders/collections restored; variables/remarks restored; plaintext reveal works; historical audit restored; restore event present; original instance on port 18080 remains operational. Restoration on separate instance port 18081; no manual repeat of CI fault cases required. Owner provided the completed checklist rather than raw restore command output; no restore duration or restored file hash claimed.
+
+| Gate | Disposition |
+|---|---|
+| P05.01 | Functional owner PASS |
+| P05.02 | Owner PASS |
+| P05.03 | Owner PASS |
+| P05.04 | Engineering PASS; hosted cumulative CI and consolidated owner verification complete |
+| Phase 05 / AC05 functional scope | Accepted, 2026-12-17 |
+| Layout/overall UX | Deferred by owner to Phase 06 |
+| AC04 / P04.08 | Open; dedicated verification deferred to Phase 07 |
+
+Acceptance does not assert exhaustive arbitrary I/O fault injection, physical power-loss recovery, network filesystem suitability or support for uncoordinated writers. Keep documented lock/sidecar/permission limitations. No resource/stability gate or production release is accepted here. Next: discuss Phase 06 task and obtain authorization before implementation.
