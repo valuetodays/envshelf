@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.01–P04.06 are formally accepted. Collection export (P04.06) is implemented and merged in [PR #6](https://github.com/valuetodays/envshelf/pull/6); [post-merge main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. See the [P04.06 verification report](docs/testing/phase-04-p04.06-report.md). Phase 04 / AC04 remains open. P04.07 global IP whitelist is owner-authorized subject to PR #7 acceptance-record merge after green CI; see the [kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md). It is not implemented yet; this build still refuses startup with an enabled whitelist. P04.08 remains unauthorized.
+P04.01–P04.06 are formally accepted. Collection export (P04.06) is implemented and merged in [PR #6](https://github.com/valuetodays/envshelf/pull/6); [post-merge main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. See the [P04.06 verification report](docs/testing/phase-04-p04.06-report.md). Phase 04 / AC04 remains open. P04.07 global IP whitelist is owner-authorized following PR #7 acceptance-record merge after green CI; see the [kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md). It is not implemented yet; this build still refuses startup with an enabled whitelist. P04.08 remains unauthorized.
 
 Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on all three new tables. See the [P04.01 engineering report](docs/testing/phase-04-p04.01-report.md), [P04.03 serializer report](docs/testing/phase-04-p04.03-report.md), [P04.04 import report](docs/testing/phase-04-p04.04-report.md), and [P04.05 token report](docs/testing/phase-04-p04.05-report.md).
 
@@ -174,7 +174,7 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
 - [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
 - [P04.07 IP whitelist engineering kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md)
-- [Current execution gate — P04.07 authorized subject to PR #7 merge](PROGRESS.md#next-gate)
+- [Current execution gate — P04.07 authorized](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)

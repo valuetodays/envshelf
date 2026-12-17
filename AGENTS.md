@@ -23,11 +23,11 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-P04.01–P04.06 are formally accepted; P04.06 application code merged in PR #6 at `67692db85d239b52be34d673e60863df422517fc` and post-merge main CI 49980480703 passed 4/4. See PROGRESS.md and docs/testing/phase-04-p04.06-report.md. The owner authorized P04.07 on 2026-12-17, subject to PR #7 acceptance-record merge after green CI. P04.08 and Phase 05 remain unauthorized. Keep D01–D10, RES-04.03, RES-04.04, RES-04.05, approved Phase 04 task and acceptance matrix unchanged. Preserve migrations 001–004 and original data/master key. Defer global UX optimization to Phase 06.
+P04.01–P04.06 are formally accepted; P04.06 application code merged in PR #6 at `67692db85d239b52be34d673e60863df422517fc` and post-merge main CI 49980480703 passed 4/4. See PROGRESS.md and docs/testing/phase-04-p04.06-report.md. The owner authorized P04.07 on 2026-12-17, after formal P04.06 acceptance; PR #7 merged at `fb73065f0c89df81c5ef19c349fbbf914fd3555b` after green push and PR CI. P04.08 and Phase 05 remain unauthorized. Keep D01–D10, RES-04.03, RES-04.04, RES-04.05, approved Phase 04 task and acceptance matrix unchanged. Preserve migrations 001–004 and original data/master key. Defer global UX optimization to Phase 06.
 
 ## Current execution gate
 
-Follow docs/tasks/p04.07-ip-whitelist-kickoff.md and section 9 of docs/tasks/phase-04-dotenv-tokens-security.md. Verify PR #7 merged and incorporate actual main before implementing. Implement P04.07 only, with IP01–IP18 evidence and independent EXP-04.07. Stop for technical review, green hosted CI and owner verification/acceptance; no P04.08 work or production deployment. Phase 04 / AC04 remains open.
+Follow docs/tasks/p04.07-ip-whitelist-kickoff.md and section 9 of docs/tasks/phase-04-dotenv-tokens-security.md. PR #7 is merged and its main baseline is incorporated. Implement P04.07 only, with IP01–IP18 evidence and independent EXP-04.07. Stop for technical review, green hosted CI and owner verification/acceptance; no P04.08 work or production deployment. Phase 04 / AC04 remains open.
 
 ## Handoff
 
