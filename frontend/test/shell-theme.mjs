@@ -47,6 +47,27 @@ export async function shellTheme(browser, origin, password, lan) {
     await page.locator('.workspace aside button').first().waitFor()
     await page.getByText('Connected', { exact: true }).waitFor()
     await page.waitForLoadState('networkidle')
+    // Use synthetic populated collection for useful light/dark screenshots.
+    await page.getByRole('button', { name: 'Token E2E', exact: true }).click()
+    await page.getByRole('button', { name: /^browser-collection\s+\d+$/ }).click()
+    const collectionId = await page.evaluate(async () => {
+      const folders = await (await fetch('/api/v1/folders')).json()
+      const folder = folders.find(f => f.name === 'Token E2E')
+      const collections = await (await fetch('/api/v1/folders/' + folder.id + '/collections')).json()
+      return collections.find(c => c.name === 'browser-collection').id
+    })
+    for (const [key, value, remark] of [['APP_ENV', 'development', 'Environment'], ['DB_HOST', 'localhost', 'Database'], ['LONG_VALUE', 'synthetic-'.repeat(20), 'Long value'], ['MULTILINE', 'line one\nline two', 'Multiline']]) {
+      const status = await page.evaluate(async ({ collectionId, key, value, remark }) => {
+        const response = await fetch('/api/v1/collections/' + collectionId + '/variables', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, remark }),
+        })
+        return response.status
+      }, { collectionId, key, value, remark })
+      assert.equal(status, 201)
+    }
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await page.locator('.workspace tbody tr').nth(3).waitFor()
+    await page.waitForLoadState('networkidle')
     assert.equal(await button('Collections').getAttribute('aria-current'), 'page')
     const requests = []
     const track = req => {
