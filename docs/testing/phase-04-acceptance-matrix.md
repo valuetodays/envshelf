@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01–P04.05 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 was formally accepted on 2026-12-17; see [P04.05 verification report](phase-04-p04.05-report.md). P04.06 was formally accepted on 2026-12-17 after implementation, technical review, hosted push/PR CI (both 4/4), independent owner EXP-04.06 and post-merge main CI 49980480703 (4/4). PR #6 merged at `67692db85d239b52be34d673e60863df422517fc`; see [P04.06 verification report](phase-04-p04.06-report.md). P04.07 owner-authorized; PR #7 merged after green CI; P04.08 remains unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01–P04.07 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 was formally accepted on 2026-12-17; see [P04.05 verification report](phase-04-p04.05-report.md). P04.06 was formally accepted on 2026-12-17 after implementation, technical review, hosted push/PR CI (both 4/4), independent owner EXP-04.06 and post-merge main CI 49980480703 (4/4). PR #6 merged at `67692db85d239b52be34d673e60863df422517fc`; see [P04.06 verification report](phase-04-p04.06-report.md). P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI is pending verification. P04.08 is owner-authorized, with implementation gated on green main CI and closure documentation. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -119,24 +119,24 @@ Implementation and test code are committed in Draft PR #8. [Engineering verifica
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| IP01 | Disabled default/upgrade | Pending |
-| IP02 | Web switch and rule management | Pending |
-| IP03 | IPv4/IPv6/CIDR | Pending |
-| IP04 | Canonicalization and duplicate rules | Pending |
-| IP05 | Untrusted spoofed headers | Pending |
-| IP06 | Real Nginx trusted proxy | Pending |
-| IP07 | Trusted missing/malformed/repeated header | Pending |
-| IP08 | All HTTP routes including health | Pending |
-| IP09 | Combined Bearer and whitelist | Pending |
-| IP10 | Self-lockout prevention | Pending |
-| IP11 | Immediate effect and persistence | Pending |
-| IP12 | Revision conflict | Pending |
-| IP13 | DB/audit rollback | Pending |
-| IP14 | Offline recovery preserves list | Pending |
-| IP15 | Wrong key cannot recover | Pending |
-| IP16 | Concurrent admission and snapshot publication | Pending |
-| IP17 | Maximum rules and resource use | Pending |
-| IP18 | Effective source IP audit | Pending |
+| IP01 | Disabled default/upgrade | [PASS · TestSecurityUpgrade, TestSecuritySchema, TestInvalidSettings, TestEnabledWhitelistPersists, TestIPWhitelistLifecycle](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP02 | Web switch and rule management | [PASS · Actual Chrome webSettings, zeroPrefixWarning, revisionConflictAndRefresh](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP03 | IPv4/IPv6/CIDR | [PASS · TestCanonicalRules, TestIPWhitelistLifecycle, real direct IPv4/IPv6](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP04 | Canonicalization and duplicate rules | [PASS · TestCanonicalRules, TestInvalidRules, TestRuleLimits](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP05 | Untrusted spoofed headers | [PASS · TestResolveClient, actual direct and Nginx spoofRejected](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP06 | Real Nginx trusted proxy | [PASS · Real Nginx 1.28.0, nginx and spoofRejected](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP07 | Trusted missing/malformed/repeated header | [PASS · TestResolveClient, invalidTrustedHeaderRejected, disabledStillValidatesTrustedHeader](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP08 | All HTTP routes including health | [PASS · TestIPWhitelistLifecycle, allPathsDenied](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP09 | Combined Bearer and whitelist | [PASS · TestIPWhitelistLifecycle, validBearerGated](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP10 | Self-lockout prevention | [PASS · TestIPWhitelistLifecycle, selfLockoutRejected](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP11 | Immediate effect and persistence | [PASS · TestIPWhitelistLifecycle, TestEnabledWhitelistPersists, restartPersistence](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP12 | Revision conflict | [PASS · TestIPWhitelistConcurrentRevisions, revisionConflictAndRefresh, noOpRevision](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP13 | DB/audit rollback | [PASS · TestIPWhitelistRollbackAndCapacity, TestIPWhitelistCommitFailure](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP14 | Offline recovery preserves list | [PASS · TestWhitelistRecovery, offlineRecoveryPreservedRules](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP15 | Wrong key cannot recover | [PASS · TestWhitelistRecovery, wrongKeyRecoveryRejected](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP16 | Concurrent admission and snapshot publication | [PASS · TestIPWhitelistPublication, TestIPWhitelistConcurrentRevisions, TestIPWhitelistAdmissionDoesNotUseDatabase, Linux race](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP17 | Maximum rules and resource use | [PASS · TestRuleLimits, TestIPWhitelistRollbackAndCapacity, 1000-rule benchmark](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
+| IP18 | Effective source IP audit | [PASS · TestIPWhitelistTrustedProxyAndAudit, audit regression, secretAbsentFromDatabaseAndLogs](phase-04-p04.07-report.md#final-acceptance-2026-12-17) |
 
 ## IMP — P04.04
 
@@ -201,6 +201,9 @@ Owner-run independent EXP-04.04: PASS on 2026-12-16. P04.04 is formally accepted
 | EXP-04.07 | Runtime Web policy, actual direct and Nginx paths, spoof/missing header checks, IPv4/IPv6 where available, health probe, lockout guard, restart and offline recovery with original key. Document platform limits. |
 | EXP-04.08 | Same-host Phase 03 vs 04 image/RSS/CPU/startup, maximum import/export, two concurrent legal inputs, rejection, 1000 rules and SQLite/audit size. Record repeated samples and owner judgment. |
 | EXP-04.09 | Review all 127 rows, regression/CI, independent reports, unresolved limitations and owner closure. |
+
+
+EXP-04.07: owner accepted the two hosted isolated SUCCESS runs in lieu of duplicate manual execution; [final evidence](phase-04-p04.07-report.md#final-acceptance-2026-12-17). This exception applies to EXP-04.07 only; actual deployment network configuration was not tested.
 
 ## Gate AC04
 

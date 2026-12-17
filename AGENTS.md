@@ -23,11 +23,11 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-P04.01–P04.06 are formally accepted; P04.06 application code merged in PR #6 at `67692db85d239b52be34d673e60863df422517fc` and post-merge main CI 49980480703 passed 4/4. See PROGRESS.md and docs/testing/phase-04-p04.06-report.md. The owner authorized P04.07 on 2026-12-17, after formal P04.06 acceptance; PR #7 merged at `fb73065f0c89df81c5ef19c349fbbf914fd3555b` after green push and PR CI. P04.08 and Phase 05 remain unauthorized. Keep D01–D10, RES-04.03, RES-04.04, RES-04.05, approved Phase 04 task and acceptance matrix unchanged. Preserve migrations 001–004 and original data/master key. Defer global UX optimization to Phase 06.
+P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI is pending verification. P04.08 is owner-authorized, with implementation gated on green main CI and closure documentation. Preserve D01–D10, confirmed design, task and acceptance matrix, migrations 001–004 and original data/master key. Phase 05 remains unauthorized; defer global UX optimization to Phase 06.
 
 ## Current execution gate
 
-Follow docs/tasks/p04.07-ip-whitelist-kickoff.md and section 9 of docs/tasks/phase-04-dotenv-tokens-security.md. PR #7 is merged and its main baseline is incorporated. Implement P04.07 only, with IP01–IP18 evidence and independent EXP-04.07. Stop for technical review, green hosted CI and owner verification/acceptance; no P04.08 work or production deployment. Phase 04 / AC04 remains open.
+Follow docs/tasks/p04.08-closure-kickoff.md and section 10 of docs/tasks/phase-04-dotenv-tokens-security.md. Do not begin application changes until the P04.07 post-merge and closure-documentation CI gates are green. P04.08 only: cumulative regression, resource measurements, independent evidence and AC04 report. No invented thresholds, owner data mutations, or Phase 05 work. Owner accepts resource results and final AC04 separately.
 
 ## Handoff
 
