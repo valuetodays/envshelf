@@ -1,5 +1,7 @@
 # Project progress
 
+**P06.03 second CI:** geometry/focus passed on Ubuntu loopback, but populated screenshot fixture incorrectly expected HTTP 201 instead of established 200. Corrected exact status assertion and added geometry logs. Full matrix remains pending; no acceptance or merge yet.
+
 **P06.03 first CI failed:** shared browser geometry test used an incorrectly scoped relative locator. Corrected selector without weakening geometry/focus assertions; full CI rerun pending. Do not merge yet. See [failure record](docs/testing/phase-06-ui-progress.md#p0603-first-hosted-failure-and-correction).
 
 **Phase 06 / P06.03 candidate:** P06.02 PR #15 8/8 CI passed, six screenshot archive verified and reviewed, merged at `507082a166b36cc123dabca1e35a2bed6990269b`. [P06.02–03 evidence](docs/testing/phase-06-ui-progress.md). P06.03 compact table, stable reveal control, contextual actions, direct copy with safe LAN attempt/nonmodal denial and new geometry/clipboard regression submitted. CI and populated screenshots pending. No owner acceptance, AC06 remains open.

@@ -63,7 +63,7 @@ export async function shellTheme(browser, origin, password, lan) {
         })
         return response.status
       }, { collectionId, key, value, remark })
-      assert.equal(status, 201)
+      assert.equal(status, 200, 'Create variable HTTP contract')
     }
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await page.locator('.workspace tbody tr').nth(3).waitFor()

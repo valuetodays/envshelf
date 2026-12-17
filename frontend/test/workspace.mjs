@@ -278,6 +278,7 @@ async function checkGeometry(page, root, expected) {
         eye: rect(el.querySelector('[aria-label=Reveal], [aria-label=Hide]')) }
     })
   }
+  const samples = []
   for (const viewport of viewports) {
     await page.setViewportSize(viewport)
     const reveal = row.getByRole('button', { name: 'Reveal', exact: true })
@@ -295,7 +296,8 @@ async function checkGeometry(page, root, expected) {
     await reveal.waitFor()
     assert.deepEqual(await measure(), before, 'Hide changed geometry')
     assert.ok(await reveal.evaluate(el => el === document.activeElement), 'Hide must retain focus')
+    samples.push({ viewport, rowHeight: before.height, eye: before.eye, revealDelta: 0, hideDelta: 0 })
   }
   await page.setViewportSize(initial)
-  console.log('Phase 06 variable row geometry and keyboard focus PASS (4 viewports)')
+  console.log('Phase 06 variable row geometry and keyboard focus PASS (4 viewports) ' + JSON.stringify(samples))
 }
