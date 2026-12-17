@@ -562,10 +562,12 @@ onBeforeUnmount(() => {
         <NTag :type="statusType(detail.status)">{{ t('tokens.' + detail.status) }}</NTag>
       </div>
       <dl class="token-metadata">
+        <dt>{{ t('tokens.id') }}</dt><dd>{{ detail.id }}</dd>
         <dt>{{ t('tokens.revisionLabel') }}</dt><dd>{{ detail.revision }}</dd>
         <dt>{{ t('tokens.created') }}</dt><dd>{{ displayTime(detail.createdAt) }}</dd>
         <dt>{{ t('tokens.updated') }}</dt><dd>{{ displayTime(detail.updatedAt) }}</dd>
         <dt>{{ t('tokens.expires') }}</dt><dd>{{ displayTime(detail.expiresAt) }}</dd>
+        <dt>{{ t('tokens.revokedAt') }}</dt><dd>{{ detail.revokedAt === null ? t('tokens.notRevoked') : displayTime(detail.revokedAt) }}</dd>
         <dt>{{ t('tokens.grants') }}</dt><dd>{{ detail.collectionCount }}</dd>
       </dl>
       <h3>{{ t('tokens.authorizedCollections') }}</h3>
