@@ -1,0 +1,65 @@
+# Phase 06 — Current engineering handoff
+
+Snapshot: 2026-12-17 14:32 UTC (22:32 UTC+08:00). Owner requested recording current progress before continuing. This checkpoint is documentation only: do not infer further implementation, release or acceptance from it.
+
+## 1. Restore from Git, not conversation memory
+
+Repository: https://github.com/valuetodays/envshelf.
+
+At the snapshot:
+- main HEAD: `507082a166b36cc123dabca1e35a2bed6990269b` (PR #15 merged; P06.02).
+- P06.03 candidate: [PR #16](https://github.com/valuetodays/envshelf/pull/16), branch `feat/p06-03-collections`, exact head `b3346596c2e764b0a02f6f36b753bfe10171beac`, open and mergeable, NOT merged. Mergeability is not acceptance.
+- Recheck main, PR head, workflow runs, and open PRs at the start of the next session; this is a historical snapshot, not live status.
+- Read AGENTS.md, README.md, PROGRESS.md, [confirmed product decisions](../product/03-product-decisions.md), [UI design](../design/06-ui-design.md), [Phase 06 task and UI01–13](../tasks/phase-06-ui-polish.md), [Phase 05 acceptance](../testing/phase-05-report.md), [baseline](../testing/phase-06-baseline.md), and [candidate engineering history](https://github.com/valuetodays/envshelf/blob/b3346596c2e764b0a02f6f36b753bfe10171beac/docs/testing/phase-06-ui-progress.md). The candidate history is not yet on main.
+
+## 2. Confirmed design and working method
+
+D06-01–06: full-window workbench, unified navigation, professional developer-tool visual style, unified operation feedback, compact high-density layout, Light/Dark themes. Keep English i18n, existing Vue/Naive UI/Lucide stack, flat Folder/Collection/Variable hierarchy, APIs, schema 004, data/master-key compatibility, authentication, authorization, audit and exact dotenv/secret handling. No new business features. Default compact layout; no additional density controls. No ordinary copy popup or prefetch of plaintext. Actual clipboard success before success feedback; clear failure without further plaintext exposure. First visit follows system theme; explicit choice persists locally. Retain existing functional/security tests.
+
+Direct ChatGPT engineering via GitHub, no Codex. Owner delegates ordinary implementation details and requests a single consolidated final product/UI acceptance; no repeated manual intermediate checks. Record decisions, actual CI and evidence at exact revisions. Do not weaken tests or claim unverified behavior. P06.01–07 and UI01–13 are governed by the existing approved task, not changed here. Phase 07 resource/performance/stability work and P04.08/AC04 remain deferred and open. AC06 remains open. No release authorization.
+
+## 3. Progress matrix
+
+| Task | State | Evidence or remaining work |
+| --- | --- | --- |
+| P06.01 | Engineering complete; merged | PR #14; 32 screenshots and 12 geometry measurements per run, both CI 4/4, archives checked. |
+| P06.02 | Engineering complete; merged | PR #15; push 50059489221 and PR 50059575816 4/4 each, six screenshot archive reviewed; post-merge main 50067814101 and 50067732050 each 4/4. |
+| P06.03 | Implemented, partial verification; not merged | PR #16, third attempt push 4/4 and PR 3/4; Windows PR password-change timeout unresolved. |
+| P06.04 | Not started | Import/export responsive layout, preview/diagnostics, retain exact content contracts. Copy All shares P06.03 clipboard helper already; complete remaining interaction and regression work here. |
+| P06.05 | Not started | Independent Users, Access Tokens, Security, Activity Log, My account pages; token/command copy refinements. |
+| P06.06 | Not started | Common feedback, keyboard/focus, contrast, i18n, responsive and both themes, 200% browser zoom and high DPI. |
+| P06.07 | Not started | Full cumulative evidence, isolated Ubuntu deployment, single owner acceptance. |
+
+P06.02 actual implementation: direct Collections landing, no welcome page, compact top navigation and footer, full-window workspace, independent desktop directory/content scroll, shared CSS tokens, Naive UI theme, OS preference and explicit local preference. Settings still stacked. Theme tests passed loopback and simulated LAN, storage denial and no refetch. No backend/schema/dependency changes.
+
+P06.03 candidate: compact 36px variable rows, fixed icon slots, same eye button DOM node, single-line clipped key/value/remark, full exact value editor, visible icon actions, folder/collection contextual disclosure, distinct collection icon, reserved feedback region, no ordinary manual-copy modal. Secure native clipboard respects API denial; HTTP fallback tries a user-initiated copy event with only a space in temporary selection, not plaintext in an input. Failure remains nonmodal. No guarantee of clipboard availability on every browser or async LAN connection.
+
+## 4. Measured baseline and candidate geometry
+
+Original baseline from Phase 05: masked variable row 86px; long value revealed 204px desktop and 267px narrow; multiline 120px; eye vertical movement up to 189px; settings document 3145px; Activity Log width 782px; import dialog width 440px.
+
+Third candidate run logs show 36px row height and 28x28px eye slot at 1920x1080, 1440x900, 1280x720 and 390x844; row/cell/eye relative geometry unchanged for reveal/hide, zero delta, keyboard focus retained in tested multiline fixture. Verified in Ubuntu and Windows push loopback and simulated LAN; Ubuntu PR also both contexts, Windows PR loopback geometry passed before later account failure. This is an observed regression test result, not exhaustive UI06 acceptance (additional empty/very long values, zoom, high DPI and visual review remain). At equal space, theoretical row density is 86/36 = 2.39x; not a measured whole-page capacity.
+
+## 5. PR #16 CI history and remaining blocker
+
+| Candidate | Push run | PR run | Disposition |
+| --- | --- | --- | --- |
+| 791796f751dc0351b84f5cc3938abcf35d8ec537 | [50068330591](https://github.com/valuetodays/envshelf/actions/runs/50068330591), FAIL | [50068371683](https://github.com/valuetodays/envshelf/actions/runs/50068371683), FAIL | Invalid Playwright relative locator in new geometry test; corrected in d004f2be. |
+| d004f2be9f420ea9185b058d61e164a1ae32c75b | [50069715746](https://github.com/valuetodays/envshelf/actions/runs/50069715746), FAIL | [50069726639](https://github.com/valuetodays/envshelf/actions/runs/50069726639), FAIL | Populated screenshot fixture expected 201, established variable-create contract is 200; corrected and numeric geometry logged in b3346596. |
+| b3346596c2e764b0a02f6f36b753bfe10171beac | [50072692349](https://github.com/valuetodays/envshelf/actions/runs/50072692349), 4/4 PASS | [50072706062](https://github.com/valuetodays/envshelf/actions/runs/50072706062), 3/4 PASS | Windows PR Chrome account flow failed; do not merge yet. |
+
+Third attempt exact PR merge-test revision `a9af614a7d7e5de976bb7f2ebf6b4af85c4d2b9b` (from job log). Failed [Windows job 154372150682](https://github.com/valuetodays/envshelf/actions/runs/50072706062/job/154372150682): Chrome 159.0.8154.59, loopback. Geometry passed at all four viewports, then at frontend/test/browser.mjs:241 `await submit('Change password')`, helper line 89 waited 6000ms for open edit-title dialog to become hidden and timed out. The earlier wrong-current-password branch had already completed; actual subsequent API outcome is unknown from the log. Do not label it a flaky runner or confirmed product defect without evidence. Ubuntu and Windows push both full Chrome contexts passed, Ubuntu PR both passed, consumer/import jobs passed. LAN clipboard regression passed in these completed contexts with no reported LAN-denial branch in these job logs; the runner tests readback if success, permits explicit denial only for async LAN value/export, and tests injected denial/no popup. Real owner LAN browser, HTTPS and cross-browser coverage remain unverified.
+
+Populated Light/Dark screenshot artifacts uploaded:
+- Push artifact 17126985038, 375325 bytes, SHA256 daf10b5972991d7b9d4630eb29d1a5f390ac4969993164018083565c9396a740.
+- PR artifact 17125542994, 371223 bytes, SHA256 c97a16606c786949550c5487b02c2860c8835e66ef2001cc92536e4c58e740a8.
+- Not yet downloaded/independently visually reviewed at this checkpoint.
+
+## 6. Resume sequence (not executed by this checkpoint)
+
+1. Recheck main, this handoff documentation PR, PR #16 exact head and any later CI. Inspect Windows password-change failure, synchronize test with real HTTP outcome (not a blind sleep or weakened check), and preserve password/session security assertions. Obtain evidence for error/timeout root cause or explicitly document uncertainty. Avoid logging credentials; use only synthetic values.
+2. If a source/test correction is needed, commit to PR #16, rerun full push/PR matrix, require both green for the exact revision, verify screenshot artifacts and measured geometry. Keep the remaining UI06/UI07 coverage obligations. Only then merge #16. Record main CI.
+3. Continue P06.04 through P06.07 as approved, without asking owner for intermediate feature acceptance. Complete remaining UI01–13 matrix before asking for one final acceptance. Preserve Phase 05 owner instances http://192.168.180.200:18080 and :18081 (no actual access assumed); proposed independent Phase 06 port :18082 only if available, separate container/volume, safe synthetic data. Do not mount original volumes or disclose keys.
+4. Maintain docs and PROGRESS.md as work proceeds. No Phase 07 work or AC04/AC06 closure until their own gates.
+
+No implementation, deployment, artifact inspection or CI rerun was performed for P06.03 in this documentation-only checkpoint. It records inspected GitHub metadata and logs as of the snapshot.
