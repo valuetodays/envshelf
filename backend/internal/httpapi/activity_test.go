@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/valuetodays/envshelf/backend/internal/audit"
@@ -53,4 +54,27 @@ func TestActivityHistoricalActorAndReadOnly(t *testing.T) {
 	}
 	c.call("DELETE", "activity", "", first, 405)
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE actor_id=2 AND action='create' AND target_type='folder'")
+}
+
+func TestActivityStableOrderingAndLegacyFields(t *testing.T) {
+	c := api(t, "")
+	session := c.login(loginBody, nil)
+	c.exec("INSERT INTO activity_events(id,occurred_at,actor_type,actor_name,action,outcome) VALUES(9001,1000,'system','system','fixture','success'),(9002,1000,'system','system','fixture','success')")
+	c.exec("DROP TRIGGER require_actor")
+	c.exec("INSERT INTO activity_events(id,occurred_at,actor_type,actor_name,action,outcome) VALUES(9003,1000,'unknown','legacy','fixture','success')")
+	for offset, want := range []string{"9003", "9002", "9001"} {
+		w := c.call("GET", "activity?action=fixture&from=1000&until=1001&limit=1&offset="+strconv.Itoa(offset), "", session, 200)
+		var p audit.Page
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Items) != 1 || p.Items[0].ID != want || p.More != (offset < 2) {
+			t.Fatal("stable ordering failed", err)
+		}
+		record := p.Items[0]
+		if record.ActorID != nil || record.Source != nil || record.Affected != nil || record.TargetID != nil || record.Metadata != nil {
+			t.Fatal("invented unavailable fields")
+		}
+		if offset == 0 && record.Actor != "unknown" {
+			t.Fatal("legacy unknown actor not preserved")
+		}
+	}
+	c.expect(3, "SELECT count(*) FROM activity_events WHERE action='fixture'")
 }

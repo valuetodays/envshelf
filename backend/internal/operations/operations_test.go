@@ -364,3 +364,151 @@ func TestRestoreRejectsInvalidSnapshotState(t *testing.T) {
 		})
 	}
 }
+
+func TestBackupRejectsUnsafePaths(t *testing.T) {
+	ctx := context.Background()
+	key := [32]byte{1}
+	dir := t.TempDir()
+	db, err := storage.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "envshelf.db")
+	before, err := result(source, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	existing := filepath.Join(out, "existing.db")
+	if err := os.WriteFile(existing, []byte("preserve"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(out, "alias.db")
+	if err := os.Link(source, alias); err != nil {
+		t.Fatal(err)
+	}
+	sidecar := filepath.Join(out, "sidecar.db")
+	if err := os.WriteFile(sidecar+"-wal", []byte("preserve"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{source, alias, existing, out, filepath.Join(out, "missing", "backup.db"), sidecar, source + "-wal", filepath.Join(dir, storage.LockName)} {
+		if _, err := Backup(ctx, dir, path, key); err == nil {
+			t.Fatal("accepted unsafe output")
+		}
+	}
+	for _, path := range []string{existing, sidecar + "-wal"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != "preserve" {
+			t.Fatal("changed pre-existing output or sidecar")
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	cancelledOutput := filepath.Join(out, "cancelled.db")
+	if _, err := Backup(cancelled, dir, cancelledOutput, key); err == nil {
+		t.Fatal("cancelled backup succeeded")
+	}
+	corrupt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(corrupt, "envshelf.db"), []byte("not sqlite"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	corruptOutput := filepath.Join(out, "corrupt.db")
+	if _, err := Backup(ctx, corrupt, corruptOutput, key); err == nil {
+		t.Fatal("corrupt source accepted")
+	}
+	for _, path := range []string{cancelledOutput, corruptOutput, sidecar} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatal("published failed backup")
+		}
+	}
+	staged, err := filepath.Glob(filepath.Join(out, ".envshelf-backup-*"))
+	if err != nil || len(staged) != 0 {
+		t.Fatal("backup staging leaked", err)
+	}
+	after, err := result(source, 4)
+	if err != nil || after.SHA256 != before.SHA256 {
+		t.Fatal("source changed", err)
+	}
+}
+
+func TestRestorePreservesTokenStatusAndPolicy(t *testing.T) {
+	ctx := context.Background()
+	key := [32]byte{1}
+	dir := t.TempDir()
+	db, err := storage.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"INSERT INTO folders(name,created_at,updated_at) VALUES('fixture',1,1)",
+		"INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(1,'fixture',1,1)",
+		"INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at) VALUES('active',zeroblob(32),NULL,NULL,1,1),('expired',CAST('01234567890123456789012345678901' AS BLOB),1,NULL,1,1),('revoked',CAST('11234567890123456789012345678901' AS BLOB),NULL,1,1,1)",
+		"INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(1,1,1),(2,1,1),(3,1,1)",
+		"UPDATE system_settings SET value='true' WHERE key='security.ip_whitelist.enabled'",
+		"UPDATE system_settings SET value='[\"192.0.2.1/32\"]' WHERE key='security.ip_whitelist.entries'",
+		"UPDATE system_settings SET value='2' WHERE key='security.ip_whitelist.revision'",
+	} {
+		if _, err := db.Exec(query); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	if _, err := Backup(ctx, dir, backup, key); err != nil {
+		t.Fatal(err)
+	}
+	for _, preserve := range []bool{false, true} {
+		target := t.TempDir()
+		if _, err := Restore(ctx, target, backup, key, false, preserve); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := storage.OpenExisting(target, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var grants, revoked, originalRevoked, expired int
+		for _, check := range []struct {
+			query string
+			value *int
+		}{
+			{"SELECT count(*) FROM access_token_grants WHERE collection_id=1", &grants},
+			{"SELECT count(*) FROM access_tokens WHERE revoked_at IS NOT NULL", &revoked},
+			{"SELECT count(*) FROM access_tokens WHERE name='revoked' AND revoked_at=1", &originalRevoked},
+			{"SELECT count(*) FROM access_tokens WHERE name='expired' AND expires_at=1", &expired},
+		} {
+			if err := restored.QueryRow(check.query).Scan(check.value); err != nil {
+				restored.Close()
+				t.Fatal(err)
+			}
+		}
+		policy, err := storage.LoadWhitelist(restored)
+		if closeErr := restored.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		wantRevoked := 3
+		if preserve {
+			wantRevoked = 1
+		}
+		if grants != 3 || revoked != wantRevoked || originalRevoked != 1 || expired != 1 || err != nil || !policy.Enabled || policy.Revision != 2 || len(policy.Entries) != 1 || policy.Entries[0] != "192.0.2.1/32" {
+			t.Fatal("restore did not preserve token status/grants or whitelist")
+		}
+	}
+}

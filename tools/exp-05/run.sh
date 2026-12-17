@@ -21,6 +21,7 @@ finish() {
 trap finish EXIT
 printf '[START] %s commit=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$sha" | tee "$report/result.txt"
 {
+  uname -srm
   go version
   node --version
   if [ "${1:-}" != "--built" ]; then
