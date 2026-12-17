@@ -12,13 +12,16 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 )
 
 type Config struct {
-	Key        [32]byte
-	DataDir    string
-	ListenAddr string
-	Origin     string
+	Key            [32]byte
+	DataDir        string
+	ListenAddr     string
+	Origin         string
+	TrustedProxies ippolicy.Rules
 }
 
 func Load() (Config, error) {
@@ -45,6 +48,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("invalid HTTP or HTTPS origin")
 	}
 	c.Origin = origin
+	proxies, err := ippolicy.ParseTrustedProxies(os.Getenv("ENVSHELF_TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, errors.New("invalid trusted proxy setting")
+	}
+	c.TrustedProxies = proxies
 	raw, envSet := os.LookupEnv("ENVSHELF_MASTER_KEY")
 	path, fileSet := os.LookupEnv("ENVSHELF_MASTER_KEY_FILE")
 	if envSet == fileSet {
