@@ -2,11 +2,9 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.02 strict dotenv parser and P04.03 Compatible Dotenv serializer are formally accepted and closed. P04.04 import, preview and atomic apply were formally accepted on 2026-12-16 and merged in PR #3 at `6836f10a54c290d73620971322e05d0f3c39087d`. Post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. Phase 04 / AC04 remains open. P04.05 Access Token management was formally accepted on 2026-12-17 after hosted CI and owner EXP-04.05 passed; the owner authorized merge of PR #5; see the [P04.05 verification report](docs/testing/phase-04-p04.05-report.md).
+P04.01–P04.06 are formally accepted. Collection export (P04.06) is implemented and merged in [PR #6](https://github.com/valuetodays/envshelf/pull/6); [post-merge main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. See the [P04.06 verification report](docs/testing/phase-04-p04.06-report.md). Phase 04 / AC04 remains open. P04.07 global IP whitelist is owner-authorized subject to PR #7 acceptance-record merge after green CI; see the [kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md). It is not implemented yet; this build still refuses startup with an enabled whitelist. P04.08 remains unauthorized.
 
-See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and [one-command experiment](tools/exp-04.03/README.md). Independent owner EXP-04.03 passed and P04.03 was formally accepted on 2026-12-16. P04.04 is also accepted and merged. Access Token management is implemented in P04.05; machine export remains P04.06 and is not available in this build.
-
-Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This build still refuses service startup with an enabled whitelist. P04.05 token management is implemented and owner-accepted; global HTTP whitelist enforcement remains P04.07. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on all three new tables. See the [P04.01 engineering report](docs/testing/phase-04-p04.01-report.md), [P04.03 serializer report](docs/testing/phase-04-p04.03-report.md), [P04.04 import report](docs/testing/phase-04-p04.04-report.md), and [P04.05 token report](docs/testing/phase-04-p04.05-report.md).
 
 ## Build from a clean checkout
 
@@ -140,7 +138,7 @@ Files preserve a leading BOM, CRLF and Unicode. Paste preserves what the browser
 
 Choose **Apply import** after reviewing changes. A preview expires after 15 minutes or a server restart. Changes to collection variables require a fresh preview. If the result is unknown, inspect the refreshed collection before previewing and confirming again. There is no automatic retry. Close the dialog to discard the draft. This clears application references without guaranteeing physical memory erasure.
 
-See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Access Token management is implemented under Settings in P04.05; its independent [experiment](tools/exp-04.05/README.md) passed. Machine export is P04.06; the activity viewer and backup/restore belong to Phase 05.
+See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Access Token management is implemented under Settings in P04.05; its independent [experiment](tools/exp-04.05/README.md) passed. Machine export is implemented in P04.06 via GET /api/v1/collections/{id}/export with a session or an explicitly granted Bearer token. See the [export verification report](docs/testing/phase-04-p04.06-report.md) and [confirmed export contract](docs/design/09-access-token-and-ip-whitelist-design.md#res-0405-06--export-endpoint-and-authorization). The activity viewer and backup/restore belong to Phase 05.
 
 ## Stack
 
@@ -170,12 +168,13 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [Phase 02 task](docs/tasks/phase-02-user-management.md)
 - [Phase 02 verification report](docs/testing/phase-02-report.md)
 - [Phase 03 task](docs/tasks/phase-03-core-collections.md)
-- [Phase 04 task — P04.01–P04.04 accepted; P04.05 authorized](docs/tasks/phase-04-dotenv-tokens-security.md)
+- [Phase 04 task — P04.01–P04.06 accepted](docs/tasks/phase-04-dotenv-tokens-security.md)
 - [P04.03 Compatible Dotenv Serializer engineering kickoff](docs/tasks/p04.03-serializer-kickoff.md)
 - [P04.05 Access Token management engineering kickoff](docs/tasks/p04.05-token-kickoff.md)
 - [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
 - [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
-- [Current execution gate — P04.06 authorization pending](PROGRESS.md#next-gate)
+- [P04.07 IP whitelist engineering kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md)
+- [Current execution gate — P04.07 authorized subject to PR #7 merge](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
