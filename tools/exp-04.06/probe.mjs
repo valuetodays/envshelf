@@ -147,6 +147,7 @@ const targetDir = mkdtempSync('/tmp/envshelf-exp406-curl-')
 let shortServer
 try {
   await start()
+  console.log('TOK_SECRET ' + password)
   await login()
   const folder = await call('/api/v1/folders', 'POST', { name: 'export-fixtures' })
   const first = await call('/api/v1/folders/' + folder.id + '/collections', 'POST', { name: 'source' })
@@ -202,7 +203,7 @@ try {
   shortServer.listen(0, '127.0.0.1')
   await once(shortServer, 'listening')
   await verifyPreserved('http://127.0.0.1:' + shortServer.address().port + '/export', token.token)
-  const secretMarkers = [token.token, 'line\rending']
+  const secretMarkers = [token.token, password, 'line\rending']
   assertNoSecretOnDisk(secretMarkers)
   for (const secret of secretMarkers) {
     assert.equal(logs.includes(secret), false)
