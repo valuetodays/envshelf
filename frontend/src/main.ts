@@ -88,6 +88,10 @@ const i18n = createI18n({
         name_taken: 'A token with this exact name already exists.',
         unsafe_integer: 'This identifier is too large for this browser to represent safely.',
       },
+      activity: {
+        title: 'Activity Log', description: 'Review operations and security events. Times are UTC.',
+        refresh: 'Refresh activity', from: 'From (UTC)', until: 'Through (UTC)', actorType: 'Actor type', actorName: 'Exact actor name', actorId: 'Actor ID', action: 'Action', outcome: 'Outcome', all: 'All', filter: 'Apply filters', clear: 'Reset filters', empty: 'No matching activity.', time: 'Time (UTC)', actor: 'Actor', target: 'Target', affected: 'Affected', source: 'Source IP', details: 'Details', previous: 'Previous', next: 'Next', page: 'Page {page}', unavailable: '—', user: 'User', access_token: 'Access token', system: 'System', operator: 'Operator', anonymous: 'Anonymous', unknown: 'Unknown', success: 'Success', failure: 'Failure',
+      },
       security: {
         title: 'Security',
         description: 'Manage the global IP whitelist. Changes take effect immediately after saving.',

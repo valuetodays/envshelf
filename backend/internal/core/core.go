@@ -67,7 +67,7 @@ func (t Tx) writeOne(query string, args ...any) error {
 }
 
 func (t Tx) audit(action, kind string, id int64, count int, outcome string) error {
-	return (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: action, Target: kind, TargetID: id, Affected: &count, Outcome: outcome}).Write(t.Tx)
+	return (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: action, Target: kind, TargetID: id, Affected: &count, Outcome: outcome, Source: t.Source}).Write(t.Tx)
 }
 
 func (t Tx) auditTokenCascade(id int64, removed, remaining int, revision int64) error {

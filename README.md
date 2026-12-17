@@ -144,6 +144,10 @@ See the [import API](docs/design/import.openapi.json), [engineering report](docs
 
 Settings -> Security displays the effective client IP and lets enabled users configure the global runtime policy. Include the current IP and health probes before enabling. See [trusted proxy configuration and offline recovery](docs/design/07-configuration.md#global-ip-whitelist). IP01–IP18 and both hosted EXP-04.07 runs passed; deployment-specific network and health-probe configuration still requires validation.
 
+### Activity Log (Phase 05 development)
+
+Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 is under engineering verification; backup and restore are not implemented by this increment.
+
 ## Stack
 
 Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive UI, Vue I18n and Lucide. Native binaries and Docker distribution.

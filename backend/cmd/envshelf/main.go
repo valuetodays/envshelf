@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/valuetodays/envshelf/backend/internal/audit"
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/config"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
@@ -83,6 +84,17 @@ func run(args []string, out, errOut io.Writer) int {
 		if strings.HasPrefix(cfg.Origin, "http://") {
 			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
 		}
+		maintenanceDone := make(chan struct{})
+		go func() {
+			defer close(maintenanceDone)
+			audit.Maintain(ctx, db, cfg.RetentionDays, func() {
+				fmt.Fprintln(errOut, "Activity retention maintenance failed.")
+			})
+		}()
+		defer func() {
+			stop()
+			<-maintenanceDone
+		}()
 		fmt.Fprintln(out, "EnvShelf listening")
 		if err := httpapi.Serve(ctx, ln, handler); err != nil {
 			fmt.Fprintln(errOut, "HTTP server failed.")

@@ -22,10 +22,18 @@ type Config struct {
 	ListenAddr     string
 	Origin         string
 	TrustedProxies ippolicy.Rules
+	RetentionDays  int
 }
 
 func Load() (Config, error) {
-	c := Config{DataDir: "data", ListenAddr: "127.0.0.1:8080"}
+	c := Config{DataDir: "data", ListenAddr: "127.0.0.1:8080", RetentionDays: 90}
+	if raw, ok := os.LookupEnv("ENVSHELF_ACTIVITY_RETENTION_DAYS"); ok {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 3650 || strconv.Itoa(n) != raw {
+			return Config{}, errors.New("invalid activity retention days")
+		}
+		c.RetentionDays = n
+	}
 	if dir, ok := os.LookupEnv("ENVSHELF_DATA_DIR"); ok {
 		if strings.TrimSpace(dir) == "" {
 			return Config{}, errors.New("invalid data directory")

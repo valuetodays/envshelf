@@ -176,6 +176,6 @@ func (t Tx) runImport(ctx context.Context, id, expected int64, mode string, in m
 	s := p.Summary
 	n := s.Changes()
 	meta := audit.Import{Mode: mode, RevisionBefore: rev, Revision: rev + 1, Created: int64(s.Added), Updated: int64(s.Updated), Deleted: int64(s.Deleted), Skipped: int64(s.Skipped), Unchanged: int64(s.Unchanged), Retained: int64(s.Retained)}
-	err = (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: "collection.import", Target: "collection", TargetID: id, Affected: &n, Outcome: "success", Metadata: meta}).Write(t.Tx)
+	err = (audit.Event{Time: t.Now, Actor: audit.User, ActorID: t.Actor.ID, Name: t.Actor.Username, Action: "collection.import", Target: "collection", TargetID: id, Affected: &n, Outcome: "success", Source: t.Source, Metadata: meta}).Write(t.Tx)
 	return p, rev, err
 }
