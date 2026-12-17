@@ -530,7 +530,7 @@ onBeforeUnmount(() => {
         </select>
         <label v-if="expiryChoice === 'custom'">
           {{ t('tokens.customExpiry') }}
-          <input v-model="customExpiry" type="datetime-local" step="0.001" :disabled="mode === 'edit' && editToken?.status !== 'active'" />
+          <input v-model="customExpiry" type="datetime-local" step="0.001" :aria-label="t('tokens.customExpiry')" :disabled="mode === 'edit' && editToken?.status !== 'active'" />
           <small>{{ t('tokens.timeZone', { zone: timeZone }) }}</small>
         </label>
       </fieldset>
