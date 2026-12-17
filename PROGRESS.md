@@ -1,5 +1,7 @@
 # Project progress
 
+**P06.03 first CI failed:** shared browser geometry test used an incorrectly scoped relative locator. Corrected selector without weakening geometry/focus assertions; full CI rerun pending. Do not merge yet. See [failure record](docs/testing/phase-06-ui-progress.md#p0603-first-hosted-failure-and-correction).
+
 **Phase 06 / P06.03 candidate:** P06.02 PR #15 8/8 CI passed, six screenshot archive verified and reviewed, merged at `507082a166b36cc123dabca1e35a2bed6990269b`. [P06.02–03 evidence](docs/testing/phase-06-ui-progress.md). P06.03 compact table, stable reveal control, contextual actions, direct copy with safe LAN attempt/nonmodal denial and new geometry/clipboard regression submitted. CI and populated screenshots pending. No owner acceptance, AC06 remains open.
 
 **Phase 06 / P06.02 (candidate submitted):** P06.01 both runs 4/4, two archives downloaded and verified, 32 screenshots and 12 geometry sequences per run. [Baseline evidence](docs/testing/phase-06-baseline.md). PR #13/#14 merged. First shell/theme increment introduces full-window Collections, compact CSS tokens, Light/Dark preference, Naive UI theme, independent desktop workspace scrolling and new browser assertions. Existing settings views remain stacked until P06.05; variable row/reveal/copy and import/export interaction improvements remain P06.03/04. No candidate CI result or AC06 acceptance claimed yet; no backend changes, schema changes, or Phase 07 work.

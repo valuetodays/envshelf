@@ -266,7 +266,7 @@ async function checkGeometry(page, root, expected) {
   const initial = page.viewportSize()
   const viewports = [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
     { width: 1280, height: 720 }, { width: 390, height: 844 }]
-  const row = root.locator('tbody tr').filter({ has: root.getByRole('checkbox', { name: 'ALPHA', exact: true }) })
+  const row = root.locator('tbody tr').filter({ has: page.getByRole('checkbox', { name: 'ALPHA', exact: true }) })
   async function measure() {
     return row.evaluate(el => {
       const origin = el.getBoundingClientRect()
