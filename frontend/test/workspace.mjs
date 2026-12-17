@@ -1,5 +1,6 @@
 import { imports } from './import.mjs'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 
 export async function workspace(page, lan, paste, signIn, restart) {
   const root = page.locator('.workspace')
@@ -38,6 +39,37 @@ export async function workspace(page, lan, paste, signIn, restart) {
   })
 
   await root.getByText('No variables yet.').waitFor()
+  const emptyDownload = page.waitForEvent('download')
+  await click('Download dotenv')
+  assert.equal((await readFile(await (await emptyDownload).path())).length, 0)
+  await click('Add variable')
+  await dialog.locator('input').fill('EXPORT_TEST')
+  await dialog.locator('textarea').first().fill('中文')
+  await save()
+  const download = page.waitForEvent('download')
+  const apiResponse = page.waitForResponse(r => r.url().endsWith('/export'))
+  await click('Download dotenv')
+  const saved = await download
+  const apiBytes = await (await apiResponse).body()
+  assert.ok(/^collection-[1-9][0-9]*\.env$/.test(saved.suggestedFilename()))
+  assert.deepEqual(await readFile(await saved.path()), apiBytes)
+  assert.equal(apiBytes.toString('utf8'), 'EXPORT_TEST=中文\n')
+  if (!lan) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  }
+  await click('Copy all')
+  if (lan) {
+    await dialog.getByText('Copy manually').waitFor()
+    assert.equal(await dialog.locator('textarea').inputValue(), 'EXPORT_TEST=中文\n')
+    await click('Cancel', dialog)
+  } else {
+    await root.getByText('Copied dotenv. Clipboard line endings may vary by platform.').waitFor()
+    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), 'EXPORT_TEST=中文\n')
+  }
+  await root.getByLabel('EXPORT_TEST', { exact: true }).check()
+  await click('Delete selected')
+  await save('Delete')
+  await root.getByText('No variables yet.').waitFor()
   await click('Add variable')
   await dialog.locator('input').fill('ALPHA')
   const editor = dialog.locator('textarea').first()
@@ -53,6 +85,13 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await save()
   assert.ok((await sent).postDataJSON().value === exact)
   await masked()
+  await click('Copy all')
+  await root.getByRole('alert').filter({ hasText: 'Export rejected.' }).waitFor()
+  await root.getByText('CR', { exact: true }).waitFor()
+  assert.equal(await dialog.isVisible(), false)
+  if (!lan) {
+    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), 'EXPORT_TEST=中文\n')
+  }
   await click('Edit metadata')
   await editor.fill('description')
   await save()

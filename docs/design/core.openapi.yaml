@@ -3,7 +3,7 @@ info:
   title: EnvShelf core
   version: '1'
   description: |
-    Same-origin session cookie. Exact Host and one matching Origin on unsafe methods.
+    Same-origin session cookie; only the collection export endpoint also accepts an independent Bearer credential. Exact Host and one matching Origin on unsafe methods.
     Responses use Cache-Control no-store. UTF-8 JSON bodies up to 1048576 bytes.
     Reject duplicate and unknown fields, null, invalid surrogate pairs and trailing data.
     Omit bodies where unspecified. Positive canonical decimal IDs only.
@@ -401,9 +401,64 @@ paths:
         '404': { $ref: '#/components/responses/E404' }
         '409': { $ref: '#/components/responses/E409' }
         '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/export:
+    get:
+      summary: Export a collection as Compatible Dotenv
+      description: Exactly one credential. Mixed or ambiguous credentials are rejected. Bearer requires an active token and explicit collection grant; missing and ungranted targets both return 403. No query options. Success is prepared and audited atomically before disclosure. Delivery can still be interrupted.
+      security:
+        - Session: []
+        - ExportCredential: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+      responses:
+        '200':
+          description: UTF-8 without BOM, LF records, ascending ASCII keys, no remarks. Empty collection has zero bytes.
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+            Content-Disposition: { schema: { type: string }, description: 'attachment; filename="collection-{id}.env"' }
+            Content-Length: { schema: { type: integer, minimum: 0 } }
+          content:
+            text/plain:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/E400' }
+        '401':
+          description: Invalid session or invalid, expired or revoked token.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [invalid_session, invalid_token] }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422':
+          description: Entire export rejected with safe compatibility diagnostics; no values returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, details]
+                properties:
+                  code: { type: string, const: export_incompatible }
+                  details:
+                    type: array
+                    minItems: 1
+                    maxItems: 5002
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code]
+                      properties:
+                        key: { $ref: '#/components/schemas/Key' }
+                        code: { type: string, enum: [TOO_MANY_VARIABLES, INVALID_KEY, UNSUPPORTED_KEY, VALUE_TOO_LARGE, INVALID_UTF8, NUL, CR, UNSUPPORTED_VALUE, AGGREGATE_TOO_LARGE, ROUND_TRIP_FAILED, DIAGNOSTICS_TRUNCATED] }
+        '500': { $ref: '#/components/responses/E500' }
 components:
   securitySchemes:
     Session: { type: apiKey, in: cookie, name: envshelf_session }
+    ExportCredential: { type: http, scheme: bearer, bearerFormat: 'esat_ opaque token' }
   responses:
     E400:
       description: invalid_input, limit_exceeded
