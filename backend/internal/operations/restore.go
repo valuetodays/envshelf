@@ -143,7 +143,7 @@ func Restore(ctx context.Context, dir, input string, key [32]byte, replace, pres
 		if err := syncDirectory(filepath.Dir(target)); err != nil {
 			return res, err
 		}
-		if err := os.Rename(stage, target); err != nil {
+		if err := replaceFile(stage, target); err != nil {
 			return res, err
 		}
 	} else {

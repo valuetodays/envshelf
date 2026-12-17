@@ -29,7 +29,7 @@ const blank = () => ({ from: '', until: '', actorType: '', actorName: '', actorI
 const draft = ref(blank())
 const applied = ref(blank())
 const actors = ['user', 'access_token', 'system', 'operator', 'anonymous', 'unknown']
-const actions = ['initialize', 'recover', 'login', 'logout', 'create', 'rename', 'edit', 'move', 'copy', 'delete', 'bulk_delete', 'fetch_reveal', 'fetch_copy', 'reveal_all', 'operation_failed', 'collection.import', 'collection.export', 'access_token.create', 'access_token.update', 'access_token.revoke', 'access_token.delete', 'security.ip_whitelist.update', 'security.ip_whitelist.recover']
+const actions = ['initialize', 'recover', 'login', 'logout', 'create', 'rename', 'edit', 'move', 'copy', 'delete', 'enable', 'disable', 'rename_and_enable', 'rename_and_disable', 'change_username', 'change_password', 'reset_password', 'reset', 'bulk_delete', 'fetch_reveal', 'fetch_copy', 'fetch_edit', 'reveal_all', 'operation_failed', 'database.restore', 'collection.import', 'collection.export', 'access_token.create', 'access_token.update', 'access_token.revoke', 'access_token.delete', 'security.ip_whitelist.update', 'security.ip_whitelist.recover']
 const busy = ref(false)
 const error = ref('')
 const result = ref<Page>()
@@ -40,7 +40,15 @@ function label(value: string) {
   return te('activity.' + value) ? t('activity.' + value) : value
 }
 function formatTime(value: number) {
-  return new Date(value).toISOString().replace('T', ' ').replace('Z', ' UTC')
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) {
+    return t('activity.unknown')
+  }
+  return date.toISOString().replace('T', ' ').replace('Z', ' UTC')
+}
+function actionLabel(action: string) {
+  const key = 'activity.actions.' + action.replaceAll('.', '_')
+  return te(key) ? t(key) : action
 }
 async function load(next: number, filters = applied.value) {
   if (busy.value) {
@@ -132,8 +140,8 @@ onMounted(() => load(0))
           <tr v-for="entry in result.items" :key="entry.id">
             <td>{{ formatTime(entry.occurredAt) }}</td>
             <td>{{ entry.actorName }}<br /><small>{{ label(entry.actorType) }} {{ entry.actorId ? '#' + entry.actorId : '' }}</small></td>
-            <td>{{ entry.action }}</td>
-            <td>{{ entry.targetType }} {{ entry.targetId ? '#' + entry.targetId : '' }}</td>
+            <td :title="entry.action">{{ actionLabel(entry.action) }}</td>
+            <td>{{ label(entry.targetType) }} {{ entry.targetId ? '#' + entry.targetId : '' }}</td>
             <td>{{ entry.sourceIp ?? t('activity.unavailable') }}</td>
             <td><NTag :type="entry.outcome === 'success' ? 'success' : 'error'">{{ label(entry.outcome) }}</NTag></td>
             <td><details><summary>{{ t('activity.details') }}</summary>
@@ -153,10 +161,13 @@ onMounted(() => load(0))
 </template>
 
 <style scoped>
-.activity-log { margin-top: 24px; }
+.activity-log { display: block; margin-top: 24px; min-width: 0; max-width: 100%; padding: 16px; box-sizing: border-box; }
+.activity-log p { margin-block: 8px; }
+.activity-log form { margin-block: 12px; }
+.activity-log label, .activity-log input, .activity-log select { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .activity-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .activity-filters select { border: 1px solid #bdcdc7; border-radius: 6px; padding: 10px; background: white; font: inherit; }
-.activity-scroll { overflow-x: auto; margin: 18px 0; }
+.activity-scroll { overflow-x: auto; max-width: 100%; margin: 18px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid #e7eeeb; overflow-wrap: anywhere; }
 th { white-space: nowrap; }

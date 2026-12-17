@@ -93,6 +93,9 @@ func ValidateSnapshot(ctx context.Context, path string, key [32]byte, extra func
 	if invalid || rowErr != nil {
 		return 0, errors.New("snapshot foreign key check failed")
 	}
+	if err := compareSnapshotSchema(tx); err != nil {
+		return 0, err
+	}
 	if _, err := ReadWhitelist(tx); err != nil {
 		return 0, err
 	}

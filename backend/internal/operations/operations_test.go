@@ -2,9 +2,11 @@ package operations
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
@@ -100,5 +102,142 @@ func TestBackupRestore(t *testing.T) {
 	after, err := result(output, r.Schema)
 	if err != nil || after.SHA256 != r.SHA256 {
 		t.Fatal("modified input backup")
+	}
+}
+
+func TestBackupWALConcurrent(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	key := [32]byte{1}
+	dir := t.TempDir()
+	db, err := storage.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatal("WAL not enabled", err)
+	}
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		for i := 0; ; i++ {
+			if ctx.Err() != nil {
+				done <- nil
+				return
+			}
+			tx, err := db.Begin()
+			if err == nil {
+				var id int64
+				err = tx.QueryRow("INSERT INTO folders(name,created_at,updated_at) VALUES(?,?,?) RETURNING id", fmt.Sprintf("folder-%d", i), 1, 1).Scan(&id)
+				if err == nil {
+					_, err = tx.Exec("INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(?,'dev',1,1)", id)
+				}
+				if err == nil {
+					err = tx.Commit()
+				} else {
+					tx.Rollback()
+				}
+			}
+			if err != nil {
+				done <- err
+				return
+			}
+			if i == 0 {
+				close(ready)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal("writer failed before snapshot", err)
+	case <-time.After(10 * time.Second):
+		cancel()
+		<-done
+		t.Fatal("writer did not start")
+	}
+	output := filepath.Join(t.TempDir(), "wal.db")
+	_, backupErr := Backup(context.Background(), dir, output, key)
+	cancel()
+	writerErr := <-done
+	if backupErr != nil || writerErr != nil {
+		t.Fatal("concurrent backup failed", backupErr, writerErr)
+	}
+	target := t.TempDir()
+	if _, err := Restore(context.Background(), target, output, key, false, false); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := storage.OpenExisting(target, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.Close()
+	var folders, collections int
+	if err := snapshot.QueryRow("SELECT count(*) FROM folders").Scan(&folders); err != nil {
+		t.Fatal(err)
+	}
+	if err := snapshot.QueryRow("SELECT count(*) FROM collections").Scan(&collections); err != nil || folders != collections || folders < 1 {
+		t.Fatal("snapshot contains partial committed operation", folders, collections, err)
+	}
+}
+
+func TestRestoreRejectsUnsafeInputs(t *testing.T) {
+	ctx := context.Background()
+	key := [32]byte{1}
+	target := t.TempDir()
+	db, err := storage.Open(target, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	original := filepath.Join(target, "envshelf.db")
+	before, err := result(original, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "backup.db")
+	if _, err := Backup(ctx, target, out, key); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(t.TempDir(), "corrupt.db")
+	if err := os.WriteFile(bad, []byte("not a database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, target, bad, key, true, false); err == nil {
+		t.Fatal("accepted corrupt input")
+	}
+	if _, err := Restore(ctx, target, original, key, true, false); err == nil {
+		t.Fatal("accepted source alias")
+	}
+	sidecar := original + "-wal"
+	if err := os.WriteFile(sidecar, []byte("preserve-me"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, target, out, key, true, false); err == nil {
+		t.Fatal("accepted unexplained target WAL")
+	}
+	got, err := os.ReadFile(sidecar)
+	if err != nil || string(got) != "preserve-me" {
+		t.Fatal("modified target sidecar")
+	}
+	after, err := result(original, 4)
+	if err != nil || before.SHA256 != after.SHA256 {
+		t.Fatal("original changed after failure")
 	}
 }

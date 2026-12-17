@@ -146,7 +146,7 @@ Settings -> Security displays the effective client IP and lets enabled users con
 
 ### Activity Log (Phase 05 development)
 
-Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 is under engineering verification; backup and restore are not implemented by this increment.
+Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 is under engineering verification; backup and restore are described below.
 
 ### CLI backup and offline restore (Phase 05 development)
 

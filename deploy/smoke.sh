@@ -86,3 +86,19 @@ echo 'Password policy, revocation and changed login after recreation verified.'
 cookies=$(login "$changed_password" -f -c - -o /dev/null)
 test "$(printf '{"purpose":"reveal"}' | core_post variables/1/reveal)" = "$(printf '{"id":1,"value":"%s"}' "$probe")"
 echo 'Encrypted variable survived container recreation.'
+
+# Online backup and offline restore through the real container CLI. The
+# backup is intentionally in the private disposable data volume.
+"${compose[@]}" exec -T envshelf envshelf backup --output /data/smoke-backup.db
+if "${compose[@]}" exec -T envshelf envshelf restore --input /data/smoke-backup.db --replace; then
+  echo 'Unsafe live restore succeeded' >&2
+  exit 1
+fi
+"${compose[@]}" stop
+"${compose[@]}" run --rm --no-deps envshelf restore --input /data/smoke-backup.db --replace
+"${compose[@]}" up -d --wait --wait-timeout 90
+verify
+test "$(curl -sS -b <(printf '%s\n' "$cookies") "$api/auth/me" -o /dev/null -w '%{http_code}')" = 401
+cookies=$(login "$changed_password" -f -c - -o /dev/null)
+test "$(printf '{"purpose":"reveal"}' | core_post variables/1/reveal)" = "$(printf '{"id":1,"value":"%s"}' "$probe")"
+echo 'Docker online backup, live-restore rejection and offline restore verified.'

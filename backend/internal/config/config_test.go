@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES"} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -142,5 +142,25 @@ func TestTrustedProxyConfig(t *testing.T) {
 	t.Setenv("ENVSHELF_TRUSTED_PROXIES", "192.0.2.1,synthetic-invalid")
 	if _, err := Load(); err == nil || strings.Contains(err.Error(), "synthetic") {
 		t.Fatal("invalid trusted proxy configuration accepted or disclosed")
+	}
+}
+
+func TestActivityRetentionConfig(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	cfg, err := Load()
+	if err != nil || cfg.RetentionDays != 90 {
+		t.Fatal("wrong retention default", err)
+	}
+	t.Setenv("ENVSHELF_ACTIVITY_RETENTION_DAYS", "365")
+	cfg, err = Load()
+	if err != nil || cfg.RetentionDays != 365 {
+		t.Fatal("wrong retention override", err)
+	}
+	for _, invalid := range []string{"", "0", "-1", "3651", "090", "90 ", "synthetic"} {
+		t.Setenv("ENVSHELF_ACTIVITY_RETENTION_DAYS", invalid)
+		if _, err := Load(); err == nil {
+			t.Fatal("invalid retention configuration accepted")
+		}
 	}
 }
