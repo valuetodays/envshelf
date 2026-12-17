@@ -27,3 +27,14 @@ Limitations: baseline uses loopback Chrome on hosted Linux; later candidate test
 ## Current gate
 
 P06.01 capture program prepared; execution and visual review outstanding. P06.02–07 not started. AC06 and AC04 open.
+
+## Hosted execution and archive review (2026-12-17)
+
+PR #13 merged at 8e961b70310c1862ebe2e9b56d5d6f2a8cba0221. PR #14 merged at 17a5966b324b6c1aed71a18e65340133de55e66e. Both exact baseline push and PR merge-test trees are fa87987a389c7db318bb7112fb6ba4525b582449.
+
+| Run | Revision | Result | Artifact ID | Archive SHA256 | Elapsed |
+| --- | --- | --- | --- | --- | --- |
+| [50055659310](https://github.com/valuetodays/envshelf/actions/runs/50055659310) | de90c15a98a7186368850613e4c7427f44867235 | 4/4 PASS | 17119145297 | 754221d4d916f9daf7c3ca2d2f7328fa23cc5ab498de799cc6ee9296017b9f2c | 10.015s |
+| [50055699424](https://github.com/valuetodays/envshelf/actions/runs/50055699424) | 80119d5c1a5fc3c4af999ddd996fe10aac6329d1 | 4/4 PASS | 17118511663 | 9d6d602c291f5e168491a827b2f7c4a5a56c089510d0aec3c872b4804ae2707a | 9.048s |
+
+Both ZIPs downloaded, SHA256 matched metadata, ZIP integrity and report.json checked: Chrome 158.0.8127.88, Linux, 32 PNGs and 12 reveal/hide samples each, status PASS. Desktop screenshot contact sheet reviewed. At 1440x900 the collections shell is 1240x1139, with document height 1229; settings page is 3145px tall before token creation, and Activity Log content is 782px wide. Import dialog is 440px wide. Both independent reports agree on reveal geometry: masked row 86px; long value expands to 204px on desktop and 267px at 390px; multiline expands to 120px. Empty reveal remains 86px. Eye moves vertically by 126px (long desktop) and 189px (long mobile); hide restores measured geometry. These are reproduced problems, not inferred root-cause proof. Candidate screenshots and measured stability are still outstanding. P06.01 engineering evidence complete; no owner acceptance required at this increment. Baseline script retained for the original tree; candidate CI replaces its baseline-only invocation.

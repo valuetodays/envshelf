@@ -196,13 +196,13 @@ async function submit(apply: boolean) {
 form, label, fieldset, section { min-width: 0 }
 fieldset { margin: 0; border: 0; padding: 0 }
 h2 { overflow-wrap: anywhere }
-select, button { padding: .6rem; font: inherit; border-radius: 6px; border: 1px solid #bdcdc7; background: white }
-button:enabled { color: #166556; cursor: pointer }
-section button:enabled { background: #166556; color: white }
-.danger { display: flex; align-items: center; margin-bottom: 1rem; color: #a63131 }
+select, button { padding: .6rem; font: inherit; border-radius: 6px; border: 1px solid var(--control-border); background: var(--surface) }
+button:enabled { color: var(--accent); cursor: pointer }
+section button:enabled { background: var(--primary); color: var(--on-primary) }
+.danger { display: flex; align-items: center; margin-bottom: 1rem; color: var(--danger) }
 table { table-layout: fixed; width: 100%; text-align: left; border-collapse: collapse }
-th, td { padding: .45rem; border-bottom: 1px solid #dbe8e3 }
-th { background: #f4f8f6 }
+th, td { padding: .45rem; border-bottom: 1px solid var(--border) }
+th { background: var(--panel) }
 .counts { display: grid; grid-template-columns: repeat(2, 1fr); gap: .4rem; margin: 1rem 0 }
 .changes { max-height: 24vh; overflow: auto; margin-bottom: 1rem }
 td { overflow-wrap: anywhere }

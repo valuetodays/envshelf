@@ -181,7 +181,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(!(await page.content()).includes(probe))
   assert.deepEqual(await page.evaluate(async () => [localStorage.length, sessionStorage.length,
     (await indexedDB.databases()).length]), [0, 0, 0])
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
   await click('Group')
   await root.getByRole('button', { name: /^Dev/ }).click()
   await click('Reveal')

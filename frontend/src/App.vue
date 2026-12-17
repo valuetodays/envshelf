@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NTag } from 'naive-ui'
-import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
+import { darkTheme, NButton, NConfigProvider, NTag, type GlobalThemeOverrides } from 'naive-ui'
+import { Check, Circle, Layers, LogOut, Moon, Plus, RefreshCw, Server, ShieldCheck, Sun } from '@lucide/vue'
+import { useTheme } from './theme'
 import Workspace from './Workspace.vue'
 import AccessTokens from './AccessTokens.vue'
 import SecuritySettings from './SecuritySettings.vue'
@@ -13,6 +14,22 @@ import { request, type User } from './api'
 type Page = 'overview' | 'settings' | 'account'
 type Action = 'create' | 'rename' | 'reset' | 'enable' | 'disable' | 'remove' | 'changeName' | 'changePassword'
 const { t, te } = useI18n()
+const { theme, toggleTheme } = useTheme()
+const themeOverrides = computed<GlobalThemeOverrides>(() => ({
+  common: {
+    primaryColor: theme.value === 'dark' ? '#5CC8A1' : '#166556',
+    primaryColorHover: theme.value === 'dark' ? '#80D8B6' : '#217866',
+    primaryColorPressed: theme.value === 'dark' ? '#45B68C' : '#105144',
+    primaryColorSuppl: theme.value === 'dark' ? '#5CC8A1' : '#166556',
+    borderRadius: '6px', fontSize: '14px', heightMedium: '32px', heightSmall: '28px',
+  },
+  Button: {
+    textColorPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
+    textColorHoverPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
+    textColorPressedPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
+    textColorFocusPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
+  },
+}))
 const status = ref<'checking' | 'online' | 'offline'>('checking')
 const colors = { checking: 'default', online: 'success', offline: 'error' } as const
 const page = ref<Page>('overview')
@@ -212,19 +229,28 @@ onMounted(() => {
 </script>
 
 <template>
-  <main :class="{ compact: !me }" :aria-busy="busy">
-    <header>
-      <div class="brand"><span class="logo"><Layers :size="24" /></span>{{ t('name') }}</div>
-      <NButton v-if="me" quaternary :disabled="busy" @click="logout">
-        <LogOut :size="16" />{{ t('logout') }}
-      </NButton>
+  <NConfigProvider :theme="theme === 'dark' ? darkTheme : null" :theme-overrides="themeOverrides">
+  <main :class="me ? ['app-shell', { 'workspace-shell': page === 'overview' }] : 'compact'" :aria-busy="busy">
+    <header class="app-header">
+      <div class="brand"><span class="logo"><Layers :size="20" /></span>{{ t('name') }}</div>
+      <nav v-if="me" :aria-label="t('navigation')">
+        <button v-for="tab in (['overview', 'settings', 'account'] as const)" :key="tab"
+          :aria-current="tab === page ? 'page' : undefined" :disabled="busy" @click="navigate(tab)">
+          {{ t(tab) }}
+        </button>
+      </nav>
+      <div class="header-actions">
+        <span v-if="me" class="signed-in-user" data-testid="signed-in-user">{{ me.username }}</span>
+        <NButton quaternary circle :aria-label="t(theme === 'dark' ? 'theme.light' : 'theme.dark')"
+          :title="t(theme === 'dark' ? 'theme.light' : 'theme.dark')" @click="toggleTheme">
+          <Sun v-if="theme === 'dark'" /><Moon v-else />
+        </NButton>
+        <NButton v-if="me" quaternary :disabled="busy" @click="logout">
+          <LogOut :size="16" />{{ t('logout') }}
+        </NButton>
+      </div>
     </header>
-    <nav v-if="me">
-      <button v-for="tab in (['overview', 'settings', 'account'] as const)" :key="tab"
-        :aria-current="tab === page ? 'page' : undefined" :disabled="busy" @click="navigate(tab)">
-        {{ t(tab) }}
-      </button>
-    </nav>
+    <div class="app-content">
     <p v-if="starting" role="status">{{ t('loading') }}</p>
     <template v-else>
       <p v-if="message" role="status" class="notice">{{ message }}</p>
@@ -236,13 +262,8 @@ onMounted(() => {
         <NButton attr-type="submit" type="primary" size="large" :loading="busy">{{ t('login') }}</NButton>
       </form>
       <template v-else-if="page === 'overview'">
-        <h1>{{ t('welcome', { name: me.username }) }}</h1>
-        <p>{{ t('description') }}</p>
+        <h1 class="sr-only">{{ t('overview') }}</h1>
         <Workspace v-if="!busy" @expired="expired" />
-        <div class="actions shortcuts">
-          <NButton type="primary" :disabled="busy" @click="navigate('settings')"><Users />{{ t('users') }}</NButton>
-          <NButton :disabled="busy" @click="navigate('account')"><UserRound />{{ t('account') }}</NButton>
-        </div>
       </template>
       <template v-else-if="page === 'account'">
         <h1>{{ me.username }}</h1>
@@ -276,14 +297,15 @@ onMounted(() => {
         <ActivityLog v-if="!busy" @expired="expired" />
       </template>
     </template>
-    <section v-if="!me || page === 'overview'">
-      <Server /><strong>{{ t('backend') }}</strong>
-      <span role="status"><NTag round :bordered="false" :type="colors[status]">{{ t(status) }}</NTag></span>
-      <NButton quaternary circle :aria-label="t('retry')" :title="t('retry')" :disabled="status === 'checking'" @click="check">
-        <RefreshCw />
-      </NButton>
-    </section>
-    <footer><span>{{ t('version', { version: version.trim() }) }}</span>{{ t('development') }}</footer>
+    </div>
+    <footer class="app-footer">
+      <div class="connection">
+        <Server /><span>{{ t('backend') }}</span>
+        <span role="status"><NTag size="small" :bordered="false" :type="colors[status]">{{ t(status) }}</NTag></span>
+        <NButton size="tiny" quaternary circle :aria-label="t('retry')" :title="t('retry')" :disabled="status === 'checking'" @click="check"><RefreshCw /></NButton>
+      </div>
+      <span>{{ t('version', { version: version.trim() }) }}</span>
+    </footer>
   </main>
   <dialog ref="dialog" aria-labelledby="edit-title" @cancel.prevent="!busy && close()">
     <form v-if="editing" @submit.prevent="save">
@@ -332,4 +354,5 @@ onMounted(() => {
       </div>
     </form>
   </dialog>
+  </NConfigProvider>
 </template>
