@@ -71,8 +71,21 @@ function call(path, method = 'GET', body, session = cookie, expected = 200, bear
           if (setCookie && setCookie.length) {
             cookie = setCookie[0].split(';')[0]
           }
-          const text = Buffer.concat(chunks).toString()
-          resolve(response.headers['content-type'] === 'text/plain; charset=utf-8' ? Buffer.concat(chunks) : (text ? JSON.parse(text) : null))
+          const responseBytes = Buffer.concat(chunks)
+          const exportPath = path.match(/^\/api\/v1\/collections\/([1-9][0-9]*)\/export$/)
+          if (exportPath) {
+            assert.equal(response.headers['cache-control'], 'no-store', path + ' cache policy')
+            if (expected === 200) {
+              assert.equal(response.headers['content-type'], 'text/plain; charset=utf-8')
+              assert.equal(response.headers['content-disposition'], \`attachment; filename="collection-\${exportPath[1]}.env"\`)
+              assert.equal(String(response.headers['content-length']), String(responseBytes.length))
+            } else {
+              assert.equal(response.headers['content-type'], 'application/json')
+              assert.equal(response.headers['content-disposition'], undefined)
+            }
+          }
+          const text = responseBytes.toString()
+          resolve(response.headers['content-type'] === 'text/plain; charset=utf-8' ? responseBytes : (text ? JSON.parse(text) : null))
         } catch (error) {
           reject(error)
         }
@@ -92,7 +105,7 @@ function assertNoSecretOnDisk(secrets) {
     }
     const bytes = readFileSync(path)
     for (const secret of secrets) {
-      assert.equal(bytes.includes(Buffer.from(secret)), false, 'credential leaked into ' + file)
+      assert.equal(bytes.includes(Buffer.from(secret)), false, 'secret material leaked into ' + file)
     }
   }
 }
@@ -155,7 +168,9 @@ try {
 
   const preview = await call(emptyPath + '/import/preview', 'POST', { mode: 'replace_all', content: sessionBytes.toString('utf8') })
   await call(emptyPath + '/import/apply', 'POST', { mode: 'replace_all', content: sessionBytes.toString('utf8'), previewToken: preview.previewToken })
-  assert.deepEqual(await call(emptyPath + '/export'), expected)
+  const roundTripBytes = await call(emptyPath + '/export')
+  assert.deepEqual(roundTripBytes, expected)
+  assert.equal(digest(roundTripBytes), digest(expected))
 
   const destination = targetDir + '/.env'
   const url = origin + path + '/export'
@@ -170,9 +185,11 @@ try {
   await verifyPreserved(origin + emptyPath + '/export', token.token)
   await verifyPreserved(url, 'invalid')
   await call(path + '/variables', 'POST', { key: 'BAD', value: 'line\rending' })
+  const beforeRejected = await call(path + '/variables')
   const rejected = await call(path + '/export', 'GET', undefined, '', 422, token.token)
   assert.equal(rejected.code, 'export_incompatible')
   assert.deepEqual(rejected.details, [{ key: 'BAD', code: 'CR' }])
+  assert.deepEqual(await call(path + '/variables'), beforeRejected)
   await verifyPreserved(url, token.token)
   await call('/api/v1/tokens/' + token.id + '/revoke', 'POST', { revision: 1 })
   await verifyPreserved(url, token.token)
@@ -185,15 +202,22 @@ try {
   shortServer.listen(0, '127.0.0.1')
   await once(shortServer, 'listening')
   await verifyPreserved('http://127.0.0.1:' + shortServer.address().port + '/export', token.token)
-  assertNoSecretOnDisk([token.token])
-  assert.equal(logs.includes(token.token), false)
+  const secretMarkers = [token.token, 'line\rending']
+  assertNoSecretOnDisk(secretMarkers)
+  for (const secret of secretMarkers) {
+    assert.equal(logs.includes(secret), false)
+  }
   console.log('EXPORT ' + JSON.stringify({
     sessionBearerEqual: true,
+    headersNoStore: true,
+    successHeaders: true,
     emptyZeroBytes: true,
     grantIsolation: true,
     mixedRejected: true,
     nonExportDenied: true,
     roundTripBytes: true,
+    roundTripSha256: digest(roundTripBytes),
+    rejectedCollectionUnchanged: true,
     sha256: digest(expected),
     curlAtomicReplace: true,
     curlPreservesOn401403422AndTruncation: true,

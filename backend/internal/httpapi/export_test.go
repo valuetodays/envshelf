@@ -25,7 +25,10 @@ func TestCollectionExportCredentialsAndBytes(t *testing.T) {
 		c.call("GET", "collections/1/export", "", session, 200).Result(),
 		c.call("GET", "collections/1/export", "", nil, 200, bearer).Result(),
 	} {
-		if w.Header.Get("Content-Type") != "text/plain; charset=utf-8" || w.Header.Get("Content-Disposition") != `attachment; filename="collection-1.env"` {
+		if w.Header.Get("Content-Type") != "text/plain; charset=utf-8" ||
+			w.Header.Get("Content-Disposition") != `attachment; filename="collection-1.env"` ||
+			w.Header.Get("Cache-Control") != "no-store" ||
+			w.Header.Get("Content-Length") == "" {
 			t.Fatal("export headers mismatch")
 		}
 	}
@@ -36,8 +39,10 @@ func TestCollectionExportCredentialsAndBytes(t *testing.T) {
 	if got := c.call("GET", "collections/1/export", "", session, 200).Body.String(); got != want {
 		t.Fatal("session and token bytes differ")
 	}
-	if c.call("GET", "collections/2/export", "", nil, 200, bearer).Body.Len() != 0 {
-		t.Fatal("empty export is not empty")
+	empty := c.call("GET", "collections/2/export", "", nil, 200, bearer)
+	if empty.Body.Len() != 0 || empty.Result().Header.Get("Cache-Control") != "no-store" ||
+		empty.Result().Header.Get("Content-Length") != "0" {
+		t.Fatal("empty export headers or bytes mismatch")
 	}
 	c.call("GET", "collections/1/export", "", session, 400, bearer)
 	c.call("GET", "collections/1/export", "", nil, 400, func(r *http.Request) {
@@ -62,6 +67,7 @@ func TestCollectionExportCredentialsAndBytes(t *testing.T) {
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND actor_type='access_token' AND actor_name='exporter' AND outcome='failure'")
 	c.call("PATCH", fmt.Sprintf("tokens/%d", token.ID), `{"revision":1,"collectionIds":[]}`, session, 200)
 	c.call("GET", "collections/1/export", "", nil, 403, bearer)
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND actor_type='access_token' AND outcome='failure'")
 	c.call("POST", fmt.Sprintf("tokens/%d/revoke", token.ID), `{"revision":2}`, session, 200)
 	w := c.call("GET", "collections/1/export", "", nil, 401, bearer)
 	if !strings.Contains(w.Body.String(), "invalid_token") {
@@ -72,6 +78,7 @@ func TestCollectionExportCredentialsAndBytes(t *testing.T) {
 	c.call("GET", "collections/1/export", "", nil, 401, func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+expired.Token)
 	})
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND actor_type='access_token' AND outcome='failure'")
 }
 
 func TestCollectionExportNoPartialDisclosure(t *testing.T) {
@@ -90,6 +97,10 @@ func TestCollectionExportNoPartialDisclosure(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &rejected); err != nil || rejected.Code != "export_incompatible" || len(rejected.Details) != 2 {
 		t.Fatal("missing safe compatibility diagnostics")
 	}
+	if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Disposition") != "" {
+		t.Fatal("incompatible export headers mismatch")
+	}
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='failure'")
 	for _, value := range []string{"marker-do-not-disclose", "bad-key-value", "bad\\rvalue"} {
 		if strings.Contains(w.Body.String(), value) {
 			t.Fatal("compatibility error exposed value")
@@ -98,15 +109,18 @@ func TestCollectionExportNoPartialDisclosure(t *testing.T) {
 	c.exec("DELETE FROM variables WHERE key IN ('B','__proto__')")
 	c.exec("CREATE TRIGGER deny_export_audit BEFORE INSERT ON activity_events WHEN NEW.action='collection.export' AND NEW.outcome='success' BEGIN SELECT RAISE(ABORT,'deny'); END")
 	w = c.call("GET", "collections/1/export", "", session, 500)
-	if strings.Contains(w.Body.String(), "marker-do-not-disclose") || w.Header().Get("Content-Disposition") != "" {
-		t.Fatal("audit failure disclosed export")
+	if strings.Contains(w.Body.String(), "marker-do-not-disclose") || w.Header().Get("Content-Disposition") != "" ||
+		w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("audit failure disclosed export or returned unsafe headers")
 	}
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='failure'")
 	c.exec("DROP TRIGGER deny_export_audit")
 	c.exec("UPDATE variables SET envelope=X'00' WHERE key='A'")
 	w = c.call("GET", "collections/1/export", "", session, 500)
-	if w.Header().Get("Content-Disposition") != "" {
-		t.Fatal("decryption failure returned attachment")
+	if w.Header().Get("Content-Disposition") != "" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("decryption failure returned unsafe headers")
 	}
+	c.expect(3, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='failure'")
 	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='success'")
 }
 
