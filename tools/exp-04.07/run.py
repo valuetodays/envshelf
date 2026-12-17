@@ -45,7 +45,7 @@ def call(*cmd, cwd=None):
         if line.startswith("Chrome version "):
             manifest["chrome"] = line.split()[-1]
         if line.startswith("IP407 "):
-            result["ipProbe"] = json.loads(line[7:])
+            result["ipProbe"] = json.loads(line.removeprefix("IP407 "))
     with (out / "commands.log").open("a") as log:
         print(json.dumps(record), *lines, sep="\n", file=log)
     for line in lines:
