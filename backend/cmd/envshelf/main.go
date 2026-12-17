@@ -21,13 +21,16 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/webui"
 )
 
-const usage = "Usage: envshelf serve | version | --help | user reset-password --id 1 | security disable-ip-whitelist"
+const usage = "Usage: envshelf serve | version | --help | user reset-password --id 1 | security disable-ip-whitelist | backup --output PATH | restore --input PATH [--replace] [--preserve-tokens]"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && (args[0] == "backup" || args[0] == "restore") {
+		return runOperations(args, out, errOut)
+	}
 	if slices.Equal(args, []string{"user", "reset-password", "--id", "1"}) {
 		return recoverPassword(errOut, hiddenReader(os.Stdin))
 	}
@@ -49,6 +52,16 @@ func run(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, err)
 			return 1
 		}
+		if err := os.MkdirAll(cfg.DataDir, 0700); err != nil {
+			fmt.Fprintln(errOut, "Cannot prepare data directory.")
+			return 1
+		}
+		lock, err := storage.LockData(cfg.DataDir, false)
+		if err != nil {
+			fmt.Fprintln(errOut, "Data directory is in use or cannot be locked.")
+			return 1
+		}
+		defer lock.Close()
 		db, err := storage.Open(cfg.DataDir, cfg.Key)
 		if err != nil {
 			fmt.Fprintln(errOut, "Database initialization failed. Check the data directory, database and master key.")

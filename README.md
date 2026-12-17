@@ -148,6 +148,12 @@ Settings -> Security displays the effective client IP and lets enabled users con
 
 Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 is under engineering verification; backup and restore are not implemented by this increment.
 
+### CLI backup and offline restore (Phase 05 development)
+
+Run `envshelf backup --output /private/backup.db` with the original data directory and master key; it uses SQLite VACUUM INTO, a private staged database, verification and no-clobber publication. Keep the original master key separately. Backup files include account hashes and metadata. Use a private directory with local filesystem hard-link support; Docker runs as UID 10001.
+
+Stop all service instances before `envshelf restore --input /private/backup.db`. Add `--replace` only for an existing target; the previous database is preserved in a private sibling directory. Existing WAL/SHM/journal files cause refusal: preserve them and resolve recovery offline rather than deleting them. All sessions are invalidated and tokens revoked unless `--preserve-tokens` is explicitly selected; restored accounts, passwords, grants and IP rules may be older. Service/backup acquire shared locks; offline commands acquire exclusive locks on a persistent lock file. Older binaries and external SQLite processes do not honor this lock. Local filesystem only; Windows directory metadata power-loss durability is not claimed. Do not use live production data for experiments. Both commands are pending engineering verification.
+
 ## Stack
 
 Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive UI, Vue I18n and Lucide. Native binaries and Docker distribution.

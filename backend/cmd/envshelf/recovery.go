@@ -86,6 +86,12 @@ func recoverPassword(out io.Writer, read func() ([]byte, error)) int {
 		fmt.Fprintln(out, err)
 		return 1
 	}
+	lock, err := storage.LockData(cfg.DataDir, true)
+	if err != nil {
+		fmt.Fprintln(out, "Data directory is in use or cannot be locked.")
+		return 1
+	}
+	defer lock.Close()
 	db, err := storage.OpenExisting(cfg.DataDir, cfg.Key)
 	if err != nil {
 		fmt.Fprintln(out, "Cannot verify existing database with the configured key.")
