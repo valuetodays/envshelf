@@ -6,7 +6,7 @@ export async function accessTokens(page, lan) {
   const section = page.locator('.token-management')
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
 
-  const collection = await page.evaluate(async () => {
+  const collections = await page.evaluate(async () => {
     const folderResponse = await fetch('/api/v1/folders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -16,17 +16,26 @@ export async function accessTokens(page, lan) {
       throw new Error('folder setup failed: ' + folderResponse.status)
     }
     const folder = await folderResponse.json()
-    const collectionResponse = await fetch('/api/v1/folders/' + folder.id + '/collections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'browser-collection' }),
-    })
-    if (!collectionResponse.ok) {
-      throw new Error('collection setup failed: ' + collectionResponse.status)
+    const createCollection = async name => {
+      const response = await fetch('/api/v1/folders/' + folder.id + '/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      if (!response.ok) {
+        throw new Error('collection setup failed: ' + response.status)
+      }
+      return await response.json()
     }
-    return await collectionResponse.json()
+    return {
+      first: await createCollection('browser-collection'),
+      second: await createCollection('browser-collection-2'),
+    }
   })
+  const collection = collections.first
+  const secondCollection = collections.second
   assert.ok(Number.isSafeInteger(collection.id) && collection.id > 0)
+  assert.ok(Number.isSafeInteger(secondCollection.id) && secondCollection.id > collection.id)
 
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
@@ -40,6 +49,7 @@ export async function accessTokens(page, lan) {
   await expirySelect.selectOption('90')
   await dialog.getByText('No collections selected. This token will not be able to export any collection.').waitFor()
   await dialog.getByRole('checkbox', { name: 'browser-collection', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'browser-collection-2', exact: true }).check()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
 
   dialog = page.getByRole('dialog')
@@ -68,10 +78,11 @@ export async function accessTokens(page, lan) {
     ])
   } else {
     await dialog.getByText('Copied to clipboard.', { exact: true }).waitFor()
-    assert.ok(await page.evaluate(() => navigator.clipboard.readText()) === secret, 'clipboard did not receive the created credential')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), secret)
   }
   await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
   await page.locator('[data-testid="token-secret-dialog"]').waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('[data-testid="token-secret-dialog"] textarea').inputValue(), '')
   assert.ok(!(await page.content()).includes(secret))
 
   await section.locator('.token-toolbar select').selectOption('active')
@@ -79,13 +90,14 @@ export async function accessTokens(page, lan) {
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection' }).waitFor()
+  await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection-2' }).waitFor()
   assert.ok(!(await dialog.textContent()).includes(secret))
   const command = await dialog.locator('pre').first().textContent()
   assert.ok(command.includes('$ENV_TOKEN'))
   assert.ok(command.includes('/api/v1/collections/' + collection.id + '/export'))
   assert.ok(command.includes(new URL(page.url()).origin))
   if (!lan) {
-    await dialog.getByRole('button', { name: 'Copy command', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Copy command', exact: true }).first().click()
     await dialog.getByText('Copied to clipboard.', { exact: true }).waitFor()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     assert.ok(copied.includes('$ENV_TOKEN'))
@@ -98,24 +110,44 @@ export async function accessTokens(page, lan) {
     return items.find(item => item.name === 'browser-token')?.id
   })
   assert.ok(Number.isSafeInteger(tokenID) && tokenID > 0)
-  const expiryBeforeEdit = await page.evaluate(async id => {
+  const beforeEdit = await page.evaluate(async id => {
     const response = await fetch('/api/v1/tokens/' + id)
-    return (await response.json()).expiresAt
+    return await response.json()
   }, tokenID)
-  const expiryDays = (new Date(expiryBeforeEdit).getTime() - Date.now()) / 86400000
+  const expiryDays = (new Date(beforeEdit.expiresAt).getTime() - Date.now()) / 86400000
   assert.ok(expiryDays > 89.9 && expiryDays < 90.1, 'new tokens must default to 90 days')
+  assert.equal(beforeEdit.revision, 1)
+  assert.deepEqual(beforeEdit.collectionIds, [collection.id, secondCollection.id])
+
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token-renamed')
+  await dialog.getByLabel('Expiration', { exact: true }).selectOption('30')
+  await dialog.getByRole('checkbox', { name: 'browser-collection-2', exact: true }).uncheck()
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'browser-token-renamed', exact: true }).waitFor()
   await dialog.locator('li').filter({ hasText: 'Token E2E / browser-collection' }).waitFor()
-  const expiryAfterEdit = await page.evaluate(async id => {
+  assert.equal(await dialog.locator('li').filter({ hasText: 'browser-collection-2' }).count(), 0)
+  const afterEdit = await page.evaluate(async id => {
     const response = await fetch('/api/v1/tokens/' + id)
-    return (await response.json()).expiresAt
+    return await response.json()
   }, tokenID)
-  assert.equal(expiryAfterEdit, expiryBeforeEdit, 'renaming a token must preserve its exact expiry timestamp')
+  assert.equal(afterEdit.revision, 2)
+  assert.deepEqual(afterEdit.collectionIds, [collection.id])
+  const editedExpiryDays = (new Date(afterEdit.expiresAt).getTime() - Date.now()) / 86400000
+  assert.ok(editedExpiryDays > 29.9 && editedExpiryDays < 30.1)
+
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  const afterNoOp = await page.evaluate(async id => {
+    const response = await fetch('/api/v1/tokens/' + id)
+    return await response.json()
+  }, tokenID)
+  assert.equal(afterNoOp.revision, afterEdit.revision)
+  assert.equal(afterNoOp.updatedAt, afterEdit.updatedAt, 'no-op UI save must not update the token')
 
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')
@@ -136,7 +168,74 @@ export async function accessTokens(page, lan) {
   dialog = page.locator('[data-testid="token-detail-dialog"]')
   await dialog.getByRole('heading', { name: 'external-change', exact: true }).waitFor()
   await dialog.getByRole('alert').filter({ hasText: 'This token changed elsewhere.' }).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Delete', exact: true }).count(), 0, 'active tokens must not offer permanent deletion')
 
+  page.once('dialog', prompt => prompt.accept())
+  await dialog.getByRole('button', { name: 'Revoke', exact: true }).click()
+  await dialog.getByText('Revoked', { exact: true }).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Revoke', exact: true }).count(), 0)
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Token name').fill('revoked-renamed')
+  assert.equal(await dialog.getByLabel('Expiration', { exact: true }).isDisabled(), true)
+  for (const checkbox of await dialog.getByRole('checkbox').all()) {
+    assert.equal(await checkbox.isDisabled(), true)
+  }
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('heading', { name: 'revoked-renamed', exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  await section.locator('.token-toolbar select').selectOption('revoked')
+  const revokedRow = section.locator('article').filter({ hasText: 'revoked-renamed' })
+  await revokedRow.getByRole('button', { name: 'View', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByText('Revoked', { exact: true }).waitFor()
+  page.once('dialog', prompt => prompt.accept())
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.locator('[data-testid="token-detail-dialog"]').waitFor({ state: 'hidden' })
+
+  await section.locator('.token-toolbar select').selectOption('all')
+  await section.getByRole('button', { name: 'Create token', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Token name').fill('browser-expired')
+  await dialog.getByLabel('Expiration', { exact: true }).selectOption('custom')
+  const customExpiry = await page.evaluate(() => {
+    const value = new Date(Date.now() + 15000)
+    const pad = number => String(number).padStart(2, '0')
+    const millis = String(value.getMilliseconds()).padStart(3, '0')
+    return value.getFullYear() + '-' + pad(value.getMonth() + 1) + '-' + pad(value.getDate()) +
+      'T' + pad(value.getHours()) + ':' + pad(value.getMinutes()) + ':' + pad(value.getSeconds()) + '.' + millis
+  })
+  await dialog.getByLabel('Expires at', { exact: true }).fill(customExpiry)
+  await dialog.getByText('No collections selected. This token will not be able to export any collection.').waitFor()
+  await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  const expiredSecret = await dialog.locator('textarea').inputValue()
+  if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
+    console.log('TOK_SECRET ' + expiredSecret)
+  }
+  assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(expiredSecret))
+  await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
+  await page.waitForTimeout(16000)
+  await section.locator('.token-toolbar select').selectOption('expired')
+  const expiredRow = section.locator('article').filter({ hasText: 'browser-expired' })
+  await expiredRow.getByRole('button', { name: 'View', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByText('Expired', { exact: true }).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Delete', exact: true }).count(), 1)
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  assert.equal(await dialog.getByLabel('Expiration', { exact: true }).isDisabled(), true)
+  for (const checkbox of await dialog.getByRole('checkbox').all()) {
+    assert.equal(await checkbox.isDisabled(), true)
+  }
+  await dialog.getByLabel('Token name').fill('browser-expired-renamed')
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('heading', { name: 'browser-expired-renamed', exact: true }).waitFor()
+  await dialog.getByText('Expired', { exact: true }).waitFor()
   page.once('dialog', prompt => prompt.accept())
   await dialog.getByRole('button', { name: 'Revoke', exact: true }).click()
   await dialog.getByText('Revoked', { exact: true }).waitFor()
@@ -144,9 +243,65 @@ export async function accessTokens(page, lan) {
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.locator('[data-testid="token-detail-dialog"]').waitFor({ state: 'hidden' })
 
+  await section.locator('.token-toolbar select').selectOption('active')
+  const paginationStatuses = await page.evaluate(async () => {
+    return await Promise.all(Array.from({ length: 101 }, async (_, index) => {
+      const name = 'pagination-' + String(index).padStart(3, '0')
+      const response = await fetch('/api/v1/tokens', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, expiresAt: null, collectionIds: [] }),
+      })
+      await response.arrayBuffer()
+      return response.status
+    }))
+  })
+  assert.ok(paginationStatuses.every(status => status === 200), 'could not seed the 101-token pagination fixture')
+  await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
+  await section.locator('.token-pagination').getByRole('button', { name: 'Next', exact: true }).click()
+  await section.locator('.token-pagination').getByText('Page 2', { exact: true }).waitFor()
+  assert.equal(await section.locator('article').count(), 1)
+  await section.locator('article').filter({ hasText: 'pagination-100' }).waitFor()
+  await section.locator('.token-pagination').getByRole('button', { name: 'Previous', exact: true }).click()
+  await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
+  await section.locator('article').filter({ hasText: 'pagination-000' }).waitFor()
+
+  await section.getByRole('button', { name: 'Create token', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Token name').fill('logout-cleanup-token')
+  await dialog.getByText('No collections selected. This token will not be able to export any collection.').waitFor()
+  await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  const logoutSecret = await dialog.locator('textarea').inputValue()
+  if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
+    console.log('TOK_SECRET ' + logoutSecret)
+  }
+  assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(logoutSecret))
+  await page.evaluate(() => {
+    const secretDialog = document.querySelector('[data-testid="token-secret-dialog"]')
+    if (!(secretDialog instanceof HTMLDialogElement)) {
+      throw new Error('one-time secret dialog is missing')
+    }
+    secretDialog.close()
+  })
+  assert.equal(await page.locator('[data-testid="token-secret-dialog"] textarea').inputValue(), logoutSecret)
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByLabel('Username', { exact: true }).waitFor()
+  assert.equal(await page.locator('[data-testid="token-secret-dialog"]').count(), 0, 'sign-out must unmount and clear the one-time secret')
+  assert.deepEqual(await page.evaluate(async () => [
+    localStorage.length,
+    sessionStorage.length,
+    (await indexedDB.databases()).length,
+    document.cookie,
+  ]), [0, 0, 0, ''])
+
+  await loginOwner(page)
+  await nav.click()
+  await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('session-loss-token')
+  await dialog.getByText('No collections selected. This token will not be able to export any collection.').waitFor()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')
   const sessionSecret = await dialog.locator('textarea').inputValue()
@@ -154,13 +309,22 @@ export async function accessTokens(page, lan) {
     console.log('TOK_SECRET ' + sessionSecret)
   }
   assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(sessionSecret), 'session-loss credential format mismatch')
+  const zeroGrant = await page.evaluate(async () => {
+    const response = await fetch('/api/v1/tokens?limit=100&offset=0')
+    const items = await response.json()
+    const token = items.find(item => item.name === 'session-loss-token')
+    const detailResponse = await fetch('/api/v1/tokens/' + token.id)
+    return await detailResponse.json()
+  })
+  assert.equal(zeroGrant.collectionCount, 0)
+  assert.deepEqual(zeroGrant.collectionIds, [])
   await page.context().clearCookies()
   await section.locator('.token-toolbar select').evaluate(element => {
-    const select = element
-    select.value = 'active'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    element.value = 'active'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await page.getByLabel('Username', { exact: true }).waitFor()
+  assert.equal(await page.locator('[data-testid="token-secret-dialog"]').count(), 0, 'session loss must clear the one-time secret')
   assert.ok(!(await page.content()).includes(sessionSecret))
   assert.ok((await page.content()).includes('Your session ended. Sign in again or check that your account is enabled.'))
   assert.deepEqual(await page.evaluate(async () => [
@@ -169,5 +333,12 @@ export async function accessTokens(page, lan) {
     (await indexedDB.databases()).length,
     document.cookie,
   ]), [0, 0, 0, ''])
-  console.log('Chrome Access Token lifecycle, one-time secret, clipboard, stale revision and session cleanup passed')
+  console.log('Google Chrome Access Token CRUD, grants, lifecycle, pagination, one-time secret and cleanup checks passed for ' + (lan ? 'simulated LAN' : 'loopback'))
+}
+
+async function loginOwner(page) {
+  await page.getByLabel('Username', { exact: true }).fill('owner')
+  await page.locator('main input[type=password]').fill('Aa1' + '0'.repeat(36))
+  await page.locator('main input[type=password]').press('Enter')
+  await page.getByText('Welcome, owner', { exact: true }).waitFor()
 }
