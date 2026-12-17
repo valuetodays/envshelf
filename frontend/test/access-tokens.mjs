@@ -318,7 +318,7 @@ export async function accessTokens(page, lan, loginOwner) {
   }
   assert.ok(/^esat_[A-Za-z0-9_-]{43}$/.test(sessionSecret), 'session-loss credential format mismatch')
   const zeroGrant = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/tokens?limit=100&offset=0')
+    const response = await fetch('/api/v1/tokens?limit=200&offset=0')
     const items = await response.json()
     const token = items.find(item => item.name === 'session-loss-token')
     const detailResponse = await fetch('/api/v1/tokens/' + token.id)
