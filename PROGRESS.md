@@ -8,7 +8,7 @@ See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and 
 
 ## Current state
 
-On 2026-12-17 the owner authorized P04.07 following formal P04.06 acceptance. [P04.07 kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md) records scope and automated acceptance plan. PR #7 merged at `fb73065f0c89df81c5ef19c349fbbf914fd3555b` after push CI 49981877790 and PR CI 49981901586 passed. This branch incorporates that main baseline. No P04.07 application changes or verification claimed; P04.08 remains unauthorized.
+On 2026-12-17 the owner authorized P04.07 following formal P04.06 acceptance. [P04.07 kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md) records scope and automated acceptance plan. PR #7 merged at `fb73065f0c89df81c5ef19c349fbbf914fd3555b` after push CI 49981877790 and PR CI 49981901586 passed. This branch incorporates that main baseline. P04.07 backend, Web settings, offline recovery and API contract have been implemented on the dedicated branch; engineering verification is in progress. P04.08 remains unauthorized.
 
 P04.05 independent owner EXP-04.05 passed on 2026-12-17 at `c4e3848d061689d8fa724661533ae162be6fbab9`: 20/20 commands, 77 Go PASS records, 277.434 s; outer and four inner SHA-256 checks verified. Push CI 49952564111 and PR CI 49952570984 both passed 4/4. See [P04.05 verification report](docs/testing/phase-04-p04.05-report.md). On 2026-12-17 the owner explicitly accepted P04.05 and authorized PR #5 merge.
 

@@ -7,6 +7,7 @@
 | `ENVSHELF_DATA_DIR` | Defaults to `data` under the working directory. Creates missing directories. Database filename is `envshelf.db`. |
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
 | `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
+| `ENVSHELF_TRUSTED_PROXIES` | Optional comma-separated trusted TCP peer IP/CIDR list, startup-only, maximum 100 entries. Empty means none. |
 | `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
 
 Only the process environment supplies settings. No implicit dotenv loading. Exactly one key variable must be present. Even an empty second variable conflicts. No source takes priority and there is no generated fallback. Unset the unused variable. Explicit empty key, data directory and listen address settings are invalid. Both `serve` and offline password recovery load these settings. Environment credentials can be visible to process or container inspection. Never pass a key as a command argument or print it. Restrict the file and its parent directory to the service account.
@@ -53,7 +54,7 @@ Use a single lowercase `http://` or `https://` origin with a lowercase ASCII DNS
 | `http://192.168.180.200:18080` | Only that HTTP origin, with a startup warning | Secure omitted |
 | `https://env.example.com` | Only that HTTPS origin via a trusted TLS proxy | Secure set |
 
-Every account request must use the allowed Host, including the non-default port. Mutations require one matching Origin. Forwarding headers are ignored. The same cookie rules apply at login and deletion. A successful public health probe or page load alone does not establish account access.
+Every account request must use the allowed Host, including the non-default port. Mutations require one matching Origin. Forwarding headers never select Host, Origin or the Secure cookie policy. See the explicit client-IP trust boundary below. The same cookie rules apply at login and deletion. A successful public health probe or page load alone does not establish account access.
 
 **Public deployments.** Terminate HTTPS at a trusted reverse proxy, preserve Host, Origin and paths, and restrict backend access to the proxy. Use HTTPS exclusively. EnvShelf does not terminate TLS. Suppress credentials, cookies and bodies in proxy logs.
 
@@ -63,9 +64,36 @@ Every account request must use the allowed Host, including the non-default port.
 - With `docker run`, add `-e ENVSHELF_ORIGIN=http://192.168.180.200:18080 -p 18080:8080` to the existing container options before the image name. This publishes on all host interfaces. Prefer `-p 192.168.180.200:18080:8080` when the host owns that address. If a NAT gateway owns it, forward the external port to the VM's published port and bind to the VM's own interface.
 - For a native process on that host, set `ENVSHELF_LISTEN_ADDR=192.168.180.200:18080`. Adjust the listener for a different internal address or port behind NAT. Keep the origin equal to the URL visible to the browser.
 
-## Phase 04 confirmed configuration additions (not implemented)
+## Global IP whitelist
 
-See [RES-04.05-02A](09-access-token-and-ip-whitelist-design.md#res-0405-02a--global-runtime-ip-whitelist). The global IP whitelist is stored in SQLite and managed dynamically through Settings -> Security, not startup environment variables. Optional ENVSHELF_TRUSTED_PROXIES is a deployment trust boundary requiring restart and strict parsing. Forwarded IP handling must never override Host/Origin. Whitelist covers health probes; no automatic exemption. Offline recovery command envshelf security disable-ip-whitelist requires stopped service, existing current schema and original master key; preserves entries. Exact proxy header and configuration grammar remain task deliverables.
+The runtime policy is stored in SQLite, defaults to disabled, and is managed in Settings -> Security. All enabled users may update it. Rules are IPv4, IPv6 or CIDR, normalized to canonical masked networks; 1,000 rules maximum. Enabling requires that the current effective client IP match a rule. Disabled policies retain their list. All HTTP paths are restricted when enabled, including login, static assets, unknown routes, health and machine exports. Include actual health-probe and machine-client IPs, and verify the effective address shown in Settings (NAT may obscure clients). No matching rule grants authentication. A single running instance per database is required.
+
+### Trusted single-hop proxy
+
+By default, EnvShelf uses the TCP peer IP and ignores forwarded client-IP headers. Set ENVSHELF_TRUSTED_PROXIES only for known proxy IPs or tightly bounded CIDRs and restart to apply that trust configuration. A trusted peer must send exactly one valid bare X-Real-IP; missing, repeated, malformed, zoned or list values are rejected with 403 even when the whitelist is disabled. X-Forwarded-For is never used. Restrict the backend network to trusted peers. An example Nginx location, inside an HTTPS virtual host:
+
+```nginx
+location / {
+    proxy_pass http://envshelf:8080;
+    proxy_set_header Host $http_host;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+Use the actual proxy peer address as observed by the backend; do not trust the whole internet or a broadly shared network. Nginx must overwrite, not append or preserve, X-Real-IP. If Nginx rewrites remote_addr using its real_ip module, that separate upstream trust must also be secure. Configure actual health probes to originate from an allowed IP or through the correctly configured proxy; direct probes from a configured trusted peer need the same header protocol. No Host/Origin or cookie policy changes.
+
+### Offline whitelist recovery
+
+Stop every service instance. Keep the original data directory and original master key. Run `envshelf security disable-ip-whitelist` using the same settings. With the existing Compose configuration:
+
+```sh
+docker compose -f deploy/compose.yaml stop
+docker compose -f deploy/compose.yaml run --rm --no-deps envshelf security disable-ip-whitelist
+docker compose -f deploy/compose.yaml up -d
+```
+
+The command verifies the original key and current schema, validates existing policy, disables only the switch, retains entries and commits the operator audit atomically. Already disabled is a no-op. It cannot repair corrupted rules or recover a lost key. A wrong key or storage failure makes no policy change. Do not run recovery against a live instance or edit settings directly. This is a local operator procedure, not an HTTP bypass.
 
 ## Build-time network configuration
 

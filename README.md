@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.01–P04.06 are formally accepted. Collection export (P04.06) is implemented and merged in [PR #6](https://github.com/valuetodays/envshelf/pull/6); [post-merge main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. See the [P04.06 verification report](docs/testing/phase-04-p04.06-report.md). Phase 04 / AC04 remains open. P04.07 global IP whitelist is owner-authorized following PR #7 acceptance-record merge after green CI; see the [kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md). It is not implemented yet; this build still refuses startup with an enabled whitelist. P04.08 remains unauthorized.
+P04.01–P04.06 are formally accepted. Collection export (P04.06) is implemented and merged in [PR #6](https://github.com/valuetodays/envshelf/pull/6); [post-merge main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. See the [P04.06 verification report](docs/testing/phase-04-p04.06-report.md). Phase 04 / AC04 remains open. P04.07 global IP whitelist is owner-authorized following PR #7 acceptance-record merge after green CI; see the [kickoff](docs/tasks/p04.07-ip-whitelist-kickoff.md). The P04.07 implementation is in progress on the dedicated branch; engineering and owner acceptance are pending. P04.08 remains unauthorized.
 
 Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on all three new tables. See the [P04.01 engineering report](docs/testing/phase-04-p04.01-report.md), [P04.03 serializer report](docs/testing/phase-04-p04.03-report.md), [P04.04 import report](docs/testing/phase-04-p04.04-report.md), and [P04.05 token report](docs/testing/phase-04-p04.05-report.md).
 
@@ -139,6 +139,10 @@ Files preserve a leading BOM, CRLF and Unicode. Paste preserves what the browser
 Choose **Apply import** after reviewing changes. A preview expires after 15 minutes or a server restart. Changes to collection variables require a fresh preview. If the result is unknown, inspect the refreshed collection before previewing and confirming again. There is no automatic retry. Close the dialog to discard the draft. This clears application references without guaranteeing physical memory erasure.
 
 See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Access Token management is implemented under Settings in P04.05; its independent [experiment](tools/exp-04.05/README.md) passed. Machine export is implemented in P04.06 via GET /api/v1/collections/{id}/export with a session or an explicitly granted Bearer token. See the [export verification report](docs/testing/phase-04-p04.06-report.md) and [confirmed export contract](docs/design/09-access-token-and-ip-whitelist-design.md#res-0405-06--export-endpoint-and-authorization). The activity viewer and backup/restore belong to Phase 05.
+
+### IP whitelist (P04.07)
+
+Settings -> Security displays the effective client IP and lets enabled users configure the global runtime policy. Include the current IP and health probes before enabling. See [trusted proxy configuration and offline recovery](docs/design/07-configuration.md#global-ip-whitelist). Verification is pending; do not deploy this branch to production.
 
 ## Stack
 

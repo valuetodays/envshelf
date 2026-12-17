@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
-	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 	"github.com/valuetodays/envshelf/backend/internal/dotenv"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 )
 
 const previewPath = "collections/1/import/preview"

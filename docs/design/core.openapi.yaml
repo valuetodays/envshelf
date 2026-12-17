@@ -4,6 +4,7 @@ info:
   version: '1'
   description: |
     Same-origin session cookie; only the collection export endpoint also accepts an independent Bearer credential. Exact Host and one matching Origin on unsafe methods.
+    Global IP admission runs before authentication and covers every HTTP path. IP policy rejection returns 403.
     Responses use Cache-Control no-store. UTF-8 JSON bodies up to 1048576 bytes.
     Reject duplicate and unknown fields, null, invalid surrogate pairs and trailing data.
     Omit bodies where unspecified. Positive canonical decimal IDs only.
@@ -15,6 +16,51 @@ servers:
 security:
   - Session: []
 paths:
+  /settings/security/ip-whitelist:
+    get:
+      summary: Read the global IP whitelist
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Current committed policy and effective client IP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPWhitelist' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    put:
+      summary: Replace global IP whitelist settings atomically
+      description: Reject enabled empty or self-lockout, malformed and duplicate canonical rules. No-op keeps revision. Only session authentication is accepted. Changed policy and audit commit before snapshot publication.
+      security:
+        - Session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IPWhitelistUpdate' }
+      responses:
+        '200':
+          description: Committed policy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPWhitelist' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409':
+          description: Stale policy revision
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { const: revision_conflict }
+        '500': { $ref: '#/components/responses/E500' }
   /folders:
     get:
       summary: List folders
@@ -521,6 +567,29 @@ components:
             properties:
               code: { type: string, enum: [internal_error] }
   schemas:
+    IPRules:
+      type: array
+      maxItems: 1000
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 128 }
+      description: Each entry at most 128 UTF-8 bytes; IPv4, IPv6 or CIDR. Canonical duplicates rejected; response uses sorted masked prefixes.
+    IPWhitelistUpdate:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries, revision]
+      properties:
+        enabled: { type: boolean }
+        entries: { $ref: '#/components/schemas/IPRules' }
+        revision: { $ref: '#/components/schemas/ID' }
+    IPWhitelist:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries, revision, currentClientIp]
+      properties:
+        enabled: { type: boolean }
+        entries: { $ref: '#/components/schemas/IPRules' }
+        revision: { $ref: '#/components/schemas/ID' }
+        currentClientIp: { type: string, description: Effective normalized bare client IP }
     ID: { type: integer, format: int64, minimum: 1, example: 7 }
     Time: { type: integer, format: int64, description: UTC Unix milliseconds, example: 1797292800000 }
     Count: { type: integer, minimum: 0, example: 2 }
