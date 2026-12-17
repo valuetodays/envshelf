@@ -123,15 +123,11 @@ jobs:
         if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
-      - name: Phase 06 Phase 05 UI baseline
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.embedded.outcome == 'success' }}
-        working-directory: frontend
-        run: node test/ui-baseline.mjs
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: ${{ always() && runner.os == 'Linux' }}
         with:
-          name: phase06-ui-baseline
-          path: local-reports/phase06-baseline/
+          name: phase06-shell
+          path: local-reports/phase06-shell/
           if-no-files-found: warn
       - name: Phase 05 native integration
         if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}

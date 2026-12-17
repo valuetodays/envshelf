@@ -166,11 +166,11 @@ onMounted(() => load(0))
 .activity-log form { margin-block: 12px; }
 .activity-log label, .activity-log input, .activity-log select { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .activity-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
-.activity-filters select { border: 1px solid #bdcdc7; border-radius: 6px; padding: 10px; background: white; font: inherit; }
+.activity-filters select { border: 1px solid var(--control-border); border-radius: 6px; padding: 10px; background: var(--surface); font: inherit; }
 .activity-scroll { overflow-x: auto; max-width: 100%; margin: 18px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid #e7eeeb; overflow-wrap: anywhere; }
+th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 th { white-space: nowrap; }
 summary { cursor: pointer; }
-small { color: #52665f; }
+small { color: var(--muted); }
 </style>

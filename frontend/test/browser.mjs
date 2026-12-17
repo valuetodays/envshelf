@@ -1,4 +1,5 @@
 import { workspace } from './workspace.mjs'
+import { shellTheme } from './shell-theme.mjs'
 import { accessTokens } from './access-tokens.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -158,7 +159,8 @@ try {
     await paste(input, secret)
     assert.ok(await input.inputValue() === secret, 'Sign-in paste altered input')
     await input.press('Enter')
-    await visible('Welcome, ' + name)
+    await page.getByTestId('signed-in-user').waitFor()
+    assert.equal(await page.getByTestId('signed-in-user').innerText(), name)
   }
   await page.goto(origin)
   await button('Sign in').waitFor()
@@ -171,7 +173,8 @@ try {
   await visible('Incorrect username or password.')
   await login('first', password)
   await page.reload()
-  await visible('Welcome, first')
+  await page.getByTestId('signed-in-user').waitFor()
+  assert.equal(await page.getByTestId('signed-in-user').innerText(), 'first')
   await workspace(page, lan, paste, () => login('first', password), restart)
   await click('Settings')
   await visible('Protected')
@@ -255,7 +258,8 @@ try {
   await click('My account')
   await renameSelf('first', 'owner', password)
   await page.reload()
-  await visible('Welcome, owner')
+  await page.getByTestId('signed-in-user').waitFor()
+  assert.equal(await page.getByTestId('signed-in-user').innerText(), 'owner')
   await accessTokens(page, lan, () => login('owner', password))
   await login('owner', password)
   await click('Settings')
@@ -285,6 +289,7 @@ try {
   assert.ok(!(await activity.textContent()).includes(password), 'Activity log exposed credential')
   await page.setViewportSize({ width: 1200, height: 800 })
   assert.deepEqual(errors, [])
+  await shellTheme(browser, origin, password, lan)
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')
   console.log('Chrome account, directory, session and layout checks passed for ' + origin)
