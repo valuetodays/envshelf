@@ -91,25 +91,27 @@ Implementation, technical review, hosted CI and owner-run independent [EXP-04.04
 | API13 | Secret-free error responses | [Pass · Strict and Faults](phase-04-p04.04-report.md#api-evidence) |
 | API14 | Maximum capacity and peak memory | [Pass · RoundTripLimits and Linux probe](phase-04-p04.04-report.md#api-evidence) |
 
-## TOK — P04.05 (authorized; implementation pending)
+## TOK — P04.05 (engineering and owner EXP PASS; final acceptance pending)
 
-| ID | Required verification | Initial status |
+Owner-run EXP-04.05 passed on 2026-12-17 at `c4e3848d061689d8fa724661533ae162be6fbab9`. Both hosted CI runs passed 4/4. See the [verification report](phase-04-p04.05-report.md#tok-evidence-mapping) for inspected assertions, actual execution and coverage limitations. Formal acceptance and merge authorization are pending.
+
+| ID | Required verification | Evidence status |
 | --- | --- | --- |
-| TOK01 | Random format and SHA-256 storage | Pending |
-| TOK02 | Plaintext once only | Pending |
-| TOK03 | Name uniqueness and validation | Pending |
-| TOK04 | Zero/multiple grants | Pending |
-| TOK05 | Expiry boundary and inactive edits | Pending |
-| TOK06 | Irreversible revoke | Pending |
-| TOK07 | Inactive-only permanent deletion | Pending |
-| TOK08 | Manual overlapping rotation | Pending |
-| TOK09 | Creator disable/delete independence | Pending |
-| TOK10 | Collection copy/move/delete and cascading grants | Pending |
-| TOK11 | Revision races including cascade | Pending |
-| TOK12 | Session vs token isolation | Pending |
-| TOK13 | Transaction and audit failure rollback | Pending |
-| TOK14 | Secret leakage scan | Pending |
-| TOK15 | Capacity and pagination | Pending |
+| TOK01 | Random format and SHA-256 storage | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK02 | Plaintext once only | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK03 | Name uniqueness and validation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK04 | Zero/multiple grants | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK05 | Expiry boundary and inactive edits | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK06 | Irreversible revoke | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK07 | Inactive-only permanent deletion | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK08 | Manual overlapping rotation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK09 | Creator disable/delete independence | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK10 | Collection copy/move/delete and cascading grants | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK11 | Revision races including cascade | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK12 | Session vs token isolation | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK13 | Transaction and audit failure rollback | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK14 | Secret leakage scan | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
+| TOK15 | Capacity and pagination | [Executed evidence recorded](phase-04-p04.05-report.md#tok-evidence-mapping) |
 
 ## IP — P04.07
 
