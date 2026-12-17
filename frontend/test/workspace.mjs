@@ -85,12 +85,15 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await save()
   assert.ok((await sent).postDataJSON().value === exact)
   await masked()
+  if (!lan) {
+    await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-rejected-export'))
+  }
   await click('Copy all')
   await root.getByRole('alert').filter({ hasText: 'Export rejected.' }).waitFor()
   await root.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
   assert.equal(await dialog.isVisible(), false)
   if (!lan) {
-    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), 'EXPORT_TEST=中文\n')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'sentinel-before-rejected-export')
   }
   await click('Edit metadata')
   await editor.fill('description')
