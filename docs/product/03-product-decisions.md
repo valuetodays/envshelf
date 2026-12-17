@@ -28,3 +28,20 @@ On 2026-12-15, the owner confirmed all nine [RES-04.05 decisions](../design/09-a
 Collection grants are many-to-many (supersedes the earlier single-collection token proposal). The protected account rule supersedes the earlier last-active-user-only guard. Master key is mandatory (supersedes automatic generation).
 
 Resource targets are provisional until measurement methodology is approved. Product naming does not establish trademark availability.
+
+## 2026-12-17 — Feature-first sequencing and provisional resource targets
+
+The owner confirmed the lightweight resource positioning and explicitly requested recording it without starting resource work, prioritizing completion of product functionality. No application implementation is authorized by this documentation change.
+
+| Metric | Product target (provisional measurement goal) |
+| --- | --- |
+| Runtime Docker image | At most 30 MiB |
+| Idle application process RSS | At most 50 MiB |
+| Normal business workload process RSS | At most 100 MiB |
+| Idle CPU | Near zero |
+| Cold startup to readiness | At most 2 seconds |
+| Deployment positioning | Coexist with other services on a 1 GiB RAM-class server |
+
+Targets are not measured results or current hard pass/fail thresholds. Define representative normal workload, hardware, sampling, CPU interval, image metric and cold-start conditions before measurement; measure extreme-load peak separately before deciding a ceiling. No changes to D01–D10, safety, atomicity, correctness, data integrity or lossless dotenv requirements.
+
+Defer dedicated Phase 03/04 resource comparison, performance/load/stability experiments and optimization planned for P04.08/EXP-04.08 to Phase 07. Preserve all planned measurements and evidence obligations, including maximum legal concurrent imports (correctness regression is not deferred), resource limits/oversize rejection, and owner VM limitations. Continue routine feature-specific, security, capacity-correctness and cumulative CI checks as applicable. P04.01–07 are accepted; AC04 remains open for outstanding integrated evidence and deferred resource judgment. The owner has approved feature-first sequencing rather than requiring the full resource gate before Phase 05; this is a timing exception, not a waiver or claim of acceptance. Discuss Phase 05 (activity log, CLI backup/offline restore) next; obtain approval of its task before implementation. Complete Phase 06 functional UX work before Phase 07 resource acceptance; no release until outstanding gates are resolved.
