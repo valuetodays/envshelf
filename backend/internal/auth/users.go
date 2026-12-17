@@ -1,6 +1,9 @@
 package auth
 
-import "database/sql"
+import (
+	"database/sql"
+	"net/netip"
+)
 
 func available(tx *sql.Tx, name string, id int64) error {
 	if !usernamePattern.MatchString(name) {
@@ -39,7 +42,7 @@ func rename(tx *sql.Tx, id int64, name string, now int64) error {
 	return err
 }
 
-func (s *Service) ChangeOwn(token, current string, username, password *string) error {
+func (s *Service) ChangeOwn(token, current string, username, password *string, source ...netip.Addr) error {
 	return s.Authorized(token, func(tx *sql.Tx, u User, now int64) error {
 		if (username == nil) == (password == nil) {
 			return ErrInvalid
@@ -56,7 +59,7 @@ func (s *Service) ChangeOwn(token, current string, username, password *string) e
 			action = "change_password"
 		}
 		if credentialBounds(current) != nil || !matches(hash, current) {
-			return finish(tx, now, u, action, u.ID, ErrCredentials)
+			return finish(tx, now, u, action, u.ID, ErrCredentials, source...)
 		}
 		var err error
 		if password != nil {
@@ -67,11 +70,11 @@ func (s *Service) ChangeOwn(token, current string, username, password *string) e
 		if err != nil {
 			return err
 		}
-		return finish(tx, now, u, action, u.ID, nil)
+		return finish(tx, now, u, action, u.ID, nil, source...)
 	})
 }
 
-func (s *Service) Create(token, name, password string) (User, error) {
+func (s *Service) Create(token, name, password string, source ...netip.Addr) (User, error) {
 	var u User
 	err := s.Authorized(token, func(tx *sql.Tx, actor User, now int64) error {
 		if err := ValidateNewPassword(password); err != nil {
@@ -89,7 +92,7 @@ func (s *Service) Create(token, name, password string) (User, error) {
 			return err
 		}
 		u = User{id, name, true}
-		return finish(tx, now, actor, "create", id, nil)
+		return finish(tx, now, actor, "create", id, nil, source...)
 	})
 	return u, err
 }
@@ -99,7 +102,7 @@ type Update struct {
 	Enabled  *bool   `json:"enabled"`
 }
 
-func (s *Service) manage(token string, id int64, action string, apply func(*sql.Tx, int64) error) error {
+func (s *Service) manage(token string, id int64, action string, source []netip.Addr, apply func(*sql.Tx, int64) error) error {
 	return s.Authorized(token, func(tx *sql.Tx, actor User, now int64) error {
 		if id == 1 || id == actor.ID {
 			return ErrForbidden
@@ -114,11 +117,11 @@ func (s *Service) manage(token string, id int64, action string, apply func(*sql.
 		if err := apply(tx, now); err != nil {
 			return err
 		}
-		return finish(tx, now, actor, action, id, nil)
+		return finish(tx, now, actor, action, id, nil, source...)
 	})
 }
 
-func (s *Service) Update(token string, id int64, change Update) error {
+func (s *Service) Update(token string, id int64, change Update, source ...netip.Addr) error {
 	action := "rename"
 	if change.Enabled != nil {
 		action = "disable"
@@ -129,7 +132,7 @@ func (s *Service) Update(token string, id int64, change Update) error {
 			action = "rename_and_" + action
 		}
 	}
-	return s.manage(token, id, action, func(tx *sql.Tx, now int64) error {
+	return s.manage(token, id, action, source, func(tx *sql.Tx, now int64) error {
 		if change.Username == nil && change.Enabled == nil {
 			return ErrInvalid
 		}
@@ -150,14 +153,14 @@ func (s *Service) Update(token string, id int64, change Update) error {
 	})
 }
 
-func (s *Service) Reset(token string, id int64, password string) error {
-	return s.manage(token, id, "reset_password", func(tx *sql.Tx, now int64) error {
+func (s *Service) Reset(token string, id int64, password string, source ...netip.Addr) error {
+	return s.manage(token, id, "reset_password", source, func(tx *sql.Tx, now int64) error {
 		return setPassword(tx, id, password, now)
 	})
 }
 
-func (s *Service) Delete(token string, id int64) error {
-	return s.manage(token, id, "delete", func(tx *sql.Tx, _ int64) error {
+func (s *Service) Delete(token string, id int64, source ...netip.Addr) error {
+	return s.manage(token, id, "delete", source, func(tx *sql.Tx, _ int64) error {
 		_, err := tx.Exec("DELETE FROM users WHERE id=?", id)
 		return err
 	})

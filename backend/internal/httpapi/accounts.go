@@ -193,14 +193,14 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		user, token, err := s.Login(previous, in.Username, in.Password)
+		user, token, err := s.Login(previous, in.Username, in.Password, sourceIP(r))
 		if err == nil {
 			cookie(w, token)
 		}
 		return user, err
 	})
 	route("POST /api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
-		err := s.Logout(token)
+		err := s.Logout(token, sourceIP(r))
 		if err == nil {
 			cookie(w, "")
 		}
@@ -217,7 +217,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		return nil, s.ChangeOwn(token, in.Current, &in.Username, nil)
+		return nil, s.ChangeOwn(token, in.Current, &in.Username, nil, sourceIP(r))
 	})
 	route("PUT /api/v1/auth/password", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
 		var in struct {
@@ -227,7 +227,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		err := s.ChangeOwn(token, in.Current, nil, &in.Password)
+		err := s.ChangeOwn(token, in.Current, nil, &in.Password, sourceIP(r))
 		if err == nil {
 			cookie(w, "")
 		}
@@ -241,17 +241,17 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		return s.Create(token, in.Username, in.Password)
+		return s.Create(token, in.Username, in.Password, sourceIP(r))
 	})
 	route("PATCH /api/v1/users/{id}", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
 		var in auth.Update
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		return nil, s.Update(token, userID(r), in)
+		return nil, s.Update(token, userID(r), in, sourceIP(r))
 	})
 	route("DELETE /api/v1/users/{id}", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
-		return nil, s.Delete(token, userID(r))
+		return nil, s.Delete(token, userID(r), sourceIP(r))
 	})
 	route("POST /api/v1/users/{id}/reset-password", func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
 		var in struct {
@@ -260,7 +260,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		if err := readJSON(w, r, &in); err != nil {
 			return nil, err
 		}
-		return nil, s.Reset(token, userID(r), in.Password)
+		return nil, s.Reset(token, userID(r), in.Password, sourceIP(r))
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

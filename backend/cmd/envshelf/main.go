@@ -20,7 +20,7 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/webui"
 )
 
-const usage = "Usage: envshelf serve | version | --help | user reset-password --id 1"
+const usage = "Usage: envshelf serve | version | --help | user reset-password --id 1 | security disable-ip-whitelist"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -29,6 +29,9 @@ func main() {
 func run(args []string, out, errOut io.Writer) int {
 	if slices.Equal(args, []string{"user", "reset-password", "--id", "1"}) {
 		return recoverPassword(errOut, hiddenReader(os.Stdin))
+	}
+	if slices.Equal(args, []string{"security", "disable-ip-whitelist"}) {
+		return recoverWhitelist(out, errOut)
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(errOut, usage)

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -68,7 +69,7 @@ func (s *Service) allow(name string) bool {
 }
 
 // Only successful mutations or explicitly recorded authentication failures commit.
-func finish(tx *sql.Tx, now int64, actor User, action string, target int64, failure error) error {
+func finish(tx *sql.Tx, now int64, actor User, action string, target int64, failure error, source ...netip.Addr) error {
 	outcome := "success"
 	if failure != nil {
 		outcome = "failure"
@@ -86,7 +87,11 @@ func finish(tx *sql.Tx, now int64, actor User, action string, target int64, fail
 			return ErrState
 		}
 	}
-	err := (audit.Event{Time: now, Actor: kind, ActorID: actor.ID, Name: actor.Username, Action: action, Target: "user", TargetID: target, Outcome: outcome}).Write(tx)
+	var ip netip.Addr
+	if len(source) > 0 {
+		ip = source[0]
+	}
+	err := (audit.Event{Time: now, Actor: kind, ActorID: actor.ID, Name: actor.Username, Action: action, Target: "user", TargetID: target, Outcome: outcome, Source: ip}).Write(tx)
 	if err != nil {
 		return err
 	}
@@ -103,7 +108,7 @@ func digest(token string) []byte {
 	return sum[:]
 }
 
-func (s *Service) Login(previous, name, password string) (User, string, error) {
+func (s *Service) Login(previous, name, password string, source ...netip.Addr) (User, string, error) {
 	if !usernamePattern.MatchString(name) {
 		name = ""
 	}
@@ -126,7 +131,7 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 	}
 	now := s.now().UnixMilli()
 	if !matches(hash, password) || password == "" || name == "" || !u.Enabled {
-		return User{}, "", finish(tx, now, User{Username: "anonymous"}, "login", u.ID, ErrCredentials)
+		return User{}, "", finish(tx, now, User{Username: "anonymous"}, "login", u.ID, ErrCredentials, source...)
 	}
 	raw := make([]byte, 32)
 	rand.Read(raw)
@@ -137,7 +142,7 @@ func (s *Service) Login(previous, name, password string) (User, string, error) {
 	if _, err = tx.Exec("INSERT INTO sessions(digest,user_id,expires_at) VALUES(?,?,?)", digest(token), u.ID, now+Lifetime.Milliseconds()); err != nil {
 		return User{}, "", err
 	}
-	if err = finish(tx, now, u, "login", u.ID, nil); err != nil {
+	if err = finish(tx, now, u, "login", u.ID, nil, source...); err != nil {
 		return User{}, "", err
 	}
 	return u, token, nil
@@ -180,12 +185,12 @@ func (s *Service) Me(token string) (User, error) {
 	return u, err
 }
 
-func (s *Service) Logout(token string) error {
+func (s *Service) Logout(token string, source ...netip.Addr) error {
 	return s.Authorized(token, func(tx *sql.Tx, u User, now int64) error {
 		if _, err := tx.Exec("DELETE FROM sessions WHERE digest=?", digest(token)); err != nil {
 			return err
 		}
-		return finish(tx, now, u, "logout", u.ID, nil)
+		return finish(tx, now, u, "logout", u.ID, nil, source...)
 	})
 }
 
