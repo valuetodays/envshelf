@@ -69,6 +69,10 @@ func prepareRestore(ctx context.Context, work string, key [32]byte, preserve boo
 // Restore validates and prepares a disposable copy before touching an existing
 // target. It requires exclusive access and refuses all target sidecars.
 func Restore(ctx context.Context, dir, input string, key [32]byte, replace, preserve bool) (RestoreResult, error) {
+	return restore(ctx, dir, input, key, replace, preserve, replaceFile)
+}
+
+func restore(ctx context.Context, dir, input string, key [32]byte, replace, preserve bool, publish func(string, string) error) (RestoreResult, error) {
 	input, err := canonical(input)
 	if err != nil || regular(input) != nil || noSidecars(input) != nil {
 		return RestoreResult{}, errUnsafe
@@ -143,7 +147,7 @@ func Restore(ctx context.Context, dir, input string, key [32]byte, replace, pres
 		if err := syncDirectory(filepath.Dir(target)); err != nil {
 			return res, err
 		}
-		if err := replaceFile(stage, target); err != nil {
+		if err := publish(stage, target); err != nil {
 			return res, err
 		}
 	} else {

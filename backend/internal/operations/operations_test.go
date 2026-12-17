@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -239,5 +240,57 @@ func TestRestoreRejectsUnsafeInputs(t *testing.T) {
 	after, err := result(original, 4)
 	if err != nil || before.SHA256 != after.SHA256 {
 		t.Fatal("original changed after failure")
+	}
+}
+
+func TestRestorePublicationFailurePreservesOriginal(t *testing.T) {
+	ctx := context.Background()
+	key := [32]byte{1}
+	dir := t.TempDir()
+	db, err := storage.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENVSHELF_USERNAME", "first")
+	t.Setenv("ENVSHELF_PASSWORD", "Synthetic-Test123")
+	if err := auth.Initialize(db); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "envshelf.db")
+	before, err := result(target, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	snapshot, err := Backup(ctx, dir, backup, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	injected := errors.New("injected publication failure")
+	called := false
+	res, err := restore(ctx, dir, backup, key, true, false, func(_, _ string) error {
+		called = true
+		return injected
+	})
+	if !called || !errors.Is(err, injected) || res.Original == "" {
+		t.Fatal("publication failure not reported")
+	}
+	for _, path := range []string{target, res.Original} {
+		after, err := result(path, 4)
+		if err != nil || after.SHA256 != before.SHA256 {
+			t.Fatal("original not preserved", err)
+		}
+	}
+	after, err := result(backup, 4)
+	if err != nil || after.SHA256 != snapshot.SHA256 {
+		t.Fatal("input backup changed", err)
+	}
+	staged, err := filepath.Glob(filepath.Join(dir, ".envshelf-restore-*"))
+	if err != nil || len(staged) != 0 {
+		t.Fatal("staging directory leaked", err)
 	}
 }

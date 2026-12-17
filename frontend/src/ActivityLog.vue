@@ -104,7 +104,7 @@ onMounted(() => load(0))
         <label>{{ t('activity.from') }}<input v-model="draft.from" type="date" :disabled="busy" /></label>
         <label>{{ t('activity.until') }}<input v-model="draft.until" type="date" :disabled="busy" /></label>
         <label>{{ t('activity.actorType') }}
-          <select v-model="draft.actorType" :disabled="busy">
+          <select v-model="draft.actorType" :aria-label="t('activity.actorType')" :disabled="busy">
             <option value="">{{ t('activity.all') }}</option>
             <option v-for="kind in actors" :key="kind" :value="kind">{{ label(kind) }}</option>
           </select>
@@ -116,7 +116,7 @@ onMounted(() => load(0))
           <datalist id="activity-actions"><option v-for="action in actions" :key="action" :value="action" /></datalist>
         </label>
         <label>{{ t('activity.outcome') }}
-          <select v-model="draft.outcome" :disabled="busy">
+          <select v-model="draft.outcome" :aria-label="t('activity.outcome')" :disabled="busy">
             <option value="">{{ t('activity.all') }}</option>
             <option value="success">{{ label('success') }}</option>
             <option value="failure">{{ label('failure') }}</option>

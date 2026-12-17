@@ -114,14 +114,17 @@ jobs:
         if: runner.os == 'Linux'
         run: go test -race -count=1 ./...
       - name: Build embedded executable
+        id: embedded
         run: go build -mod=readonly -trimpath -o "bin/envshelf$(go env GOEXE)" ./backend/cmd/envshelf
       - name: Native smoke
         shell: pwsh
         run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
       - name: Chrome account flows
+        if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
       - name: Phase 05 native integration
+        if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}
         run: bash tools/exp-05/run.sh --built
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: always()
@@ -130,5 +133,5 @@ jobs:
           path: local-reports/exp05-*.tar.gz
           if-no-files-found: warn
       - name: Docker build and recreation
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.embedded.outcome == 'success' }}
         run: bash deploy/smoke.sh
