@@ -23,7 +23,7 @@ let cookie = ''
 const started = []
 const digest = value => createHash('sha256').update(value).digest('hex')
 
-function start() {
+async function start() {
   const begin = performance.now()
   app = spawn('/lab/bin/envshelf', ['serve'], { env })
   exited = once(app, 'exit')
