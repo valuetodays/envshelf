@@ -2,7 +2,7 @@
 
 ## Gate status
 
-Owner authorized P04.07 on 2026-12-17. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI is pending verification. P04.08 is owner-authorized, with implementation gated on green main CI and closure documentation. No production deployment.
+Owner authorized P04.07 on 2026-12-17. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI [50000080435](https://github.com/valuetodays/envshelf/actions/runs/50000080435) passed 4/4. Owner subsequently prioritized feature completion on 2026-12-17: defer dedicated P04.08 resource/benchmark work to Phase 07; retain functional/security regression and open AC04 obligations. Discuss Phase 05 scope before implementation. No production deployment.
 
 ## Implementation
 
@@ -55,7 +55,7 @@ Historical checkpoint only; superseded by the final evidence below.
 
 ## Final acceptance 2026-12-17
 
-The owner accepted the two hosted isolated experiments instead of repeating the experiment manually and authorized merge and P04.08. [Detailed verification comment](https://github.com/valuetodays/envshelf/pull/8#issuecomment-7798413940). Reviewed head `2eb4f8af38a645f75470eb2360b388acda39a50d` and tested PR merge preview `a7e8cc2ba00f816239b20fcbb521855cc574eb2f` have the same tree `0ac980a94c23d4987e96abdf98a5bd37a564879f` as actual merged main `f1681654374216a8aae5d61a6f7a9314ef19a287`. Push [49987324571](https://github.com/valuetodays/envshelf/actions/runs/49987324571) and PR [49987329775](https://github.com/valuetodays/envshelf/actions/runs/49987329775) both 4/4 PASS. Post-merge main CI remains to be confirmed.
+The owner accepted the two hosted isolated experiments instead of repeating the experiment manually and authorized merge and P04.08. [Detailed verification comment](https://github.com/valuetodays/envshelf/pull/8#issuecomment-7798413940). Reviewed head `2eb4f8af38a645f75470eb2360b388acda39a50d` and tested PR merge preview `a7e8cc2ba00f816239b20fcbb521855cc574eb2f` have the same tree `0ac980a94c23d4987e96abdf98a5bd37a564879f` as actual merged main `f1681654374216a8aae5d61a6f7a9314ef19a287`. Push [49987324571](https://github.com/valuetodays/envshelf/actions/runs/49987324571) and PR [49987329775](https://github.com/valuetodays/envshelf/actions/runs/49987329775) both 4/4 PASS. Post-merge [main CI 50000080435](https://github.com/valuetodays/envshelf/actions/runs/50000080435) passed all four jobs.
 
 | Evidence | Push | PR |
 | --- | --- | --- |
@@ -91,4 +91,4 @@ Inner tar.gz SHA-256 (push): `a1f96f8227a77a7380cd0063277dbdf327e57669b51cee252f
 | IP17 | TestRuleLimits, TestIPWhitelistRollbackAndCapacity, 1000-rule benchmark |
 | IP18 | TestIPWhitelistTrustedProxyAndAudit, audit regression, secretAbsentFromDatabaseAndLogs |
 
-1000-rule microbenchmark: hit 2464–4749 ns/op, miss 3050–5990 ns/op; 0 B/op and 0 allocs/op in the observations. Not full HTTP throughput or resource acceptance. P04.07 closed on cumulative evidence. No claim of owner VM NAT, real deployment proxy/health routing or production deployment; stopped-instance recovery remains an operator precondition. P04.08 resource and AC04 closure remain separate gates.
+1000-rule microbenchmark: hit 2464–4749 ns/op, miss 3050–5990 ns/op; 0 B/op and 0 allocs/op in the observations. Not full HTTP throughput or resource acceptance. P04.07 closed on cumulative evidence. No claim of owner VM NAT, real deployment proxy/health routing or production deployment; stopped-instance recovery remains an operator precondition. P04.08 resource work is deferred to Phase 07 by owner decision; AC04 remains open.

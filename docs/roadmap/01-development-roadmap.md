@@ -17,3 +17,7 @@ Phase 00 is documentation only. Design details remain proposals unless confirmed
 Audit hooks should be designed and included alongside earlier mutations rather than retrofitted after sensitive actions exist; Phase 05 completes log UI, coverage and backup/restore.
 
 First release focuses on core use, not enterprise extensions. Avoid adding dependencies or features solely to anticipate future growth.
+
+## Owner scheduling clarification (2026-12-17)
+
+P04.01–07 accepted. Finish remaining functional scope first (Phase 05, then Phase 06 as separately approved). Defer P04.08 dedicated resource/load/stability work to Phase 07; [confirmed targets](../product/03-product-decisions.md#2026-12-17--feature-first-sequencing-and-provisional-resource-targets). AC04 remains open until evidence and owner acceptance are complete; timing exception only, not a waiver. Routine correctness/security tests continue. No Phase 05 implementation until its task is approved; no release with outstanding gates.

@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI is pending verification. P04.08 is owner-authorized, with implementation gated on green main CI and closure documentation. See the [P04.07 verification report](docs/testing/phase-04-p04.07-report.md#final-acceptance-2026-12-17). Phase 04 / AC04 remains open.
+P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI [50000080435](https://github.com/valuetodays/envshelf/actions/runs/50000080435) passed 4/4. Owner subsequently prioritized feature completion on 2026-12-17: defer dedicated P04.08 resource/benchmark work to Phase 07; retain functional/security regression and open AC04 obligations. Discuss Phase 05 scope before implementation. See the [P04.07 verification report](docs/testing/phase-04-p04.07-report.md#final-acceptance-2026-12-17). Phase 04 / AC04 remains open.
 
 Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on all three new tables. See the [P04.01 engineering report](docs/testing/phase-04-p04.01-report.md), [P04.03 serializer report](docs/testing/phase-04-p04.03-report.md), [P04.04 import report](docs/testing/phase-04-p04.04-report.md), and [P04.05 token report](docs/testing/phase-04-p04.05-report.md).
 
@@ -178,8 +178,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
 - [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
 - [P04.07 IP whitelist acceptance](docs/testing/phase-04-p04.07-report.md)
-- [P04.08 final regression and resource kickoff](docs/tasks/p04.08-closure-kickoff.md)
-- [Current execution gate — P04.08 authorized](PROGRESS.md#next-gate)
+- [P04.08 deferred regression/resource plan](docs/tasks/p04.08-closure-kickoff.md)
+- [Current execution gate — feature-first, Phase 05 discussion](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)

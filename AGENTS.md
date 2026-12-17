@@ -23,11 +23,11 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
-P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI is pending verification. P04.08 is owner-authorized, with implementation gated on green main CI and closure documentation. Preserve D01–D10, confirmed design, task and acceptance matrix, migrations 001–004 and original data/master key. Phase 05 remains unauthorized; defer global UX optimization to Phase 06.
+P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI [50000080435](https://github.com/valuetodays/envshelf/actions/runs/50000080435) passed 4/4. Owner subsequently prioritized feature completion on 2026-12-17: defer dedicated P04.08 resource/benchmark work to Phase 07; retain functional/security regression and open AC04 obligations. Discuss Phase 05 scope before implementation. Preserve D01–D10, confirmed design, task and acceptance matrix, migrations 001–004 and original data/master key. Phase 05 task approval is pending; defer global UX optimization to Phase 06.
 
 ## Current execution gate
 
-Follow docs/tasks/p04.08-closure-kickoff.md and section 10 of docs/tasks/phase-04-dotenv-tokens-security.md. Do not begin application changes until the P04.07 post-merge and closure-documentation CI gates are green. P04.08 only: cumulative regression, resource measurements, independent evidence and AC04 report. No invented thresholds, owner data mutations, or Phase 05 work. Owner accepts resource results and final AC04 separately.
+Current owner instruction: discuss remaining features first, starting with Phase 05 operations (activity log, CLI backup/offline restore); do not implement until the owner approves the task. Dedicated P04.08 resource/load/stability experiments and optimization are deferred to Phase 07; keep the original plan and all unresolved AC04 obligations. Routine feature correctness, security and CI verification remain mandatory. Owner-approved sequencing exception permits later approved feature phases before resource closure; no release or AC04 PASS without remaining evidence. See docs/product/03-product-decisions.md. No application changes or resource experiment now.
 
 ## Handoff
 
