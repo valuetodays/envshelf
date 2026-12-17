@@ -65,6 +65,11 @@ func run(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			return 1
 		}
+		handler, err := httpapi.Handler(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies)
+		if err != nil {
+			fmt.Fprintln(errOut, "Cannot initialize IP whitelist policy.")
+			return 1
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		ln, err := net.Listen("tcp", cfg.ListenAddr)
@@ -76,7 +81,7 @@ func run(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
 		}
 		fmt.Fprintln(out, "EnvShelf listening")
-		if err := httpapi.Serve(ctx, ln, httpapi.Handler(auth.New(db), cfg.Origin, cipher)); err != nil {
+		if err := httpapi.Serve(ctx, ln, handler); err != nil {
 			fmt.Fprintln(errOut, "HTTP server failed.")
 			return 1
 		}

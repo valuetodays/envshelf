@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN"} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -128,5 +128,19 @@ func TestOrigin(t *testing.T) {
 		if _, err := Load(); err == nil || strings.Contains(err.Error(), "synthetic") {
 			t.Errorf("expected sanitized origin rejection for %q", origin)
 		}
+	}
+}
+
+func TestTrustedProxyConfig(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("ENVSHELF_TRUSTED_PROXIES", "192.0.2.1,2001:db8::/32")
+	cfg, err := Load()
+	if err != nil || strings.Join(cfg.TrustedProxies.Entries(), ",") != "192.0.2.1/32,2001:db8::/32" {
+		t.Fatal("trusted proxy configuration")
+	}
+	t.Setenv("ENVSHELF_TRUSTED_PROXIES", "192.0.2.1,synthetic-invalid")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "synthetic") {
+		t.Fatal("invalid trusted proxy configuration accepted or disclosed")
 	}
 }

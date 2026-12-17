@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 	"github.com/valuetodays/envshelf/backend/internal/dotenv"
 )
 
@@ -188,7 +188,7 @@ func TestImportBindingRace(t *testing.T) {
 	c.call("POST", applyPath, req, c.login(secondBody, nil), 409)
 	cipher, _ := crypto.New([32]byte{1})
 	restarted := c
-	restarted.handler = Handler(auth.New(c.db), lan, cipher)
+	restarted.handler = mustHandler(t, c.db, lan, cipher, ippolicy.Rules{})
 	restarted.call("POST", applyPath, req, s, 400)
 	results := make(chan int, 2)
 	for range 2 {

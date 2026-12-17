@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"github.com/valuetodays/envshelf/backend/internal/core"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 )
 
 const cookieName = "envshelf_session"
@@ -119,7 +121,7 @@ func sendError(w http.ResponseWriter, err error) {
 		status = 403
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, core.Missing), errors.Is(err, tokens.ErrNotFound):
 		status = 404
-	case errors.Is(err, auth.ErrConflict), errors.Is(err, core.Conflict), errors.Is(err, tokens.ErrConflict),
+	case errors.Is(err, auth.ErrConflict), errors.Is(err, core.Conflict), errors.Is(err, tokens.ErrConflict), errors.Is(err, errPolicyRevision),
 		errors.Is(err, tokens.ErrNameTaken), errors.Is(err, tokens.ErrInactive), errors.Is(err, tokens.ErrActive):
 		status = 409
 	case errors.Is(err, auth.ErrLimited):
@@ -135,8 +137,13 @@ func sendError(w http.ResponseWriter, err error) {
 
 type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
-func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler {
+func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules) (http.Handler, error) {
+	policy, err := newIPWhitelist(db, s, trusted)
+	if err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
+	policy.routes(mux, origin)
 	imports := newImports(s, cipher)
 	tokenRoutes := newTokenAPI(s)
 	tokenRoutes.routes(mux, origin)
@@ -260,6 +267,13 @@ func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		ip, allowed := policy.admit(r)
+		if !allowed {
+			w.Header().Set("Content-Type", "application/json")
+			sendError(w, auth.ErrForbidden)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), effectiveIPKey{}, ip))
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			// Prevent ServeMux from redirecting noncanonical import POSTs.
 			clean := path.Clean(r.URL.Path)
@@ -277,7 +291,7 @@ func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler
 			return
 		}
 		handle(w, r)
-	})
+	}), nil
 }
 
 func userID(r *http.Request) int64 {

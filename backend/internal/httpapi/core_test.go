@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
@@ -159,7 +159,7 @@ func TestCoreIntegrity(t *testing.T) {
 	defer db.Close()
 	cipher, _ := crypto.New([32]byte{1})
 	c.db = db
-	c.handler = Handler(auth.New(db), lan, cipher)
+	c.handler = mustHandler(t, db, lan, cipher, ippolicy.Rules{})
 	if strings.Count(c.call("POST", "collections/1/reveal", "", s, 200).Body.String(), marker) != 2 {
 		t.Fatal("restart")
 	}
