@@ -23,11 +23,13 @@ These rules apply to human and AI contributions throughout the repository.
 
 ## Current phase boundary
 
+**Latest gate (2026-12-17): Phase 05 functional/engineering acceptance completed.** PR #11 merged at `d86cca2e45c684b8cc13327593ac836ce4616b4b`; [main CI 50046875913](https://github.com/valuetodays/envshelf/actions/runs/50046875913) passed 4/4. Owner validated fresh Ubuntu deployment, Activity Log functional checks (5/5), online backup, and independent restore (7/7). Owner explicitly deferred Activity Log layout and overall interaction polish to Phase 06. See [Phase 05 acceptance](docs/testing/phase-05-report.md#final-acceptance-2026-12-17). AC04 remains open; no physical power-loss certification or resource gate closure. Phase 06 scope/task discussion is next, not implementation authorization.
+
 P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: IP01–IP18 PASS, two hosted EXP-04.07 runs accepted by the owner in lieu of a duplicate manual experiment. PR #8 merged at `f1681654374216a8aae5d61a6f7a9314ef19a287`; post-merge main CI [50000080435](https://github.com/valuetodays/envshelf/actions/runs/50000080435) passed 4/4. Owner subsequently prioritized feature completion on 2026-12-17: defer dedicated P04.08 resource/benchmark work to Phase 07; retain functional/security regression and open AC04 obligations. Discuss Phase 05 scope before implementation. Preserve D01–D10, confirmed design, task and acceptance matrix, migrations 001–004 and original data/master key. The owner delegated Phase 05 detail decisions and authorized implementation; use [Phase 05 task](docs/tasks/phase-05-operations.md). Defer global UX optimization to Phase 06.
 
 ## Current execution gate
 
-Current owner instruction: implement Phase 05 operations (activity log, CLI backup/offline restore) directly in this chat workflow, with one final owner feature/UI acceptance and no repetitive intermediate owner checks. Follow the Phase 05 task and verify all changes. Dedicated P04.08 resource/load/stability work and optimization are deferred to Phase 07; keep the original plan and all unresolved AC04 obligations. Routine feature correctness, security and CI verification remain mandatory. No release or AC04 PASS without remaining evidence. Do not start Phase 06 before owner acceptance of Phase 05.
+Current owner instruction: Phase 05 functional acceptance is complete. Prepare and discuss a Phase 06 UI/accessibility/interaction polish task with the owner before implementing. Keep D01–D10, data formats, migrations, security and functional contracts unchanged. Dedicated P04.08 resource/load/stability work and optimization remain deferred to Phase 07; keep all unresolved AC04 obligations. No release or AC04 PASS without remaining evidence. Do not change application code for Phase 06 until its scope/task is authorized.
 
 ## Handoff
 

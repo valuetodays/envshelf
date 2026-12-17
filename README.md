@@ -144,15 +144,15 @@ See the [import API](docs/design/import.openapi.json), [engineering report](docs
 
 Settings -> Security displays the effective client IP and lets enabled users configure the global runtime policy. Include the current IP and health probes before enabling. See [trusted proxy configuration and offline recovery](docs/design/07-configuration.md#global-ip-whitelist). IP01–IP18 and both hosted EXP-04.07 runs passed; deployment-specific network and health-probe configuration still requires validation.
 
-### Activity Log (Phase 05 development)
+### Activity Log (Phase 05 accepted)
 
-Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 is under engineering verification; backup and restore are described below.
+Settings → Activity Log lists session-authenticated audit history, with UTC date and actor/action/outcome filters. The server retains records for 90 days by default; set `ENVSHELF_ACTIVITY_RETENTION_DAYS` to a canonical integer from 1 to 3650. Old rows are removed in batches of at most 1000 once a minute, including an initial maintenance pass. No manual deletion or automatic VACUUM. Do not store secrets in resource names. Phase 05 functional acceptance is complete; overall layout and interaction polish are deferred to Phase 06.
 
-### CLI backup and offline restore (Phase 05 development)
+### CLI backup and offline restore (Phase 05 accepted)
 
 Run `envshelf backup --output /private/backup.db` with the original data directory and master key; it uses SQLite VACUUM INTO, a private staged database, verification and no-clobber publication. Keep the original master key separately. Backup files include account hashes and metadata. Use a private directory with local filesystem hard-link support; Docker runs as UID 10001.
 
-Stop all service instances before `envshelf restore --input /private/backup.db`. Add `--replace` only for an existing target; the previous database is preserved in a private sibling directory. Existing WAL/SHM/journal files cause refusal: preserve them and resolve recovery offline rather than deleting them. All sessions are invalidated and tokens revoked unless `--preserve-tokens` is explicitly selected; restored accounts, passwords, grants and IP rules may be older. Service/backup acquire shared locks; offline commands acquire exclusive locks on a persistent lock file. Older binaries and external SQLite processes do not honor this lock. Local filesystem only; Windows directory metadata power-loss durability is not claimed. Do not use live production data for experiments. The CLI and Docker integration are covered by [Phase 05 verification](docs/testing/phase-05-report.md); see [operating and interrupted-publication instructions](docs/design/07-configuration.md#backup-restore-and-interrupted-publication). Final owner acceptance remains pending.
+Stop all service instances before `envshelf restore --input /private/backup.db`. Add `--replace` only for an existing target; the previous database is preserved in a private sibling directory. Existing WAL/SHM/journal files cause refusal: preserve them and resolve recovery offline rather than deleting them. All sessions are invalidated and tokens revoked unless `--preserve-tokens` is explicitly selected; restored accounts, passwords, grants and IP rules may be older. Service/backup acquire shared locks; offline commands acquire exclusive locks on a persistent lock file. Older binaries and external SQLite processes do not honor this lock. Local filesystem only; Windows directory metadata power-loss durability is not claimed. Do not use live production data for experiments. The CLI and Docker integration are covered by [Phase 05 verification](docs/testing/phase-05-report.md); see [operating and interrupted-publication instructions](docs/design/07-configuration.md#backup-restore-and-interrupted-publication). Owner functional acceptance completed on 2026-12-17. See the [final acceptance report](docs/testing/phase-05-report.md#final-acceptance-2026-12-17).
 
 ## Stack
 
@@ -189,7 +189,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
 - [P04.07 IP whitelist acceptance](docs/testing/phase-04-p04.07-report.md)
 - [P04.08 deferred regression/resource plan](docs/tasks/p04.08-closure-kickoff.md)
-- [Current execution gate — feature-first, Phase 05 discussion](PROGRESS.md#next-gate)
+- [Phase 05 final acceptance](docs/testing/phase-05-report.md#final-acceptance-2026-12-17)
+- [Current execution gate — Phase 06 discussion](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
