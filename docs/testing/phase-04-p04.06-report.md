@@ -2,12 +2,12 @@
 
 ## Gate status
 
-Implementation, technical review, hosted CI and independent owner-run EXP-04.06 have passed on the exact tested source below. **Formal owner acceptance of P04.06 is pending.** This report does not authorize P04.07 or P04.08, close Phase 04 / AC04, or authorize a merge.
+Implementation, technical review, hosted CI and independent owner-run EXP-04.06 passed on the exact tested source below. **The owner formally accepted P04.06 on 2026-12-17.** PR #6 was merged into `main` at `67692db85d239b52be34d673e60863df422517fc`; post-merge [main CI 49980480703](https://github.com/valuetodays/envshelf/actions/runs/49980480703) passed all four jobs. P04.07 and P04.08 remain unauthorized; Phase 04 / AC04 remains open.
 
 - Tested source: `0125c1ab3e06d156fad2ab5bfcbd66c54477873b`.
 - Main baseline: `b0601bb584cdb9ba82da03f65fd1135233bdf886`.
 - Push CI [49972052979](https://github.com/valuetodays/envshelf/actions/runs/49972052979) and PR CI [49972061365](https://github.com/valuetodays/envshelf/actions/runs/49972061365): both completed successfully, all four jobs passed (Ubuntu 24.04, Windows 2025, import and consumers).
-- PR #6 remains Draft. This report and the progress/matrix/kickoff updates are documentation-only; the tested application source is unchanged.
+- PR #6 merged at `67692db85d239b52be34d673e60863df422517fc`. The P04.06 application source was tested at `0125c1ab3e06d156fad2ab5bfcbd66c54477873b`; subsequent commits only updated acceptance documentation and did not alter application code.
 - P04.06 adds collection export only. It does not change the schema/migrations, implement P04.07 IP whitelist enforcement, perform P04.08 resource acceptance, or deploy to production.
 
 ## Implementation and technical review
@@ -105,4 +105,4 @@ The owner probe's final result reports `sessionBearerEqual`, `headersNoStore`, `
 - No production deployment, existing owner data-volume mutation, migration or old-volume upgrade was performed.
 - P04.07 and P04.08 remain unauthorized. Phase 04 / AC04 remains open.
 
-**Conclusion:** P04.06 implementation and independent verification are PASS on the exact source SHA. Formal owner acceptance is intentionally left pending; no subsequent increment or merge is authorized by this report.
+**Conclusion:** P04.06 was formally accepted by the owner on 2026-12-17. PR #6 merged at `67692db85d239b52be34d673e60863df422517fc`, and post-merge main CI 49980480703 passed all four jobs. The accepted application source was tested at `0125c1ab3e06d156fad2ab5bfcbd66c54477873b`; later commits were documentation-only. P04.07 and P04.08 remain unauthorized; Phase 04 / AC04 remains open.
