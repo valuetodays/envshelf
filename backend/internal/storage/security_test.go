@@ -10,7 +10,6 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
 	"golang.org/x/crypto/argon2"
 	"net/netip"
-	"strings"
 	"testing"
 	"time"
 )
@@ -160,17 +159,13 @@ func TestSecuritySchema(t *testing.T) {
 
 func TestInvalidSettings(t *testing.T) {
 	for _, tc := range [][2]string{
-		{"enabled", ""}, {"entries", ""}, {"revision", ""}, {"enabled", "null"}, {"enabled", "1"}, {"revision", "0"}, {"revision", "1.0"}, {"revision", "9223372036854775808"}, {"entries", "null"}, {"entries", "{}"}, {"entries", "["}, {"entries", `["10.0.0.1/8"]`}, {"entries", `["::ffff:192.0.2.1/128"]`}, {"entries", `["::2/128","::1/128"]`}, {"entries", `["::1/128","::1/128"]`}, {"entries", `["fe80::1%eth0/128"]`}, {"enabled", "true"}, {"valid", "true"},
+		{"enabled", ""}, {"entries", ""}, {"revision", ""}, {"enabled", "null"}, {"enabled", "1"}, {"revision", "0"}, {"revision", "1.0"}, {"revision", "9223372036854775808"}, {"entries", "null"}, {"entries", "{}"}, {"entries", "["}, {"entries", `["10.0.0.1/8"]`}, {"entries", `["::ffff:192.0.2.1/128"]`}, {"entries", `["::2/128","::1/128"]`}, {"entries", `["::1/128","::1/128"]`}, {"entries", `["fe80::1%eth0/128"]`}, {"enabled", "true"},
 	} {
 		t.Run(tc[0], func(t *testing.T) {
 			dir := t.TempDir()
 			db, err := Open(dir, key)
 			check(t, err)
 			k := "security.ip_whitelist." + tc[0]
-			if tc[0] == "valid" {
-				execute(t, db, "UPDATE system_settings SET value=? WHERE key=?", `["::1/128"]`, "security.ip_whitelist.entries")
-				k = "security.ip_whitelist.enabled"
-			}
 			if tc[1] == "" {
 				execute(t, db, "DELETE FROM system_settings WHERE key=?", k)
 			} else {
@@ -180,7 +175,7 @@ func TestInvalidSettings(t *testing.T) {
 			check(t, db.Close())
 			raw := snapshot(t, dir)
 			other, err := Open(dir, key)
-			if other != nil || err == nil || !bytes.Equal(raw, snapshot(t, dir)) || (tc[0] == "valid" && !strings.Contains(err.Error(), "enforcement")) {
+			if other != nil || err == nil || !bytes.Equal(raw, snapshot(t, dir)) {
 				t.Fatal("policy guard", err)
 			}
 		})
@@ -229,5 +224,22 @@ func TestInvalidCurrentHistory(t *testing.T) {
 				t.Fatal("invalid history accepted or modified")
 			}
 		}
+	}
+}
+
+func TestEnabledWhitelistPersists(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(dir, key)
+	check(t, err)
+	execute(t, db, "UPDATE system_settings SET value=? WHERE key=?", `["::1/128"]`, "security.ip_whitelist.entries")
+	execute(t, db, "UPDATE system_settings SET value=? WHERE key=?", "true", "security.ip_whitelist.enabled")
+	check(t, db.Close())
+	db, err = Open(dir, key)
+	check(t, err)
+	defer db.Close()
+	w, err := LoadWhitelist(db)
+	check(t, err)
+	if !w.Enabled || w.Revision != 1 || len(w.Entries) != 1 || w.Entries[0] != "::1/128" {
+		t.Fatal("valid enabled policy not preserved")
 	}
 }

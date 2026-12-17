@@ -5,6 +5,7 @@ import { NButton, NTag } from 'naive-ui'
 import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, UserRound, Users } from '@lucide/vue'
 import Workspace from './Workspace.vue'
 import AccessTokens from './AccessTokens.vue'
+import SecuritySettings from './SecuritySettings.vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
@@ -270,6 +271,7 @@ onMounted(() => {
           </div>
         </article>
         <AccessTokens v-if="!busy" @expired="expired" />
+        <SecuritySettings v-if="!busy" @expired="expired" />
       </template>
     </template>
     <section v-if="!me || page === 'overview'">

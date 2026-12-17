@@ -39,3 +39,32 @@ func ReadWhitelist(tx *sql.Tx) (Whitelist, error) {
 	}
 	return w, nil
 }
+
+func LoadWhitelist(db *sql.DB) (Whitelist, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return Whitelist{}, err
+	}
+	defer tx.Rollback()
+	return ReadWhitelist(tx)
+}
+
+// WriteWhitelist is called only inside the policy writer's transaction.
+// The caller validates the rules, holds the policy lock (if online), and
+// commits the mandatory audit event in the same transaction.
+func WriteWhitelist(tx *sql.Tx, w Whitelist) error {
+	for suffix, value := range map[string]any{"enabled": w.Enabled, "entries": w.Entries, "revision": w.Revision} {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		result, err := tx.Exec("UPDATE system_settings SET value=? WHERE key=?", string(raw), "security.ip_whitelist."+suffix)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return invalidPolicy
+		}
+	}
+	return nil
+}

@@ -261,7 +261,7 @@ func (a *imports) execute(ctx context.Context, cookie string, c claims, values m
 				return expired
 			}
 		}
-		t := core.Tx{Tx: tx, Actor: u, Cipher: a.cipher, Now: now}
+		t := core.Tx{Tx: tx, Actor: u, Cipher: a.cipher, Now: now, Source: effectiveIP(ctx)}
 		run := func() (any, error) {
 			p, rev, e := t.Import(ctx, c.Collection, c.Revision, c.Mode, values)
 			if e != nil {

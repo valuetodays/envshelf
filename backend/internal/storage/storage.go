@@ -174,12 +174,8 @@ func initialize(db *sql.DB, c *crypto.Cipher, fresh bool, migrations []string) e
 		}
 	}
 	if len(migrations) >= 4 {
-		policy, err := ReadWhitelist(tx)
-		if err != nil {
+		if _, err := ReadWhitelist(tx); err != nil {
 			return err
-		}
-		if policy.Enabled {
-			return errors.New("enabled IP whitelist requires enforcement support")
 		}
 	}
 	return tx.Commit()

@@ -11,6 +11,7 @@ import (
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
@@ -25,6 +26,15 @@ type client struct {
 	handler http.Handler
 	db      *sql.DB
 	url     string
+}
+
+func mustHandler(t *testing.T, db *sql.DB, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules) http.Handler {
+	t.Helper()
+	h, err := Handler(db, auth.New(db), origin, cipher, trusted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }
 
 func api(t *testing.T, origin string) client {
@@ -43,7 +53,7 @@ func api(t *testing.T, origin string) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(auth.New(db), origin, cipher)
+	h := mustHandler(t, db, origin, cipher, ippolicy.Rules{})
 	if origin == "" {
 		origin = local
 	}
