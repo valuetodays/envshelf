@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder as FolderIcon, Plus, RefreshCw, Trash2 } from '@lucide/vue'
-import { request } from './api'
+import { exportCollection, ExportFailure, request, type ExportProblem } from './api'
 import ImportDialog from './ImportDialog.vue'
 import ExactText from './ExactText.vue'
 
@@ -45,6 +45,7 @@ const draft = ref('')
 const row = ref<Variable>()
 const pending = ref(false)
 const error = ref('')
+const exportProblems = ref<ExportProblem[]>([])
 const message = ref('')
 const destructive = computed(() => ['bulk', 'deleteCollection', 'deleteFolder'].includes(mode.value ?? ''))
 let original = ''
@@ -57,6 +58,7 @@ function clear() {
   draft.value = original = ''
   pending.value = false
   error.value = message.value = ''
+  exportProblems.value = []
 }
 function close() {
   importing.value = false
@@ -75,6 +77,7 @@ async function run(task: (current: () => boolean) => Promise<void>) {
   const current = () => alive && ticket === epoch
   pending.value = true
   message.value = error.value = ''
+  exportProblems.value = []
   try {
     await task(current)
   } catch (e) {
@@ -86,6 +89,9 @@ async function run(task: (current: () => boolean) => Promise<void>) {
     }
     if (current()) {
       error.value = t(te(code) ? code : 'errors.internal_error')
+      if (e instanceof ExportFailure) {
+        exportProblems.value = e.details
+      }
     }
   } finally {
     if (current()) {
@@ -260,6 +266,39 @@ function hide(id: number) {
   pending.value = false
   delete shown.value[id]
 }
+function exportAll(action: 'download' | 'copy') {
+  const id = activeCollection.value?.id
+  if (id === undefined || pending.value) {
+    return
+  }
+  run(async current => {
+    const bytes = await exportCollection(id)
+    if (!current()) {
+      return
+    }
+    if (action === 'copy') {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      await copy(text, current)
+      if (current()) {
+        message.value = t('ws.exportCopied')
+      }
+      return
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/plain;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'collection-' + id + '.env'
+    document.body.appendChild(link)
+    try {
+      link.click()
+      message.value = t('ws.exportDownloaded')
+    } finally {
+      link.remove()
+      // Let the browser consume the URL before revoking it.
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    }
+  })
+}
 function revealAll() {
   run(async current => {
     const values = await request<Secret[]>('collections/' + activeCollection.value!.id + '/reveal', 'POST')
@@ -299,6 +338,11 @@ function revealAll() {
     <div class="content">
       <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
       <p v-if="error && !mode" role="alert">{{ error }}</p>
+      <ul v-if="exportProblems.length && !mode" :aria-label="t('ws.exportDiagnostics')">
+        <li v-for="(problem, index) in exportProblems" :key="index">
+          <code v-if="problem.key">{{ problem.key }}: </code>{{ problem.code }}
+        </li>
+      </ul>
       <p v-if="message" class="notice" role="status">{{ message }}</p>
       <p v-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
       <template v-if="activeCollection">
@@ -320,6 +364,8 @@ function revealAll() {
           <NButton type="primary" @click="open('add')"><Plus />{{ t('ws.add') }}</NButton>
         </div>
         <div class="actions">
+          <button :disabled="pending" @click="exportAll('download')">{{ t('ws.download') }}</button>
+          <button :disabled="pending" @click="exportAll('copy')">{{ t('ws.copyAll') }}</button>
           <button :disabled="!rows.length" @click="revealAll">{{ t('ws.revealAll') }}</button>
           <button @click="clear">{{ t('ws.hideAll') }}</button>
           <button class="danger" :disabled="!selected.length" @click="open('bulk')">{{ t('ws.bulk') }}</button>

@@ -429,8 +429,11 @@ async function copyCommand(id: number) {
 }
 
 function exportCommand(id: number): string {
-  return 'curl --fail --silent --show-error --output collection-' + id +
-    '.env --header "Authorization: Bearer $ENV_TOKEN" "' + origin + '/api/v1/collections/' + id + '/export"'
+  return '(\n  set -e\n  umask 077\n  TMP_FILE=$(mktemp .env.tmp.XXXXXX)\n' +
+    '  trap \'rm -f -- "$TMP_FILE"\' EXIT\n' +
+    '  curl --fail --silent --show-error --output "$TMP_FILE" --header "Authorization: Bearer $ENV_TOKEN" "' +
+    origin + '/api/v1/collections/' + id + '/export"\n' +
+    '  mv -f -- "$TMP_FILE" .env\n)'
 }
 
 function collectionName(id: number): string {

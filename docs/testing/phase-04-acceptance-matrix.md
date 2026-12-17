@@ -1,6 +1,6 @@
 # Phase 04 — Verification and independent acceptance matrix
 
-Status: P04.01–P04.04 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 was formally accepted on 2026-12-17; see [P04.05 verification report](phase-04-p04.05-report.md). P04.06–P04.08 remain unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
+Status: P04.01–P04.05 are formally accepted at their respective increment gates. P04.02 closure evidence is in [the final parser report](phase-04-p04.02-report.md#final-technical-review-and-p0402-closure). P04.03 was owner-accepted on 2026-12-16 after implementation, engineering checks and independent owner EXP-04.03; see [P04.03 verification report](phase-04-p04.03-report.md) and [engineering kickoff](../tasks/p04.03-serializer-kickoff.md). P04.04 was owner-accepted on 2026-12-16 after technical review, hosted CI and owner-run independent EXP-04.04; PR #3 merged at `6836f10a54c290d73620971322e05d0f3c39087d`, and post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. P04.05 was formally accepted on 2026-12-17; see [P04.05 verification report](phase-04-p04.05-report.md). P04.06 implementation, hosted CI and independent owner EXP-04.06 passed on source `0125c1ab3e06d156fad2ab5bfcbd66c54477873b`; formal owner acceptance is pending; see [P04.06 verification report](phase-04-p04.06-report.md). P04.07–P04.08 remain unauthorized. Phase 04 / AC04 remains open. [DB engineering evidence](phase-04-p04.01-report.md) records Schema 004; owner EXP-04.01 passed. Owner confirmed RES-04.06-08; this remains the delegated detailed evidence index. 120 specialist items plus RT01–07; cross-coverage is allowed, but every row must cite actual evidence and outcome. P04 steps are engineering increments, EXP-04.xx are owner experiments; EXP01–12 are export test IDs, not experiment IDs. Use independent expected results, retain commit/platform/fixture/test identifiers and actual output. Do not mark pass from test names or design alone.
 
 ## DB — P04.01
 
@@ -161,30 +161,30 @@ Owner-run independent EXP-04.04: PASS on 2026-12-16. P04.04 is formally accepted
 
 | ID | Required verification | Initial status |
 | --- | --- | --- |
-| EXP01 | Session export | Pending |
-| EXP02 | Bearer export | Pending |
-| EXP03 | Mixed credentials rejected | Pending |
-| EXP04 | Ungrant/missing target isolation | Pending |
-| EXP05 | Expired/revoked token denied | Pending |
-| EXP06 | All incompatible safe items | Pending |
-| EXP07 | Decrypt/audit failure no secret response | Pending |
-| EXP08 | Empty collection 200 zero bytes | Pending |
-| EXP09 | Download/Copy All/API equal bytes | Pending |
-| EXP10 | Headers/no-store | Pending |
-| EXP11 | Safe curl replacement on success only | Pending |
-| EXP12 | Concurrent grant change and export consistency | Pending |
+| EXP01 | Session export | [PASS · owner HTTP probe and Go credential/byte test](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP02 | Bearer export | [PASS · owner HTTP probe and Go credential/byte test](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP03 | Mixed credentials rejected | [PASS · owner HTTP probe and Go ambiguity tests](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP04 | Ungrant/missing target isolation | [PASS · owner probe and Go route isolation tests](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP05 | Expired/revoked token denied | [PASS · Go expiry/revocation tests and owner probe](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP06 | All incompatible safe items | [PASS · safe multi-item diagnostics and unchanged data](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP07 | Decrypt/audit failure no secret response | [PASS · decryption, audit and commit fault injection](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP08 | Empty collection 200 zero bytes | [PASS · owner HTTP probe and Go test](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP09 | Download/Copy All/API equal bytes | [PASS · real Chrome download/API/clipboard checks](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP10 | Headers/no-store | [PASS · exact success/error headers and cache policy](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP11 | Safe curl replacement on success only | [PASS · real curl success/failure/truncation cases](phase-04-p04.06-report.md#p0406-evidence-mapping) |
+| EXP12 | Concurrent grant change and export consistency | [PASS · TestExportGrantChangeRace](phase-04-p04.06-report.md#p0406-evidence-mapping) |
 
 ## RT — Cross-module round-trip
 
 | ID | Requirement | Initial status |
 | --- | --- | --- |
-| RT01 | Exact key set on re-import into separate collection | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
-| RT02 | Exact UTF-8 value bytes | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
-| RT03 | Re-export identical bytes and SHA-256 | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
-| RT04 | Maximum capacity collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
-| RT05 | Empty collection round-trip | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), [import side passed](phase-04-p04.04-report.md#round-trip), integrated checks pending |
-| RT06 | Download, Copy All, API content agrees | Pending |
-| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [Serializer and owner EXP-04.03 verified](phase-04-p04.03-report.md), integrated checks pending |
+| RT01 | Exact key set on re-import into separate collection | [PASS · 1,000-variable integrated import/export comparison](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT02 | Exact UTF-8 value bytes | [PASS · exact UTF-8 output and byte comparisons](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT03 | Re-export identical bytes and SHA-256 | [PASS · identical bytes and matching SHA-256](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT04 | Maximum capacity collection round-trip | [PASS · 1,000 variables and large values](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT05 | Empty collection round-trip | [PASS · zero-byte export and zero-row re-import](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT06 | Download, Copy All, API content agrees | [PASS · real Chrome download/API and loopback clipboard read-back](phase-04-p04.06-report.md#round-trip-evidence) |
+| RT07 | Incompatible map rejects whole output, no partial file/clipboard/data change | [PASS · 422 rejection, clipboard sentinel, curl file and data preservation](phase-04-p04.06-report.md#round-trip-evidence) |
 
 ## Independent experiments
 
@@ -195,7 +195,7 @@ Owner-run independent EXP-04.04: PASS on 2026-12-16. P04.04 is formally accepted
 | EXP-04.03 | Owner-run PASS and formal acceptance on 2026-12-16; see [P04.03 report](phase-04-p04.03-report.md#owner-run-independent-exp-0403). Actual pinned six consumers, accepted/rejected corpus, limits, SHA-256, deterministic output and re-import. |
 | EXP-04.04 | Owner-run PASS on 2026-12-16 at source `19b1e050dabcfdcfe05b6bc5b6a85bc175e6df2e`; archive `exp404-0e6acebb7e9743af8a42e853477440c6.tar.gz`, SHA-256 `07e7da81ef1b103b92f996d56169d0f57f61ff76d3f456c171a369afac6a87b4`. P04.04 formally accepted and merged; main CI 49766102908 passed 4/4. |
 | EXP-04.05 | Pending. One-command disposable Linux/Docker experiment must automatically verify token UI/API, no plaintext recovery, zero/multiple grants, expiry/revoke/delete, creator independence, overlapping rotation, collection/folder cascade and stale edit. |
-| EXP-04.06 | Actual browser download/clipboard, curl and consumers, both auth modes, denied export and no partial replacement, RT01–07. |
+| EXP-04.06 | [Owner-run PASS on 2026-12-17 at source `0125c1a`; 20/20 commands, 83 Go PASS records, 200.046 s; outer and four inner SHA-256 checks verified. Hosted push/PR CI both 4/4.](phase-04-p04.06-report.md) |
 | EXP-04.07 | Runtime Web policy, actual direct and Nginx paths, spoof/missing header checks, IPv4/IPv6 where available, health probe, lockout guard, restart and offline recovery with original key. Document platform limits. |
 | EXP-04.08 | Same-host Phase 03 vs 04 image/RSS/CPU/startup, maximum import/export, two concurrent legal inputs, rejection, 1000 rules and SQLite/audit size. Record repeated samples and owner judgment. |
 | EXP-04.09 | Review all 127 rows, regression/CI, independent reports, unresolved limitations and owner closure. |

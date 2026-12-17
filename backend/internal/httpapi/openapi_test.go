@@ -47,8 +47,10 @@ func TestTokenOpenAPIContractMatchesHandlers(t *testing.T) {
 			t.Errorf("handler route missing %q", route)
 		}
 	}
-	if strings.Contains(text, "Bearer:") {
-		t.Fatal("P04.05 management OpenAPI must not define Bearer security")
+	start := strings.Index(text, "  /tokens:")
+	end := strings.Index(text, "  /collections/{id}/export:")
+	if start < 0 || end <= start || strings.Contains(text[start:end], "ExportCredential") {
+		t.Fatal("token management must remain cookie-session only")
 	}
 }
 
@@ -59,4 +61,27 @@ func mustReadTokenHandler(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestExportOpenAPIContract(t *testing.T) {
+	spec, err := os.ReadFile("../../../docs/design/core.openapi.yaml")
+	if errors.Is(err, os.ErrNotExist) {
+		t.Skip("legacy isolated experiment image does not include the core OpenAPI fixture")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(spec)
+	for _, required := range []string{
+		"  /collections/{id}/export:",
+		"ExportCredential: []",
+		"enum: [invalid_session, invalid_token]",
+		"const: export_incompatible",
+		"Content-Disposition:",
+		"text/plain:",
+	} {
+		if !strings.Contains(text, required) {
+			t.Errorf("OpenAPI export contract is missing %q", required)
+		}
+	}
 }
