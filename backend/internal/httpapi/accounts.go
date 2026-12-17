@@ -140,6 +140,7 @@ func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler
 	imports := newImports(s, cipher)
 	tokenRoutes := newTokenAPI(s)
 	tokenRoutes.routes(mux, origin)
+	mux.HandleFunc("GET /api/v1/collections/{id}/export", exportHandler(s, cipher, origin))
 	mux.HandleFunc("POST /api/v1/collections/{id}/import/preview", imports.handler(origin, false))
 	mux.HandleFunc("POST /api/v1/collections/{id}/import/apply", imports.handler(origin, true))
 	secure := strings.HasPrefix(origin, "https://")
@@ -262,6 +263,11 @@ func Handler(s *auth.Service, origin string, cipher *crypto.Cipher) http.Handler
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			// Prevent ServeMux from redirecting noncanonical import POSTs.
 			clean := path.Clean(r.URL.Path)
+			if strings.HasPrefix(clean, "/api/v1/collections/") && strings.HasSuffix(clean, "/export") && clean != r.URL.EscapedPath() {
+				w.Header().Set("Content-Type", "application/json")
+				sendError(w, auth.ErrInvalid)
+				return
+			}
 			if r.Method == "POST" && strings.HasPrefix(clean, "/api/v1/collections/") && (strings.HasSuffix(clean, "/import/preview") || strings.HasSuffix(clean, "/import/apply")) && clean != r.URL.EscapedPath() {
 				w.Header().Set("Content-Type", "application/json")
 				sendError(w, auth.ErrInvalid)
