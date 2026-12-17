@@ -6,6 +6,7 @@ import { Check, Circle, Layers, LogOut, Plus, RefreshCw, Server, ShieldCheck, Us
 import Workspace from './Workspace.vue'
 import AccessTokens from './AccessTokens.vue'
 import SecuritySettings from './SecuritySettings.vue'
+import ActivityLog from './ActivityLog.vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
@@ -272,6 +273,7 @@ onMounted(() => {
         </article>
         <AccessTokens v-if="!busy" @expired="expired" />
         <SecuritySettings v-if="!busy" @expired="expired" />
+        <ActivityLog v-if="!busy" @expired="expired" />
       </template>
     </template>
     <section v-if="!me || page === 'overview'">

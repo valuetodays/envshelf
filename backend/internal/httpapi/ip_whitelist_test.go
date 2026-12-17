@@ -155,7 +155,19 @@ func TestIPWhitelistTrustedProxyAndAudit(t *testing.T) {
 	if result.CurrentClientIP != "198.51.100.2" {
 		t.Fatal("effective client IP incorrect")
 	}
+	p := c.call("POST", previewPath, payload("merge_skip", "A=fixture", ""), session, 200, via)
+	var preview previewResponse
+	if err := json.Unmarshal(p.Body.Bytes(), &preview); err != nil || preview.Token == "" {
+		t.Fatal("invalid import preview")
+	}
+	c.call("POST", applyPath, payload("merge_skip", "A=fixture", preview.Token), session, 200, via)
 	c.call("GET", "collections/1/export", "", session, 200, via)
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='create' AND target_type IN ('folder','collection') AND source_ip='198.51.100.2'")
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='collection.import' AND source_ip='198.51.100.2'")
+	c.call("GET", "activity", "", session, 200, via)
+	c.call("GET", "activity", "", session, 403, func(r *http.Request) {
+		r.Header.Set("X-Real-IP", "198.51.100.3")
+	})
 	c.call("GET", "auth/me", "", session, 403, func(r *http.Request) {
 		r.Header.Set("X-Real-IP", "198.51.100.3")
 	})

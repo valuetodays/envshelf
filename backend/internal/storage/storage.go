@@ -114,6 +114,9 @@ func dsn(path, mode string) string {
 	}
 	u := url.URL{Scheme: "file", Path: path}
 	q := url.Values{"mode": {mode}, "_txlock": {"immediate"}, "_pragma": {"foreign_keys(1)", "busy_timeout(5000)"}}
+	if mode == "ro" {
+		q.Set("_txlock", "deferred")
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }

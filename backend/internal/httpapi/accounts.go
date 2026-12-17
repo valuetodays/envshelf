@@ -158,7 +158,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 				sendError(w, auth.ErrForbidden)
 				return
 			}
-			if r.URL.RawQuery != "" && pattern != "GET /api/v1/folders" && pattern != "GET /api/v1/folders/{id}/collections" {
+			if r.URL.RawQuery != "" && pattern != "GET /api/v1/folders" && pattern != "GET /api/v1/folders/{id}/collections" && pattern != "GET /api/v1/activity" {
 				sendError(w, auth.ErrInvalid)
 				return
 			}
@@ -178,6 +178,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 			json.NewEncoder(w).Encode(result)
 		})
 	}
+	route("GET /api/v1/activity", activityEndpoint(s))
 	for op := range operations {
 		route(strings.Replace(op, " ", " /api/v1/", 1), business(s, cipher, op))
 	}

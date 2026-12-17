@@ -55,6 +55,12 @@ func recoverWhitelist(out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
+	lock, err := storage.LockData(cfg.DataDir, true)
+	if err != nil {
+		fmt.Fprintln(errOut, "Data directory is in use or cannot be locked.")
+		return 1
+	}
+	defer lock.Close()
 	db, err := storage.OpenExisting(cfg.DataDir, cfg.Key)
 	if err != nil {
 		fmt.Fprintln(errOut, "Cannot verify existing database with the configured key and current schema.")

@@ -9,6 +9,7 @@
 | `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
 | `ENVSHELF_TRUSTED_PROXIES` | Optional comma-separated trusted TCP peer IP/CIDR list, startup-only, maximum 100 entries. Empty means none. |
 | `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
+| `ENVSHELF_ACTIVITY_RETENTION_DAYS` | Default 90; canonical integer 1–3650, startup-only, passed through by Compose. Explicit empty values are invalid. |
 
 Only the process environment supplies settings. No implicit dotenv loading. Exactly one key variable must be present. Even an empty second variable conflicts. No source takes priority and there is no generated fallback. Unset the unused variable. Explicit empty key, data directory and listen address settings are invalid. Both `serve` and offline password recovery load these settings. Environment credentials can be visible to process or container inspection. Never pass a key as a command argument or print it. Restrict the file and its parent directory to the service account.
 
@@ -104,3 +105,30 @@ The Dockerfile accepts the optional GOPROXY build argument (default https://prox
 1. Stop all instances. Confirm the intended directory, volume, file permissions and original key source without displaying its contents. An occupied port can fail after database initialization. Retry with the same key.
 2. Keep a failed database and any SQLite sidecars together under their original names. Never delete a journal, edit the verifier, or try a new key to repair a database. If read-only authentication requires journal recovery, preserve the original and have an operator perform SQLite recovery and integrity checks on an offline copy before retrying with the original key. See [SQLite recovery](https://www.sqlite.org/atomiccommit.html).
 3. For a confirmed interrupted **first** initialization with no prior data, preserve the failed directory and point the service at a new empty directory. Otherwise restore a known-good consistent database with its original key. Corruption or loss of the key has no application bypass. No restore command is implemented in this phase.
+
+## Backup, restore and interrupted publication
+
+Use the original master key and a private local backup directory, separate from the application data and key. An output is a complete SQLite database containing sensitive metadata and encrypted variable values; it is not a plaintext dotenv export or a key backup. SHA-256 is an integrity check, not authentication. Backups retain the history present at snapshot time, independent of later retention. Restoring an older backup can bring old audit entries back until the next retention pass.
+
+Native, with the normal environment configured:
+
+```sh
+envshelf backup --output /private/backups/envshelf-20261217.db
+# Stop every EnvShelf process before restore.
+envshelf restore --input /private/backups/envshelf-20261217.db --replace
+```
+
+A fresh data directory does not require --replace. Exit code 0 indicates success, 1 operation/configuration failure, 2 command syntax failure. On Windows choose private directories restricted by NTFS ACL to the service/operator accounts; Unix 0600 mode does not configure Windows ACLs. Local filesystems must support file locks and hard links. Do not run old binaries or other SQLite writers against the data directory during restore.
+
+For Compose, add a private backup bind mount in an operator-maintained override for the service (e.g. /private/backups:/backups). Ensure UID 10001 (or its mapped host UID) can read/write it and the key file. Then:
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml exec -T envshelf envshelf backup --output /backups/envshelf-20261217.db
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml stop
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps envshelf restore --input /backups/envshelf-20261217.db --replace
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml up -d --wait
+```
+
+Use the same project, mounts, original key and origin; never run down -v on a real data volume. The input must be a completed standalone backup, not a live database copied by another tool.
+
+If publication is interrupted, keep the service stopped. Preserve envshelf.db, all sidecars, any envshelf-before-restore-* directories, and the original backup/key. Do not delete unexplained WAL/SHM/journal files or promote a temporary file. Check which complete database is present before choosing a recovery action. A publication failure before replacement leaves the original target intact; a reported failure after publication or during directory flush may mean the new target already exists. The preserved original can be recovered through the normal offline restore procedure after inspecting its integrity and key. That procedure invalidates sessions and revokes tokens by default; it is not a bit-for-bit rollback of authentication state. Do not automatically retry an uncertain publication. Physical power-loss behavior and unsupported network/virtual filesystems are not certified; Windows directory fsync is not claimed. Never remove the persistent lock file while any process may hold it.

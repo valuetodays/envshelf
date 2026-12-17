@@ -16,6 +16,849 @@ servers:
 security:
   - Session: []
 paths:
+  /activity:
+    get:
+      summary: Read activity log (session only)
+      description: Newest first by occurred_at and ID; exact actor/action/outcome filters; UTC Unix milliseconds, until exclusive. IDs are decimal strings in responses. Missing historical fields are null. Bearer credentials are rejected.
+      security:
+        - Session: []
+      parameters:
+        - { in: query, name: from, schema: { type: integer, minimum: 0 } }
+        - { in: query, name: until, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: actorType, schema: { type: string, enum: [user, access_token, system, operator, anonymous, unknown] } }
+        - { in: query, name: actorName, schema: { type: string, maxLength: 512 } }
+        - { in: query, name: actorId, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: action, schema: { type: string, pattern: '^[a-z][a-z0-9_.]{0,63}  /settings/security/ip-whitelist:
+    get:
+      summary: Read the global IP whitelist
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Current committed policy and effective client IP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPWhitelist' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    put:
+      summary: Replace global IP whitelist settings atomically
+      description: Reject enabled empty or self-lockout, malformed and duplicate canonical rules. No-op keeps revision. Only session authentication is accepted. Changed policy and audit commit before snapshot publication.
+      security:
+        - Session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IPWhitelistUpdate' }
+      responses:
+        '200':
+          description: Committed policy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IPWhitelist' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409':
+          description: Stale policy revision
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { const: revision_conflict }
+        '500': { $ref: '#/components/responses/E500' }
+  /folders:
+    get:
+      summary: List folders
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Folder' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Folder' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /folders/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Rename folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Delete folder and children
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteFolder' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /folders/{id}/collections:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: List collections
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Collection' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Name' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Move or rename collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Move' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Delete collection and variables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteCollection' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/copy:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Deep copy collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Copy' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/variables:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: List variable metadata
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/Variable' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create variable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Create' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Variable' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /variables/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    patch:
+      summary: Edit supplied fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Patch' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/variables/bulk-delete:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Delete one or more scoped variables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Selection' }
+      responses:
+        '204': { description: Success }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+  /variables/{id}/reveal:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Fetch one plaintext value
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Purpose' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Value' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/reveal:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Fetch all values atomically
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/Value' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+  /tokens:
+    get:
+      summary: List Access Tokens
+      description: Cookie-session-only. Status is computed at transaction time; IDs sort ascending.
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: status, schema: { type: string, enum: [active, expired, revoked] } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/TokenMetadata' } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
+    post:
+      summary: Create Access Token
+      description: |
+        The credential is returned only in this successful response, after the token and audit event commit.
+        Persist it securely. EnvShelf never returns it again. An explicit empty collectionIds list is valid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenCreate' }
+      responses:
+        '200':
+          description: Created. The token field is disclosed once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenCreated' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /tokens/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      summary: Get Access Token metadata and grants
+      description: Never returns the credential or its digest.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenDetail' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
+    patch:
+      summary: Update Access Token metadata and explicit grants
+      description: |
+        Requires the current revision. Actual changes increment revision and updatedAt once.
+        No-op updates do not increment revision or write an audit event.
+        Expired and revoked tokens may be renamed only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenPatch' }
+      responses:
+        '200':
+          description: Updated metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenMetadata' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+    delete:
+      summary: Permanently delete an expired or revoked Access Token
+      description: Requires the current revision. Active tokens must be revoked first. Historical audit records remain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRevision' }
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /tokens/{id}/revoke:
+    parameters:
+      - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+    post:
+      summary: Irreversibly revoke an Access Token
+      description: Expired tokens may be revoked. A revoked token cannot be reactivated or revoked again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRevision' }
+      responses:
+        '200':
+          description: Revoked metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenMetadata' }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '500': { $ref: '#/components/responses/E500' }
+  /collections/{id}/export:
+    get:
+      summary: Export a collection as Compatible Dotenv
+      description: Exactly one credential. Mixed or ambiguous credentials are rejected. Bearer requires an active token and explicit collection grant; missing and ungranted targets both return 403. No query options. Success is prepared and audited atomically before disclosure. Delivery can still be interrupted.
+      security:
+        - Session: []
+        - ExportCredential: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+      responses:
+        '200':
+          description: UTF-8 without BOM, LF records, ascending ASCII keys, no remarks. Empty collection has zero bytes.
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+            Content-Disposition: { schema: { type: string }, description: 'attachment; filename="collection-{id}.env"' }
+            Content-Length: { schema: { type: integer, minimum: 0 } }
+          content:
+            text/plain:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/E400' }
+        '401':
+          description: Invalid session or invalid, expired or revoked token.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [invalid_session, invalid_token] }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422':
+          description: Entire export rejected with safe compatibility diagnostics; no values returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, details]
+                properties:
+                  code: { type: string, const: export_incompatible }
+                  details:
+                    type: array
+                    minItems: 1
+                    maxItems: 5002
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code]
+                      properties:
+                        key: { $ref: '#/components/schemas/Key' }
+                        code: { type: string, enum: [TOO_MANY_VARIABLES, INVALID_KEY, UNSUPPORTED_KEY, VALUE_TOO_LARGE, INVALID_UTF8, NUL, CR, UNSUPPORTED_VALUE, AGGREGATE_TOO_LARGE, ROUND_TRIP_FAILED, DIAGNOSTICS_TRUNCATED] }
+        '500': { $ref: '#/components/responses/E500' }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: envshelf_session }
+    ExportCredential: { type: http, scheme: bearer, bearerFormat: 'esat_ opaque token' }
+  responses:
+    E400:
+      description: invalid_input, limit_exceeded
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [invalid_input, limit_exceeded] }
+    E401:
+      description: invalid_session
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [invalid_session] }
+    E403:
+      description: forbidden
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [forbidden] }
+    E404:
+      description: not_found
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [not_found] }
+    E409:
+      description: conflict
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [conflict, name_taken, token_inactive, token_active] }
+    E500:
+      description: internal_error
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: { type: string, enum: [internal_error] }
+  schemas:
+    IPRules:
+      type: array
+      maxItems: 1000
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 128 }
+      description: Each entry at most 128 UTF-8 bytes; IPv4, IPv6 or CIDR. Canonical duplicates rejected; response uses sorted masked prefixes.
+    IPWhitelistUpdate:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries, revision]
+      properties:
+        enabled: { type: boolean }
+        entries: { $ref: '#/components/schemas/IPRules' }
+        revision: { $ref: '#/components/schemas/ID' }
+    IPWhitelist:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries, revision, currentClientIp]
+      properties:
+        enabled: { type: boolean }
+        entries: { $ref: '#/components/schemas/IPRules' }
+        revision: { $ref: '#/components/schemas/ID' }
+        currentClientIp: { type: string, description: Effective normalized bare client IP }
+    ID: { type: integer, format: int64, minimum: 1, example: 7 }
+    Time: { type: integer, format: int64, description: UTC Unix milliseconds, example: 1797292800000 }
+    Count: { type: integer, minimum: 0, example: 2 }
+    Label:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: At most 512 UTF-8 bytes. No controls or leading or trailing Unicode whitespace.
+      example: Testing
+    Key: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$', example: REGION }
+    Text: { type: string, description: At most 65536 UTF-8 bytes without NUL, example: example-region }
+    Remark: { type: string, description: At most 4096 UTF-8 bytes without NUL. Defaults to empty on create., example: Test region }
+    Folder:
+      type: object
+      additionalProperties: false
+      required: [id, name, collectionCount, variableCount, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/Label' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Collection:
+      type: object
+      additionalProperties: false
+      required: [id, folderId, name, revision, variableCount, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        folderId: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/Label' }
+        revision: { $ref: '#/components/schemas/ID' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Variable:
+      type: object
+      additionalProperties: false
+      required: [id, collectionId, key, remark, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        collectionId: { $ref: '#/components/schemas/ID' }
+        key: { $ref: '#/components/schemas/Key' }
+        remark: { $ref: '#/components/schemas/Remark' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+    Value:
+      type: object
+      additionalProperties: false
+      required: [id, value]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        value: { $ref: '#/components/schemas/Text' }
+    Name:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+    DeleteFolder:
+      type: object
+      additionalProperties: false
+      required: [collectionCount, variableCount]
+      properties:
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        variableCount: { $ref: '#/components/schemas/Count' }
+    DeleteCollection:
+      type: object
+      additionalProperties: false
+      required: [variableCount]
+      properties:
+        variableCount: { $ref: '#/components/schemas/Count' }
+    Copy:
+      type: object
+      additionalProperties: false
+      required: [name, folderId]
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        folderId: { $ref: '#/components/schemas/ID' }
+    Move:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { $ref: '#/components/schemas/Label' }
+        folderId: { $ref: '#/components/schemas/ID' }
+    Create:
+      type: object
+      additionalProperties: false
+      required: [key, value]
+      properties:
+        key: { $ref: '#/components/schemas/Key' }
+        value: { $ref: '#/components/schemas/Text' }
+        remark: { $ref: '#/components/schemas/Remark' }
+    Patch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        key: { $ref: '#/components/schemas/Key' }
+        value: { $ref: '#/components/schemas/Text' }
+        remark: { $ref: '#/components/schemas/Remark' }
+    Selection:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids: { type: array, uniqueItems: true, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/ID' }, example: [1, 2] }
+    Purpose:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose: { type: string, enum: [reveal, copy, edit], example: reveal }
+
+    TokenName:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: 1–128 Unicode code points and at most 512 UTF-8 bytes. Must not be blank or contain Unicode control characters. Exact spelling is preserved; uniqueness is global and case-sensitive.
+    TokenTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|\+00:00)$'
+      description: UTC RFC3339 timestamp with at most millisecond precision.
+      example: '2027-03-16T10:00:00.000Z'
+    TokenNullableTime:
+      oneOf:
+        - $ref: '#/components/schemas/TokenTime'
+        - type: 'null'
+      description: Null means no expiration or no revocation timestamp.
+    TokenStatus:
+      type: string
+      enum: [active, expired, revoked]
+    TokenMetadata:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+    TokenDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, collectionIds]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+          description: Sorted ascending.
+    TokenCreate:
+      type: object
+      additionalProperties: false
+      required: [name, expiresAt, collectionIds]
+      properties:
+        name: { $ref: '#/components/schemas/TokenName' }
+        expiresAt:
+          $ref: '#/components/schemas/TokenNullableTime'
+          description: Required. Null means never. Non-null must be strictly in the future when the write transaction begins.
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+    TokenCreated:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, token]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        status: { $ref: '#/components/schemas/TokenStatus' }
+        revision: { $ref: '#/components/schemas/ID' }
+        collectionCount: { $ref: '#/components/schemas/Count' }
+        createdAt: { $ref: '#/components/schemas/TokenTime' }
+        updatedAt: { $ref: '#/components/schemas/TokenTime' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        revokedAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        token:
+          type: string
+          pattern: '^esat_[A-Za-z0-9_-]{43}$'
+          readOnly: true
+          description: 32 random bytes encoded as unpadded Base64URL, prefixed esat_. Returned only in this successful create response.
+    TokenRevision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: { $ref: '#/components/schemas/ID' }
+    TokenPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      required: [revision]
+      properties:
+        revision: { $ref: '#/components/schemas/ID' }
+        name: { $ref: '#/components/schemas/TokenName' }
+        expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
+        collectionIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ID' }
+          description: Empty array removes all grants.
+ } }
+        - { in: query, name: outcome, schema: { type: string, enum: [success, failure] } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200':
+          description: Bounded page of safe activity entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        occurredAt: { type: integer }
+                        actorType: { type: string }
+                        actorId: { type: [string, 'null'] }
+                        actorName: { type: string }
+                        action: { type: string }
+                        targetType: { type: string }
+                        targetId: { type: [string, 'null'] }
+                        affected: { type: [integer, 'null'] }
+                        outcome: { type: string }
+                        sourceIp: { type: [string, 'null'] }
+                        metadata: { type: [object, 'null'] }
+                  more: { type: boolean }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '500': { $ref: '#/components/responses/E500' }
   /settings/security/ip-whitelist:
     get:
       summary: Read the global IP whitelist

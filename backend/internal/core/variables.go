@@ -1,12 +1,14 @@
 package core
 
 import (
+	"database/sql"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/crypto"
 )
 
 type Variable struct {
@@ -215,4 +217,44 @@ func (t Tx) Bulk(parent int64, ids []int64) error {
 		return err
 	}
 	return t.audit("bulk_delete", "collection", parent, len(ids), "success")
+}
+
+// ValidateSnapshot authenticates every envelope without recording plaintext access.
+func ValidateSnapshot(tx *sql.Tx, cipher *crypto.Cipher) error {
+	rows, err := tx.Query("SELECT id,key,envelope,remark FROM variables ORDER BY id")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var key, remark string
+		var envelope []byte
+		if err := rows.Scan(&id, &key, &envelope, &remark); err != nil {
+			return err
+		}
+		if len(envelope) > 65536+29 || !keyPattern.MatchString(key) || !validText(remark, 4096) {
+			return Limit
+		}
+		value, err := cipher.Decrypt(envelope, aad(id))
+		valid := err == nil && validText(string(value), 65536)
+		clear(value)
+		if !valid {
+			return auth.ErrInvalid
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	var excessive bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM variables GROUP BY collection_id HAVING count(*)>1000 OR sum(length(envelope)-29)>1048576)").Scan(&excessive); err != nil {
+		return err
+	}
+	if excessive {
+		return Limit
+	}
+	return nil
 }

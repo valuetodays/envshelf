@@ -207,8 +207,17 @@ try {
     await submit(action, action === 'Rename' ? ['third'] : [])
   }
   await visible('third')
+  // Settings mounts several authenticated readers after user edits. Wait for
+  // the logout response itself rather than treating a short DOM timeout as a
+  // product failure while the HTTP request still has its full deadline.
+  const logoutResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === '/api/v1/auth/logout',
+  { timeout: 20000 })
   await click('Sign out')
-  await button('Sign in').waitFor()
+  const logout = await logoutResponse
+  assert.equal(logout.status(), 204, 'Logout HTTP status')
+  await button('Sign in').waitFor({ timeout: 16000 })
   assert.equal((await page.context().cookies(origin)).length, 0)
   await login('third', changed)
   await click('Settings')
@@ -248,6 +257,33 @@ try {
   await page.reload()
   await visible('Welcome, owner')
   await accessTokens(page, lan, () => login('owner', password))
+  await login('owner', password)
+  await click('Settings')
+  const activity = page.locator('.activity-log')
+  await activity.getByRole('heading', { name: 'Activity Log', exact: true }).waitFor()
+  await activity.locator('tbody tr').first().waitFor()
+  await activity.getByLabel('Action', { exact: true }).fill('access_token.create')
+  await activity.getByLabel('Outcome', { exact: true }).selectOption('success')
+  const filtered = page.waitForResponse(r => r.url().includes('/api/v1/activity?') && r.url().includes('action=access_token.create'))
+  await click('Apply filters', activity)
+  const result = await (await filtered).json()
+  assert.ok(result.items.length === 50 && result.more)
+  await activity.getByRole('cell', { name: 'Create token', exact: true }).first().waitFor()
+  await click('Next', activity)
+  await activity.getByText('Page 2', { exact: true }).waitFor()
+  await click('Previous', activity)
+  await activity.getByText('Page 1', { exact: true }).waitFor()
+  await activity.locator('summary').first().click()
+  await activity.getByText(/Affected:/).first().waitFor()
+  await activity.getByLabel('Exact actor name').fill('no-such-synthetic-actor')
+  await click('Apply filters', activity)
+  await activity.getByText('No matching activity.', { exact: true }).waitFor()
+  await click('Reset filters', activity)
+  await activity.locator('tbody tr').first().waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Activity log must fit narrow viewport')
+  assert.ok(!(await activity.textContent()).includes(password), 'Activity log exposed credential')
+  await page.setViewportSize({ width: 1200, height: 800 })
   assert.deepEqual(errors, [])
   const warning = 'Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.\n'
   assert.ok(stderr === (lan ? warning.repeat(2) : ''), 'Unexpected startup diagnostics')

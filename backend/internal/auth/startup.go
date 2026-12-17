@@ -111,3 +111,27 @@ func Recover(db *sql.DB, prompt func() ([]byte, error)) error {
 	}
 	return finish(tx, now, User{Username: "operator"}, "recover", 1, nil)
 }
+
+// ValidateSnapshot checks initialized account state without creating or changing credentials.
+func ValidateSnapshot(tx *sql.Tx) error {
+	ok, err := initialized(tx)
+	if err != nil || !ok {
+		return ErrState
+	}
+	rows, err := tx.Query("SELECT username,password_hash FROM users")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, hash string
+		if err := rows.Scan(&name, &hash); err != nil {
+			return err
+		}
+		_, _, valid := parseHash(hash)
+		if !valid || !usernamePattern.MatchString(name) {
+			return ErrState
+		}
+	}
+	return rows.Err()
+}

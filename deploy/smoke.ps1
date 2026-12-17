@@ -104,6 +104,7 @@ try {
     }
     Write-Output 'Passed database hash and log checks'
 } finally {
-    Remove-Item -LiteralPath $keyFile, $database -Force -ErrorAction SilentlyContinue
+    $lockFile = Join-Path $root '.envshelf.lock'
+    Remove-Item -LiteralPath $keyFile, $database, $lockFile -Force -ErrorAction SilentlyContinue
     [IO.Directory]::Delete($root)
 }
