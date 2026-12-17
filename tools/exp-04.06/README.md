@@ -1,0 +1,13 @@
+# EXP-04.06 independent collection export experiment
+
+Run once on Linux amd64 from the reviewed clean committed source with Git, Python 3.12+, Docker/BuildKit:
+
+```sh
+./tools/exp-04.06/run.sh
+```
+
+The isolated runtime/checks/lab builds use the existing pinned Docker bases and locked Go/npm dependencies, installing branded Google Chrome in the lab. No host Go, Node, npm, Chrome or curl is required. The lab's curl must be available. The runner executes the complete Go suite, real Chrome workspace/Access Token flows on loopback and simulated LAN, then a separate real HTTP/curl probe. No owner volumes, data, master key or ports are used. Test containers have no external network and use 2 CPUs and 4 GiB memory.
+
+The probe compares session and Bearer bytes, zero-byte exports, grant isolation, mixed credentials, non-export denial, actual import/re-export, curl temporary-file replacement, preserved destination on 401/403/422/revocation and truncated transport, and credential absence from observed files/logs. Go tests cover additional consistency, maximum capacity, audit and decryption failure. Browser tests check actual download bytes and clipboard behavior.
+
+UTC START, SUCCESS/FAILED and monotonic elapsed time through cleanup are printed. Keep local-reports/exp406-*.tar.gz with commands.log, manifest.json, report.md, result.json and sha256.txt. No production data or resource threshold is exercised; P04.08 remains separate.

@@ -43,6 +43,14 @@ jobs:
           path: local-reports/exp405*.tar.gz
           if-no-files-found: error
 
+      - run: ./tools/exp-04.06/run.sh
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: exp-04.06
+          path: local-reports/exp406*.tar.gz
+          if-no-files-found: error
+
   import:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

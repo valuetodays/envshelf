@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -105,6 +106,116 @@ func TestCollectionExportNoPartialDisclosure(t *testing.T) {
 	w = c.call("GET", "collections/1/export", "", session, 500)
 	if w.Header().Get("Content-Disposition") != "" {
 		t.Fatal("decryption failure returned attachment")
+	}
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='success'")
+}
+
+func TestExportGrantChangeRace(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Race"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"private"}`, session, 200)
+	c.call("POST", "collections/1/variables", `{"key":"A","value":"before"}`, session, 200)
+	token := createTestToken(c, session, "race exporter", "null", "[1]")
+	exportPath := c.url + "/api/v1/collections/1/export"
+	updatePath := c.url + fmt.Sprintf("/api/v1/tokens/%d", token.ID)
+	start := make(chan struct{})
+	exported := make(chan *httptest.ResponseRecorder, 1)
+	updated := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		<-start
+		r := httptest.NewRequest("GET", exportPath, nil)
+		r.Header.Set("Authorization", "Bearer "+token.Token)
+		w := httptest.NewRecorder()
+		c.handler.ServeHTTP(w, r)
+		exported <- w
+	}()
+	go func() {
+		<-start
+		r := httptest.NewRequest("PATCH", updatePath, strings.NewReader(`{"revision":1,"collectionIds":[]}`))
+		r.Header.Set("Origin", c.url)
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(session)
+		w := httptest.NewRecorder()
+		c.handler.ServeHTTP(w, r)
+		updated <- w
+	}()
+	close(start)
+	w, patch := <-exported, <-updated
+	if patch.Code != 200 {
+		t.Fatal("grant change failed", patch.Code)
+	}
+	switch w.Code {
+	case 200:
+		if w.Body.String() != "A=before\n" {
+			t.Fatal("export returned partial or inconsistent bytes")
+		}
+		c.expect(1, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND actor_type='access_token' AND outcome='success'")
+	case 403:
+		c.expect(0, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND actor_type='access_token' AND outcome='success'")
+	default:
+		t.Fatal("unexpected concurrent export status", w.Code)
+	}
+	c.call("GET", "collections/1/export", "", nil, 403, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+token.Token)
+	})
+	c.expect(2, "SELECT revision FROM access_tokens WHERE id=?", token.ID)
+}
+
+func TestExportRoundTripMaximumAndEmpty(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Round trip"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"source"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"destination"}`, session, 200)
+	apply := func(id int, content string) {
+		t.Helper()
+		prefix := fmt.Sprintf("collections/%d/import/", id)
+		w := c.call("POST", prefix+"preview", payload("replace_all", content, ""), session, 200)
+		var preview previewResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &preview); err != nil || preview.Token == "" {
+			t.Fatal("preview did not return token", err)
+		}
+		c.call("POST", prefix+"apply", payload("replace_all", content, preview.Token), session, 200)
+	}
+	var content strings.Builder
+	for i := 0; i < 1000; i++ {
+		value := ""
+		if i < 16 {
+			value = strings.Repeat("x", 65536)
+		}
+		fmt.Fprintf(&content, "V%04d=%s\n", i, value)
+	}
+	want := content.String()
+	apply(1, want)
+	got := c.call("GET", "collections/1/export", "", session, 200).Body.String()
+	if got != want {
+		t.Fatal("maximum collection export differs from independent fixture")
+	}
+	apply(2, got)
+	if c.call("GET", "collections/2/export", "", session, 200).Body.String() != got {
+		t.Fatal("maximum collection round trip changed bytes")
+	}
+	c.expect(1000, "SELECT count(*) FROM variables WHERE collection_id=2")
+	apply(1, "")
+	apply(2, c.call("GET", "collections/1/export", "", session, 200).Body.String())
+	if c.call("GET", "collections/2/export", "", session, 200).Body.Len() != 0 {
+		t.Fatal("empty collection round trip changed bytes")
+	}
+	c.expect(0, "SELECT count(*) FROM variables WHERE collection_id=2")
+}
+
+func TestExportCommitFailureDoesNotDisclose(t *testing.T) {
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("POST", "folders", `{"name":"Commit"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"private"}`, session, 200)
+	c.call("POST", "collections/1/variables", `{"key":"A","value":"never-disclose-on-failure"}`, session, 200)
+	c.exec("CREATE TABLE export_commit_guard(parent_id INTEGER REFERENCES folders(id) DEFERRABLE INITIALLY DEFERRED) STRICT")
+	c.exec("CREATE TRIGGER export_commit_failure AFTER INSERT ON activity_events WHEN NEW.action='collection.export' AND NEW.outcome='success' BEGIN INSERT INTO export_commit_guard(parent_id) VALUES(999999); END")
+	w := c.call("GET", "collections/1/export", "", session, 500)
+	if w.Header().Get("Content-Disposition") != "" || strings.Contains(w.Body.String(), "never-disclose-on-failure") {
+		t.Fatal("commit failure disclosed bytes")
 	}
 	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='success'")
 }
