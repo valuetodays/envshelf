@@ -239,6 +239,17 @@ func nameTaken(ctx context.Context, tx *sql.Tx, name string, except int64) (bool
 	return exists, err
 }
 
+func requireOneRow(result sql.Result) error {
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return errors.New("unexpected affected row count")
+	}
+	return nil
+}
+
 func writeAudit(tx *sql.Tx, actor auth.User, now int64, source netip.Addr, action string, id int64, affected int, revision int64, grants int64) error {
 	return (audit.Event{
 		Time: now, Actor: audit.User, ActorID: actor.ID, Name: actor.Username,
@@ -358,12 +369,19 @@ func (s *Service) Create(ctx context.Context, session string, input CreateInput,
 			}
 			return err
 		}
+		if err := requireOneRow(inserted); err != nil {
+			return err
+		}
 		id, err := inserted.LastInsertId()
 		if err != nil {
 			return err
 		}
 		for _, collectionID := range ids {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", id, collectionID, now); err != nil {
+			grant, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", id, collectionID, now)
+			if err != nil {
+				return err
+			}
+			if err := requireOneRow(grant); err != nil {
 				return err
 			}
 		}
@@ -395,14 +413,22 @@ func replaceGrants(ctx context.Context, tx *sql.Tx, tokenID int64, before, after
 	for _, id := range before {
 		current[id] = true
 		if !wanted[id] {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM access_token_grants WHERE token_id=? AND collection_id=?", tokenID, id); err != nil {
+			deleted, err := tx.ExecContext(ctx, "DELETE FROM access_token_grants WHERE token_id=? AND collection_id=?", tokenID, id)
+			if err != nil {
+				return err
+			}
+			if err := requireOneRow(deleted); err != nil {
 				return err
 			}
 		}
 	}
 	for _, id := range after {
 		if !current[id] {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", tokenID, id, now); err != nil {
+				inserted, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", tokenID, id, now)
+			if err != nil {
+				return err
+			}
+			if err := requireOneRow(inserted); err != nil {
 				return err
 			}
 		}
@@ -530,7 +556,11 @@ func (s *Service) Revoke(ctx context.Context, session string, id, revision int64
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM access_token_grants WHERE token_id=?", id).Scan(&grants); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE access_tokens SET revoked_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?", now, now, id, revision); err != nil {
+		updated, err := tx.ExecContext(ctx, "UPDATE access_tokens SET revoked_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?", now, now, id, revision)
+		if err != nil {
+			return err
+		}
+		if err := requireOneRow(updated); err != nil {
 			return err
 		}
 		nextRevision := value.revision + 1
@@ -571,7 +601,11 @@ func (s *Service) Delete(ctx context.Context, session string, id, revision int64
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM access_token_grants WHERE token_id=?", id).Scan(&grants); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM access_tokens WHERE id=? AND revision=?", id, revision); err != nil {
+		deleted, err := tx.ExecContext(ctx, "DELETE FROM access_tokens WHERE id=? AND revision=?", id, revision)
+		if err != nil {
+			return err
+		}
+		if err := requireOneRow(deleted); err != nil {
 			return err
 		}
 		if err := writeAudit(tx, actor, now, source, "access_token.delete", id, int(grants), value.revision, grants); err != nil {

@@ -196,6 +196,50 @@ func TestTokenGrantAndCommitFailuresRollback(t *testing.T) {
 	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.create'")
 	c.exec("DROP TRIGGER token_commit_failure")
 	c.exec("DROP TABLE token_commit_guard")
+
+	// SQLite RAISE(IGNORE) reports no SQL error. Every expected row mutation
+	// must still be checked so a silently skipped write cannot be audited as success.
+	c.exec("CREATE TRIGGER ignore_token_insert BEFORE INSERT ON access_tokens BEGIN SELECT RAISE(IGNORE); END")
+	c.call("POST", "tokens", `{"name":"ignored insert","expiresAt":null,"collectionIds":[]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.exec("DROP TRIGGER ignore_token_insert")
+
+	c.exec("CREATE TRIGGER ignore_token_grant BEFORE INSERT ON access_token_grants BEGIN SELECT RAISE(IGNORE); END")
+	c.call("POST", "tokens", `{"name":"ignored grant","expiresAt":null,"collectionIds":[1]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_tokens")
+	c.expect(0, "SELECT count(*) FROM access_token_grants")
+	c.exec("DROP TRIGGER ignore_token_grant")
+
+	revoke := createTestToken(c, session, "ignored revoke", "null", "[]")
+	c.exec("CREATE TRIGGER ignore_token_revoke BEFORE UPDATE ON access_tokens WHEN NEW.revoked_at IS NOT NULL BEGIN SELECT RAISE(IGNORE); END")
+	c.call("POST", fmt.Sprintf("tokens/%d/revoke", revoke.ID), `{"revision":1}`, session, 500)
+	c.expect(1, "SELECT revision FROM access_tokens WHERE id=?", revoke.ID)
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.revoke' AND target_id=?", revoke.ID)
+	c.exec("DROP TRIGGER ignore_token_revoke")
+
+	deleted := createTestToken(c, session, "ignored delete", "null", "[]")
+	c.exec("UPDATE access_tokens SET expires_at=? WHERE id=?", time.Now().Add(-time.Minute).UnixMilli(), deleted.ID)
+	c.exec("CREATE TRIGGER ignore_token_delete BEFORE DELETE ON access_tokens BEGIN SELECT RAISE(IGNORE); END")
+	c.call("DELETE", fmt.Sprintf("tokens/%d", deleted.ID), `{"revision":1}`, session, 500)
+	c.expect(1, "SELECT count(*) FROM access_tokens WHERE id=?", deleted.ID)
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.delete' AND target_id=?", deleted.ID)
+	c.exec("DROP TRIGGER ignore_token_delete")
+
+	grants := createTestToken(c, session, "ignored grant delete", "null", "[1]")
+	c.exec("CREATE TRIGGER ignore_grant_delete BEFORE DELETE ON access_token_grants BEGIN SELECT RAISE(IGNORE); END")
+	c.call("PATCH", fmt.Sprintf("tokens/%d", grants.ID), `{"revision":1,"collectionIds":[]}`, session, 500)
+	c.expect(1, "SELECT count(*) FROM access_token_grants WHERE token_id=? AND collection_id=1", grants.ID)
+	c.expect(1, "SELECT revision FROM access_tokens WHERE id=?", grants.ID)
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", grants.ID)
+	c.exec("DROP TRIGGER ignore_grant_delete")
+
+	addGrant := createTestToken(c, session, "ignored grant insert", "null", "[]")
+	c.exec("CREATE TRIGGER ignore_grant_insert BEFORE INSERT ON access_token_grants BEGIN SELECT RAISE(IGNORE); END")
+	c.call("PATCH", fmt.Sprintf("tokens/%d", addGrant.ID), `{"revision":1,"collectionIds":[1]}`, session, 500)
+	c.expect(0, "SELECT count(*) FROM access_token_grants WHERE token_id=?", addGrant.ID)
+	c.expect(1, "SELECT revision FROM access_tokens WHERE id=?", addGrant.ID)
+	c.expect(0, "SELECT count(*) FROM activity_events WHERE action='access_token.update' AND target_id=?", addGrant.ID)
+	c.exec("DROP TRIGGER ignore_grant_insert")
 }
 
 func TestTokenInt64JSONPrecision(t *testing.T) {
