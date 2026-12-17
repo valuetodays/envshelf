@@ -243,20 +243,28 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.locator('[data-testid="token-detail-dialog"]').waitFor({ state: 'hidden' })
 
-  await section.locator('.token-toolbar select').selectOption('active')
   const paginationStatuses = await page.evaluate(async () => {
-    return await Promise.all(Array.from({ length: 101 }, async (_, index) => {
-      const name = 'pagination-' + String(index).padStart(3, '0')
-      const response = await fetch('/api/v1/tokens', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, expiresAt: null, collectionIds: [] }),
-      })
-      await response.arrayBuffer()
-      return response.status
-    }))
+    const statuses = []
+    for (let offset = 0; offset < 101; offset += 10) {
+      const batchSize = Math.min(10, 101 - offset)
+      const batch = await Promise.all(Array.from({ length: batchSize }, async (_, index) => {
+        const tokenIndex = offset + index
+        const name = 'pagination-' + String(tokenIndex).padStart(3, '0')
+        const response = await fetch('/api/v1/tokens', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, expiresAt: null, collectionIds: [] }),
+        })
+        await response.arrayBuffer()
+        return response.status
+      }))
+      statuses.push(...batch)
+    }
+    return statuses
   })
+  assert.equal(paginationStatuses.length, 101)
   assert.ok(paginationStatuses.every(status => status === 200), 'could not seed the 101-token pagination fixture')
+  await section.locator('.token-toolbar select').selectOption('active')
   await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
   await section.locator('.token-pagination').getByRole('button', { name: 'Next', exact: true }).click()
   await section.locator('.token-pagination').getByText('Page 2', { exact: true }).waitFor()

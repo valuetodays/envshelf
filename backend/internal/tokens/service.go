@@ -424,7 +424,7 @@ func replaceGrants(ctx context.Context, tx *sql.Tx, tokenID int64, before, after
 	}
 	for _, id := range after {
 		if !current[id] {
-				inserted, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", tokenID, id, now)
+			inserted, err := tx.ExecContext(ctx, "INSERT INTO access_token_grants(token_id,collection_id,created_at) VALUES(?,?,?)", tokenID, id, now)
 			if err != nil {
 				return err
 			}
