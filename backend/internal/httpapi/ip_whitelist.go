@@ -163,13 +163,17 @@ func (p *ipWhitelist) routes(mux *http.ServeMux, origin string) {
 				sendError(w, auth.ErrForbidden)
 				return
 			}
-			if r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.URL.EscapedPath() != r.URL.Path || len(r.Header.Values("Authorization")) != 0 {
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.URL.EscapedPath() != r.URL.Path {
 				sendError(w, auth.ErrInvalid)
 				return
 			}
 			cookies := r.CookiesNamed(cookieName)
 			if len(cookies) != 1 {
 				sendError(w, auth.ErrSession)
+				return
+			}
+			if len(r.Header.Values("Authorization")) != 0 {
+				sendError(w, auth.ErrInvalid)
 				return
 			}
 			result, err := fn(w, r, cookies[0].Value)
