@@ -77,7 +77,7 @@ function call(path, method = 'GET', body, session = cookie, expected = 200, bear
             assert.equal(response.headers['cache-control'], 'no-store', path + ' cache policy')
             if (expected === 200) {
               assert.equal(response.headers['content-type'], 'text/plain; charset=utf-8')
-              assert.equal(response.headers['content-disposition'], 'attachment; filename="collection-' + exportPath[1] + '.env')
+              assert.equal(response.headers['content-disposition'], 'attachment; filename="collection-' + exportPath[1] + '.env"')
               assert.equal(String(response.headers['content-length']), String(responseBytes.length))
             } else {
               assert.equal(response.headers['content-type'], 'application/json')
