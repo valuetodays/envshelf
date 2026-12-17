@@ -207,8 +207,17 @@ try {
     await submit(action, action === 'Rename' ? ['third'] : [])
   }
   await visible('third')
+  // Settings mounts several authenticated readers after user edits. Wait for
+  // the logout response itself rather than treating a short DOM timeout as a
+  // product failure while the HTTP request still has its full deadline.
+  const logoutResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === '/api/v1/auth/logout',
+  { timeout: 20000 })
   await click('Sign out')
-  await button('Sign in').waitFor()
+  const logout = await logoutResponse
+  assert.equal(logout.status(), 204, 'Logout HTTP status')
+  await button('Sign in').waitFor({ timeout: 16000 })
   assert.equal((await page.context().cookies(origin)).length, 0)
   await login('third', changed)
   await click('Settings')
