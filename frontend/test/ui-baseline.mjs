@@ -11,8 +11,21 @@ import { chromium } from 'playwright-core'
 // Capture only the unchanged Phase 05 application. A separate candidate run
 // will use the same fixtures and metrics after the new UI is implemented.
 const baseline = 'd86cca2e45c684b8cc13327593ac836ce4616b4b'
-execFileSync('git', ['diff', '--exit-code', baseline, 'HEAD', '--',
-  '../backend', 'src', 'index.html', 'package.json', 'package-lock.json'],
+// Compare immutable tree/blob IDs so a shallow CI checkout is sufficient.
+for (const [path, sha] of Object.entries({
+  backend: '5462119f6c190d2aa0d2d98bb3a3990667e73b1f',
+  'frontend/src': 'c0b882c297ef58f2d50abd633930d4272e34ce47',
+  'frontend/index.html': '6c49ef912c30723c9f818eb9cb697a13edbe36c6',
+  'frontend/package.json': '2735d0c0345a5459f611612235302f90a5cce5b8',
+  'frontend/package-lock.json': '1e8f4511ff2d06bf46f0104583b7a75d6a0c5e80',
+  'go.mod': 'b1263d9d601da0a7dd5f0a9071fb5f5594d4c7cd',
+  'go.sum': 'b0d21e37b7f997a73d2ad769333e6e00d47ffd0b',
+})) {
+  assert.equal(execFileSync('git', ['rev-parse', 'HEAD:' + path],
+    { encoding: 'utf8' }).trim(), sha, 'Baseline source differs: ' + path)
+}
+execFileSync('git', ['diff', '--exit-code', 'HEAD', '--',
+  '../backend', '../go.mod', '../go.sum', 'src', 'index.html', 'package.json', 'package-lock.json'],
   { stdio: 'inherit' })
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 const out = resolve('../local-reports/phase06-baseline')
