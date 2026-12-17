@@ -2,7 +2,7 @@
 
 ## Gate status
 
-Engineering CI and the independent owner-run EXP-04.05 passed. Final owner acceptance and permission to merge remain outstanding. PR [#5](https://github.com/valuetodays/envshelf/pull/5) is open and draft. No P04.06–P04.08 authorization is implied.
+Engineering CI and the independent owner-run EXP-04.05 passed. On 2026-12-17 the owner explicitly accepted P04.05 and authorized merging PR [#5](https://github.com/valuetodays/envshelf/pull/5). No P04.06–P04.08 authorization is implied.
 
 - Tested source: `c4e3848d061689d8fa724661533ae162be6fbab9`.
 - Main baseline: `82d4e989d27db047bf40a2c9e3de6b04a033c27a`.
@@ -73,4 +73,4 @@ The following maps actual assertions inspected in the tested source to successfu
 
 The LAN origin was simulated through the test proxy, not an independent production network deployment. On insecure HTTP LAN, clipboard success or explicit failure is accepted; successful actual clipboard read-back is required on loopback. The synthetic plaintext scans cover the observed database-directory files, selected log markers, typed audit and browser storage checks and archived evidence; they do not prove physical memory/clipboard erasure, all possible historical journal states or absence of every possible encoding of a credential/digest. The Google Chrome Stable installation is fetched during lab build; the actual version is recorded, but the individual Chrome package is not digest-pinned separately. The image bases and application dependencies are pinned. No production deployment or old data-volume changes were exercised. P04.08 owns formal resource measurements. These are stated evidence boundaries, not claims of exhaustive security proof.
 
-Independent EXP-04.05 PASS is recorded. The owner's explicit final P04.05 acceptance/merge authorization is still required. Do not merge PR #5 or start P04.06 merely because the experiment succeeded.
+Independent EXP-04.05 PASS is recorded. On 2026-12-17 the owner explicitly authorized the final P04.05 merge ("好，合并吧"). The closure changes are documentation-only and do not change the owner-tested runtime. PR #5 is authorized for merge; its GitHub record establishes the actual merge status and commit. P04.06 requires separate authorization.

@@ -2,11 +2,11 @@
 
 A lightweight, self-hosted environment variable manager for developers and small teams.
 
-P04.02 strict dotenv parser and P04.03 Compatible Dotenv serializer are formally accepted and closed. P04.04 import, preview and atomic apply were formally accepted on 2026-12-16 and merged in PR #3 at `6836f10a54c290d73620971322e05d0f3c39087d`. Post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. Phase 04 / AC04 remains open. P04.05 Access Token management is implemented on the development branch; hosted CI and owner EXP-04.05 passed on 2026-12-17. Final owner acceptance and merge remain pending; see the [P04.05 verification report](docs/testing/phase-04-p04.05-report.md).
+P04.02 strict dotenv parser and P04.03 Compatible Dotenv serializer are formally accepted and closed. P04.04 import, preview and atomic apply were formally accepted on 2026-12-16 and merged in PR #3 at `6836f10a54c290d73620971322e05d0f3c39087d`. Post-merge [main CI 49766102908](https://github.com/valuetodays/envshelf/actions/runs/49766102908) passed all four jobs. Phase 04 / AC04 remains open. P04.05 Access Token management was formally accepted on 2026-12-17 after hosted CI and owner EXP-04.05 passed; the owner authorized merge of PR #5; see the [P04.05 verification report](docs/testing/phase-04-p04.05-report.md).
 
 See the [P04.03 engineering report](docs/testing/phase-04-p04.03-report.md) and [one-command experiment](tools/exp-04.03/README.md). Independent owner EXP-04.03 passed and P04.03 was formally accepted on 2026-12-16. P04.04 is also accepted and merged. Access Token management is implemented in P04.05; machine export remains P04.06 and is not available in this build.
 
-Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This build still refuses service startup with an enabled whitelist. P04.05 token management is implemented on this branch; global HTTP whitelist enforcement remains P04.07. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
+Phase 03 is owner-accepted (2026-12-15). The shared collection workspace is implemented and independently verified. Phase 04 design and task preparation are complete. P04.01 database infrastructure and independent EXP-04.01 verification are complete. Schema 004 already enforces STRICT on all three new tables. See the [engineering report](docs/testing/phase-04-p04.01-report.md) and [review follow-up](docs/tasks/p04.01-review-followup.md). This build still refuses service startup with an enabled whitelist. P04.05 token management is implemented and owner-accepted; global HTTP whitelist enforcement remains P04.07. Pre-implementation research is recorded below. See the [verification report](docs/testing/phase-03-report.md).
 
 ## Build from a clean checkout
 
@@ -175,7 +175,7 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 - [P04.05 Access Token management engineering kickoff](docs/tasks/p04.05-token-kickoff.md)
 - [P04.02 final verification and acceptance report](docs/testing/phase-04-p04.02-report.md)
 - [P04.04 Import engineering kickoff](docs/tasks/p04.04-import-kickoff.md)
-- [Current execution gate — P04.05 Access Token management](PROGRESS.md#next-gate)
+- [Current execution gate — P04.06 authorization pending](PROGRESS.md#next-gate)
 - [Phase 04 verification matrix](docs/testing/phase-04-acceptance-matrix.md)
 - [Core API](docs/design/core.openapi.yaml)
 - [RES-04.01 dotenv parser research](docs/research/res-04.01-dotenv-parser-research.md)
