@@ -156,7 +156,7 @@ func exportHandler(s *auth.Service, cipher *crypto.Cipher, origin string) http.H
 		case errors.Is(err, exportIncompatible):
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_ = json.NewEncoder(w).Encode(struct {
-				Code    string `json:"code"`
+				Code    string          `json:"code"`
 				Details []exportProblem `json:"details"`
 			}{Code: "export_incompatible", Details: problems})
 		case err != nil:

@@ -83,7 +83,7 @@ func TestCollectionExportNoPartialDisclosure(t *testing.T) {
 	c.call("POST", "collections/1/variables", `{"key":"__proto__","value":"bad-key-value"}`, session, 200)
 	w := c.call("GET", "collections/1/export", "", session, 422)
 	var rejected struct {
-		Code    string `json:"code"`
+		Code    string          `json:"code"`
 		Details []exportProblem `json:"details"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &rejected); err != nil || rejected.Code != "export_incompatible" || len(rejected.Details) != 2 {
