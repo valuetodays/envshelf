@@ -32,3 +32,6 @@ Candidate `172439c1df3c4970a5dbe5fe174bd75f695d310b`; merge-test `398c5dbd7ac6e7
 Final screenshot ZIPs verified independently (six PNGs each, both themes); all representative screenshots reviewed. Push artifact 17183230715 SHA256 `ba3c9facb06c1c5153f994a9411567b8d05bb54d7d1338a6da15d40f1eaf8cc5`; PR artifact 17182661853 SHA256 `b85af7439b994aa07ba5cbb07de50b1df85615a3ebc95ddc8a5e5309b749a15e`. No evident desktop clipping in populated Collections; sign-in mask is Playwright redaction. Settings remains stacked pending P06.05. Real owner LAN, broader UI06/07, zoom/high-DPI and final acceptance remain outstanding.
 
 [PR #16](https://github.com/valuetodays/envshelf/pull/16) merged at `c79c5f1d73edfb8b17ccf5bc8d3df1c9f9f1a78e`, same candidate tree. [Post-merge main CI 50198232448](https://github.com/valuetodays/envshelf/actions/runs/50198232448) in progress at checkpoint, no post-merge PASS claimed. P06.03 engineering gate complete, P06.04 next after main CI verification. No owner acceptance or Phase 07 work.
+
+
+Post-merge main CI 50198232448 subsequently completed 4/4 PASS before P06.04 edits. See [P06.04 engineering report](phase-06-p06.04-report.md).

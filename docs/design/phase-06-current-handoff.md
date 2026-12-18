@@ -1,5 +1,18 @@
 # Phase 06 — Current engineering handoff
 
+## Current resume gate — P06.05 (2026-12-18)
+
+This supersedes earlier P06.04 and historical snapshots below.
+
+- P06.03 main CI 50198232448 completed 4/4 PASS before P06.04 application edits. P06.04 engineering complete: PR #18 merged at `22e1493084df1f9f71cb53dbf2d3dca58ca2bb9c`, candidate `26f94f7d998e91a538fac2ee556c3a3cf45cc67c`, push 50200484522 and PR 50200503723 both 4/4 PASS. Eight native Chrome contexts passed, both 14-PNG archives independently verified and visually reviewed. See [P06.04 report](../testing/phase-06-p06.04-report.md#engineering-gate-completed-2026-12-18).
+- Post-merge [main CI 50202625862](https://github.com/valuetodays/envshelf/actions/runs/50202625862) was running at checkpoint; recheck actual result before P06.05. PR #17 is the documentation handoff and does not substitute for application CI.
+- P06.01–04 engineering complete, P06.05–07 not started. D06-01–06, schema 004, APIs, security and exact text/byte contracts unchanged. No AC06 or AC04 closure or release.
+- P06.05: independent settings views (Users, Access Tokens, Security, Activity Log, My account), compact consistent controls/dialogs/details and token/command copy refinement. Preserve existing user rules, grants, token one-time presentation, IP lockout and audit filters/pagination/details. Token/command copy direct with explicit nonmodal denial; no new plaintext exposure. Read approved task and relevant existing code/tests; maintain full cumulative automation and synthetic both-theme screenshots. P06.06 handles remaining accessibility/zoom/high DPI and P06.07 final engineering and consolidated owner acceptance.
+
+Direct ChatGPT implementation, no Codex. No intermediate owner acceptance. No Phase 07 work.
+
+---
+
 ## Current resume gate — P06.04 (2026-12-18)
 
 This update supersedes the historical snapshot below. The owner requested starting P06.04 in a new conversation; this is documentation only, no P06.04 application change.

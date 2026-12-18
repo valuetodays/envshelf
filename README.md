@@ -124,7 +124,7 @@ Open `http://192.168.180.200:18080` and sign in. Use the exact address in the br
 
 ## Manage collections
 
-Sign in and open Overview. Create a folder, expand it, and create a collection. Add variables one at a time. Keys and remarks are visible to every signed-in user and stored in plain text. Put secrets only in values. Values are encrypted with AES-256-GCM. Reveal, Edit value and Copy value each fetch plaintext explicitly. On HTTP, manual copy may be necessary. Use HTTPS for real secrets.
+Sign in to Collections. Create a folder, expand it, and create a collection. Add variables one at a time. Keys and remarks are visible to every signed-in user and stored in plain text. Put secrets only in values. Values are encrypted with AES-256-GCM. Reveal, Edit value and Copy value each fetch plaintext explicitly. Copy uses direct clipboard access without a manual-copy dialog. Some HTTP browsers may deny clipboard access; failure is reported without displaying additional plaintext. Use HTTPS for real secrets.
 
 Search filters keys locally. Select visible rows and use Delete selected for one or many. Move or rename keeps the collection ID. Copy collection creates independent variables with new IDs. Deleting a folder removes all its collections and variables. Confirm the displayed counts carefully. There is no undo.
 
@@ -132,7 +132,7 @@ For a Phase 02 or 03 upgrade, stop the service and keep a safe copy of the volum
 
 ### Import dotenv
 
-Select a collection and choose **Import dotenv**. Paste text or open a local UTF-8 file, then choose **Preview**. Merge & Overwrite updates matching keys. Merge & Skip keeps existing values. Replace All removes missing keys and requires confirmation of the deletion count. Empty input clears the collection only in Replace All. The preview lists keys and actions. The editor still contains the original text. Comments never become remarks.
+Select a collection and choose **Import dotenv**. Paste text or open a local UTF-8 file, then choose **Preview**. Merge & Overwrite updates matching keys. Merge & Skip keeps existing values. Replace All removes missing keys and requires confirmation of the deletion count. Empty input clears the collection only in Replace All. The responsive dialog shows before/after totals, six action counts, keys and actions, and structured validation diagnostics. The exact-text editor still contains the original text; preview never exposes values. Comments never become remarks.
 
 Files preserve a leading BOM, CRLF and Unicode. Paste preserves what the browser delivers, but the clipboard or OS may normalize line endings beforehand. Files are read locally and their contents are sent as JSON. Use HTTPS. Input is limited to 8 MiB and 1,000 assignments. A collection holds up to 1,000 variables and 1 MiB of values, with 65,536 bytes per value.
 
