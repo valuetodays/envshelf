@@ -7,6 +7,7 @@ import { request } from './api'
 import { writeClipboard } from './clipboard'
 
 type Status = 'active' | 'expired' | 'revoked'
+type IPWhitelist = { enabled: boolean; entries: string[] }
 type TokenMetadata = {
   id: number
   name: string
@@ -17,8 +18,9 @@ type TokenMetadata = {
   updatedAt: string
   expiresAt: string | null
   revokedAt: string | null
+  ipWhitelistEnabled: boolean
 }
-type TokenDetail = TokenMetadata & { collectionIds: number[] }
+type TokenDetail = TokenMetadata & { collectionIds: number[]; ipWhitelist: IPWhitelist }
 type CreatedToken = TokenMetadata & { token: string }
 type Folder = { id: number; name: string }
 type Collection = { id: number; folderId: number; name: string }
@@ -45,6 +47,10 @@ const editorName = ref('')
 const expiryChoice = ref('90')
 const customExpiry = ref('')
 const selectedIds = ref<number[]>([])
+const ipEnabled = ref(false)
+const ipEntries = ref('')
+const policyEntries = computed(() => ipEntries.value.split(/\r?\n/).map(item => item.trim()).filter(Boolean))
+const policyLocked = computed(() => busy.value || (mode.value === 'edit' && editToken.value?.status !== 'active'))
 const secret = ref('')
 const copyState = ref<'idle' | 'success' | 'failure'>('idle')
 const commandCopy = ref<'idle' | 'success' | 'failure'>('idle')
@@ -69,7 +75,7 @@ function validateMetadata(value: TokenMetadata): TokenMetadata {
   if (!safePositive(value.id) || !safePositive(value.revision) || !safeNonNegative(value.collectionCount)) {
     throw new Error('unsafe_integer')
   }
-  if (!['active', 'expired', 'revoked'].includes(value.status)) {
+  if (!['active', 'expired', 'revoked'].includes(value.status) || typeof value.ipWhitelistEnabled !== 'boolean') {
     throw new Error('internal_error')
   }
   return value
@@ -79,6 +85,10 @@ function validateDetail(value: TokenDetail): TokenDetail {
   validateMetadata(value)
   if (!Array.isArray(value.collectionIds) || value.collectionIds.some(id => !safePositive(id))) {
     throw new Error('unsafe_integer')
+  }
+  if (!value.ipWhitelist || value.ipWhitelist.enabled !== value.ipWhitelistEnabled ||
+      !Array.isArray(value.ipWhitelist.entries) || value.ipWhitelist.entries.some(entry => typeof entry !== 'string')) {
+    throw new Error('internal_error')
   }
   return value
 }
@@ -190,6 +200,8 @@ function clearEditor() {
   editorName.value = ''
   customExpiry.value = ''
   selectedIds.value = []
+  ipEnabled.value = false
+  ipEntries.value = ''
   editToken.value = undefined
   error.value = ''
 }
@@ -247,6 +259,8 @@ async function openCreate() {
   expiryChoice.value = '90'
   customExpiry.value = ''
   selectedIds.value = []
+  ipEnabled.value = false
+  ipEntries.value = ''
   error.value = ''
   editorDialog.value?.showModal()
 }
@@ -277,6 +291,8 @@ async function openEdit() {
   editToken.value = detail.value
   editorName.value = detail.value.name
   selectedIds.value = [...detail.value.collectionIds]
+  ipEnabled.value = detail.value.ipWhitelist.enabled
+  ipEntries.value = detail.value.ipWhitelist.entries.join('\n')
   if (detail.value.expiresAt === null) {
     expiryChoice.value = 'never'
     customExpiry.value = ''
@@ -298,11 +314,21 @@ async function save() {
     if (selectedIds.value.length > 1000) {
       throw new Error('limit_exceeded')
     }
+    const policy = { enabled: ipEnabled.value, entries: policyEntries.value }
+    if (mode.value === 'create' || editToken.value?.status === 'active') {
+      if (policy.entries.length > 1000) {
+        throw new Error('limit_exceeded')
+      }
+      if ((policy.enabled && policy.entries.length === 0) || policy.entries.some(entry => entry.length > 128)) {
+        throw new Error('invalid_input')
+      }
+    }
     if (mode.value === 'create') {
       const created = await request<CreatedToken>('tokens', 'POST', {
         name: editorName.value,
         expiresAt: expiryValue(),
         collectionIds: [...selectedIds.value].sort((a, b) => a - b),
+        ipWhitelist: policy,
       })
       validateMetadata(created)
       if (typeof created.token !== 'string' || !/^esat_[A-Za-z0-9_-]{43}$/.test(created.token)) {
@@ -319,6 +345,11 @@ async function save() {
         body.name = editorName.value
       }
       if (editToken.value.status === 'active') {
+        const beforePolicy = editToken.value.ipWhitelist
+        if (policy.enabled !== beforePolicy.enabled || policy.entries.length !== beforePolicy.entries.length ||
+            policy.entries.some((entry, index) => entry !== beforePolicy.entries[index])) {
+          body.ipWhitelist = policy
+        }
         const nextExpiry = expiryValue()
         if (nextExpiry !== editToken.value.expiresAt) {
           body.expiresAt = nextExpiry
@@ -531,6 +562,7 @@ onBeforeUnmount(() => {
         <small>{{ t('tokens.grantsCount', { count: item.collectionCount }) }}</small>
         <small>{{ t('tokens.revision', { revision: item.revision }) }}</small>
         <small>{{ t('tokens.expires') }}: {{ displayTime(item.expiresAt) }}</small>
+        <small>{{ t(item.ipWhitelistEnabled ? 'tokens.ipEnabled' : 'tokens.ipDisabled') }}</small>
       </div>
       <NButton size="small" :disabled="busy" @click="openDetail(item.id)">{{ t('tokens.view') }}</NButton>
     </article>
@@ -578,6 +610,22 @@ onBeforeUnmount(() => {
           </label>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>{{ t('tokens.ipWhitelist') }}</legend>
+        <label class="token-checkbox">
+          <input v-model="ipEnabled" type="checkbox" :disabled="policyLocked" />
+          {{ t('tokens.ipEnable') }}
+        </label>
+        <p>{{ t('tokens.ipNote') }}</p>
+        <label>
+          {{ t('tokens.ipEntries') }}
+          <textarea v-model="ipEntries" rows="4" maxlength="129000" :disabled="policyLocked"
+            :placeholder="t('tokens.ipPlaceholder')" />
+        </label>
+        <p v-if="ipEnabled && policyEntries.length === 0" class="token-warning">{{ t('tokens.ipEmpty') }}</p>
+        <p v-if="ipEnabled && policyEntries.some(entry => entry.endsWith('/0'))" class="token-warning">{{ t('tokens.ipBroad') }}</p>
+      </fieldset>
+      <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions">
         <NButton :disabled="busy" @click="clearEditor">{{ t('cancel') }}</NButton>
         <NButton attr-type="submit" type="primary" :loading="busy">{{ mode === 'create' ? t('tokens.create') : t('tokens.save') }}</NButton>
@@ -603,6 +651,11 @@ onBeforeUnmount(() => {
         <dt>{{ t('tokens.revokedAt') }}</dt><dd>{{ detail.revokedAt === null ? t('tokens.notRevoked') : displayTime(detail.revokedAt) }}</dd>
         <dt>{{ t('tokens.grants') }}</dt><dd>{{ detail.collectionCount }}</dd>
       </dl>
+      <h3>{{ t('tokens.ipWhitelist') }}</h3>
+      <p>{{ t(detail.ipWhitelist.enabled ? 'tokens.ipEnabled' : 'tokens.ipDisabled') }}</p>
+      <ul v-if="detail.ipWhitelist.entries.length">
+        <li v-for="entry in detail.ipWhitelist.entries" :key="entry"><code>{{ entry }}</code></li>
+      </ul>
       <h3>{{ t('tokens.authorizedCollections') }}</h3>
       <p v-if="!detail.collectionIds.length">{{ t('tokens.noGrants') }}</p>
       <ul v-else>

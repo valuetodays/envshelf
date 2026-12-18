@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
+	"github.com/valuetodays/envshelf/backend/internal/storage"
 	"github.com/valuetodays/envshelf/backend/internal/tokens"
 )
 
@@ -76,6 +78,10 @@ func tokenObject(w http.ResponseWriter, r *http.Request, allowed, required []str
 	if !utf8.Valid(body) || !validSurrogatesContext(r.Context(), body) {
 		return nil, auth.ErrInvalid
 	}
+	return tokenFields(body, allowed, required)
+}
+
+func tokenFields(body []byte, allowed, required []string) (map[string]json.RawMessage, error) {
 	allowedFields := make(map[string]bool, len(allowed))
 	for _, field := range allowed {
 		allowedFields[field] = true
@@ -148,6 +154,35 @@ func tokenCollectionIDs(raw json.RawMessage) ([]int64, error) {
 		ids = append(ids, id)
 	}
 	return ids, nil
+}
+
+// tokenIPWhitelist requires both fields and rejects duplicate/unknown fields,
+// null values, non-string entries, and oversize lists.
+func tokenIPWhitelist(raw json.RawMessage) (*storage.TokenPolicy, error) {
+	fields, err := tokenFields(raw, []string{"enabled", "entries"}, []string{"enabled", "entries"})
+	if err != nil {
+		return nil, err
+	}
+	enabled := strings.TrimSpace(string(fields["enabled"]))
+	if enabled != "true" && enabled != "false" {
+		return nil, auth.ErrInvalid
+	}
+	var values []json.RawMessage
+	if json.Unmarshal(fields["entries"], &values) != nil || values == nil {
+		return nil, auth.ErrInvalid
+	}
+	if len(values) > ippolicy.MaxRules {
+		return nil, tokens.ErrLimit
+	}
+	entries := make([]string, 0, len(values))
+	for _, value := range values {
+		entry, err := tokenString(value)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return &storage.TokenPolicy{Enabled: enabled == "true", Entries: entries}, nil
 }
 
 func tokenExpiry(raw json.RawMessage) (*int64, error) {
@@ -234,7 +269,7 @@ func (a *tokenAPI) routes(mux *http.ServeMux, origin string) {
 		return a.service.List(r.Context(), session, query)
 	}))
 	mux.HandleFunc("POST /api/v1/tokens", a.wrap(origin, false, func(w http.ResponseWriter, r *http.Request, session string) (any, error) {
-		fields, err := tokenObject(w, r, []string{"name", "expiresAt", "collectionIds"}, []string{"name", "expiresAt", "collectionIds"})
+		fields, err := tokenObject(w, r, []string{"name", "expiresAt", "collectionIds", "ipWhitelist"}, []string{"name", "expiresAt", "collectionIds"})
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +285,14 @@ func (a *tokenAPI) routes(mux *http.ServeMux, origin string) {
 		if err != nil {
 			return nil, err
 		}
-		return a.service.Create(r.Context(), session, tokens.CreateInput{Name: name, ExpiresAt: expiresAt, CollectionIDs: collectionIDs}, sourceIP(r))
+		input := tokens.CreateInput{Name: name, ExpiresAt: expiresAt, CollectionIDs: collectionIDs}
+		if raw, ok := fields["ipWhitelist"]; ok {
+			input.IPWhitelist, err = tokenIPWhitelist(raw)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return a.service.Create(r.Context(), session, input, sourceIP(r))
 	}))
 	mux.HandleFunc("GET /api/v1/tokens/{id}", a.wrap(origin, false, func(_ http.ResponseWriter, r *http.Request, session string) (any, error) {
 		id := userID(r)
@@ -264,7 +306,7 @@ func (a *tokenAPI) routes(mux *http.ServeMux, origin string) {
 		if id == 0 {
 			return nil, auth.ErrInvalid
 		}
-		fields, err := tokenObject(w, r, []string{"revision", "name", "expiresAt", "collectionIds"}, []string{"revision"})
+		fields, err := tokenObject(w, r, []string{"revision", "name", "expiresAt", "collectionIds", "ipWhitelist"}, []string{"revision"})
 		if err != nil {
 			return nil, err
 		}
@@ -294,7 +336,13 @@ func (a *tokenAPI) routes(mux *http.ServeMux, origin string) {
 				return nil, err
 			}
 		}
-		if input.Name == nil && !input.ExpiresAtSet && !input.CollectionIDsSet {
+		if raw, ok := fields["ipWhitelist"]; ok {
+			input.IPWhitelist, err = tokenIPWhitelist(raw)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if input.Name == nil && !input.ExpiresAtSet && !input.CollectionIDsSet && input.IPWhitelist == nil {
 			return nil, auth.ErrInvalid
 		}
 		return a.service.Patch(r.Context(), session, id, input, sourceIP(r))

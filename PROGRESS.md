@@ -1,5 +1,7 @@
 # Project progress
 
+**SEC-001 candidate (2026-12-18):** PR #20/#21 integrated; [main CI](https://github.com/valuetodays/envshelf/actions/runs/50267538100) passed 4/4. Owner approved independent per-token IP policy. [SEC-001 task](docs/tasks/sec-001-token-ip-whitelist.md) defines the scope, migration 005, same-transaction token export gate, UI and eight acceptance requirements. Application and regression changes submitted for hosted CI; no new CI results or owner acceptance yet. Historical migrations 001–004 unchanged; no production release.
+
 **Trial follow-up candidate:** UI-001 token detail sticky title/status/close, SAFE-001 confirm plaintext Web export before request and retain mandatory deletion confirmation. Machine export unchanged. Browser regression added; hosted CI pending. No acceptance or release.
 
 **Trial P0 candidate:** Project/environment navigation and read-only comparison implementation submitted; new same-project bounded session API, no schema migration or export/token contract change. Added API and Chrome regression cases. Full CI and visual review pending. No owner acceptance or release.

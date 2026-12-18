@@ -29,4 +29,4 @@ Each independent Access Token may have its own enabled IP/CIDR allowlist, disabl
 
 Do not claim owner acceptance or resource gate closure. Existing global policy and schema 004 historical evidence remain valid; add new compatibility evidence rather than replacing it.
 
-Status: kickoff only, no application changes or new test results yet.
+Status: kickoff established before application changes. Candidate submitted for hosted CI; local Python SQLite migration/constraint checks and JavaScript browser-test syntax check passed. Go/Vue builds, runtime and browser regression remain pending.

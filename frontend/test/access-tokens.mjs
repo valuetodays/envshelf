@@ -98,6 +98,7 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token')
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Enable token IP whitelist' }).isChecked(), false)
   const expirySelect = dialog.getByLabel('Expiration', { exact: true })
   assert.equal(await expirySelect.inputValue(), '90')
   const expiryOptions = await expirySelect.locator('option').evaluateAll(options => options.map(option => option.value))
@@ -178,6 +179,7 @@ export async function accessTokens(page, lan, loginOwner) {
   const expiryDays = (new Date(beforeEdit.expiresAt).getTime() - Date.now()) / 86400000
   assert.ok(expiryDays > 89.9 && expiryDays < 90.1, 'new tokens must default to 90 days')
   assert.equal(beforeEdit.revision, 1)
+  assert.deepEqual(beforeEdit.ipWhitelist, { enabled: false, entries: [] })
   assert.deepEqual(beforeEdit.collectionIds, [collection.id, secondCollection.id])
 
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -185,6 +187,9 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByLabel('Token name').fill('browser-token-renamed')
   await dialog.getByLabel('Expiration', { exact: true }).selectOption('30')
   await dialog.getByRole('checkbox', { name: 'browser-collection-2', exact: true }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Enable token IP whitelist' }).check()
+  await dialog.getByText('Add at least one IP address or CIDR before enabling.').waitFor()
+  await dialog.getByLabel('Allowed IP addresses or CIDRs (one per line)').fill('192.0.2.10\n2001:db8::/32')
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'browser-token-renamed', exact: true }).waitFor()
@@ -195,6 +200,8 @@ export async function accessTokens(page, lan, loginOwner) {
     return await response.json()
   }, tokenID)
   assert.equal(afterEdit.revision, 2)
+  assert.deepEqual(afterEdit.ipWhitelist, { enabled: true, entries: ['192.0.2.10/32', '2001:db8::/32'] })
+  await dialog.getByText('Token IP whitelist enabled', { exact: true }).waitFor()
   assert.deepEqual(afterEdit.collectionIds, [collection.id])
   const editedExpiryDays = (new Date(afterEdit.expiresAt).getTime() - Date.now()) / 86400000
   assert.ok(editedExpiryDays > 29.9 && editedExpiryDays < 30.1)

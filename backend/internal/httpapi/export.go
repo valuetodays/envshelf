@@ -12,6 +12,7 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/core"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
+	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
 var exportIncompatible = errors.New("export_incompatible")
@@ -100,8 +101,12 @@ func exportHandler(s *auth.Service, cipher *crypto.Cipher, origin string) http.H
 				return cause
 			}
 			if bearer {
+				policy, rules, err := storage.ReadTokenPolicy(tx, actorID)
+				if err != nil || (policy.Enabled && !rules.Contains(sourceIP(r))) {
+					return fail(auth.ErrForbidden)
+				}
 				var granted int
-				err := tx.QueryRowContext(r.Context(), `SELECT 1 FROM access_token_grants g
+				err = tx.QueryRowContext(r.Context(), `SELECT 1 FROM access_token_grants g
  JOIN collections c ON c.id=g.collection_id WHERE g.token_id=? AND g.collection_id=?`, actorID, id).Scan(&granted)
 				if errors.Is(err, sql.ErrNoRows) {
 					return fail(auth.ErrForbidden)

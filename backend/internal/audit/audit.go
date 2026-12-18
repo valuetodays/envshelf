@@ -38,7 +38,11 @@ func (m Import) allowed(action string) bool {
 	return action == "collection.import" && (m.Mode == "merge_skip" || m.Mode == "merge_overwrite" || m.Mode == "replace_all")
 }
 
-type TokenChange struct{ Revision, Grants int64 }
+type TokenChange struct {
+	Revision, Grants     int64
+	IPWhitelistEnabled   *bool `json:",omitempty"`
+	IPWhitelistRuleCount *int  `json:",omitempty"`
+}
 
 func (TokenChange) allowed(action string) bool {
 	switch action {
