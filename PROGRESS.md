@@ -1,5 +1,7 @@
 # Project progress
 
+**Trial P0 candidate:** Project/environment navigation and read-only comparison implementation submitted; new same-project bounded session API, no schema migration or export/token contract change. Added API and Chrome regression cases. Full CI and visual review pending. No owner acceptance or release.
+
 **Internal trial feedback (2026-12-18):** P06.05 PR #19 merged, [main CI](https://github.com/valuetodays/envshelf/actions/runs/50220714906) PASS 4/4 (12/12 across push/PR/main). Owner authorized Project/Environment and multi-environment diff first; [feedback and scope](docs/tasks/internal-trial-feedback.md). Token IP policy pending clarification; token detail polish queued. AC04/06 remain open, no production release.
 
 **P06.05 candidate (2026-12-18):** Owner prioritizes independent settings and direct Token/command copy before internal trial; defer further P06.06/07 polish and Phase 07/08, without waiving functional/security checks or AC04/06. PR #18 merged at 22e1493084df1f9f71cb53dbf2d3dca58ca2bb9c; [main CI](https://github.com/valuetodays/envshelf/actions/runs/50202625862) PASS 4/4. Independent settings view and clipboard changes submitted; [verification scope](docs/testing/phase-06-p06.05-report.md). Candidate hosted CI and screenshot review pending; no acceptance or release.

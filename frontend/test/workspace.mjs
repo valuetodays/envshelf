@@ -7,8 +7,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   const dialog = root.getByRole('dialog')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
   const click = async (name, scope) => {
-    const menus = { 'Move or rename': 'Collection actions', 'Copy collection': 'Collection actions',
-      'Delete collection': 'Collection actions', 'Rename': 'Folder actions', 'Delete folder': 'Folder actions' }
+    const menus = { 'Move or rename': 'Environment actions', 'Copy environment': 'Environment actions',
+      'Delete environment': 'Environment actions', 'Rename': 'Project actions', 'Delete project': 'Project actions' }
     if (!scope && menus[name] && !(await button(name).isVisible())) {
       await button(menus[name]).click()
     }
@@ -62,11 +62,11 @@ export async function workspace(page, lan, paste, signIn, restart) {
     assert.ok(!(await page.content()).includes(probe))
     assert.equal(await page.locator('textarea').count(), 0)
   }
-  await root.getByText('Create your first folder to get started.').waitFor()
-  await button('New folder').press('Enter')
+  await root.getByText('Create your first project to get started.').waitFor()
+  await button('New project').press('Enter')
   await dialog.locator('input').fill('Group')
   await save()
-  await create('New collection', 'Dev')
+  await create('New environment', 'Dev')
   await imports(page, paste, signIn, restart)
   let fetches = 0
   page.on('request', req => {
@@ -231,7 +231,29 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await save('Delete')
   assert.equal(await values.count(), 1)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  await create('Copy collection', 'Copy')
+  await create('Copy environment', 'Copy')
+  const beforeCompare = fetches
+  await click('Compare environments')
+  const comparison = root.locator('.compare-table')
+  await comparison.locator('tbody tr').first().waitFor()
+  assert.equal(await comparison.locator('tbody tr').count(), 1)
+  await comparison.getByText('Same', { exact: true }).waitFor()
+  assert.equal(await comparison.getByText('••••••••', { exact: true }).count(), 2)
+  assert.equal(fetches, beforeCompare, 'Comparison must not reveal plaintext')
+  assert.ok(!(await page.content()).includes(probe))
+  await root.getByRole('checkbox', { name: 'Only differences', exact: true }).check()
+  await root.getByText('No matching keys.', { exact: true }).waitFor()
+  await root.getByRole('checkbox', { name: 'Only differences', exact: true }).uncheck()
+  await click('Reveal ALPHA in Copy')
+  await button('Hide ALPHA in Copy').waitFor()
+  assert.ok((await comparison.textContent()).includes(probe))
+  await click('Hide ALPHA in Copy')
+  await click('Copy ALPHA in Copy')
+  await verifyCopy('Copy value', exact + 'x', 'Copied.')
+  assert.ok(!(await page.content()).includes(probe))
+  await root.getByRole('button', { name: /^Copy\s+\d+$/ }).click()
+  await masked()
+  assert.equal(await comparison.count(), 0)
   await click('Move or rename')
   await dialog.locator('input').fill('Dev')
   await click('Save', dialog)
@@ -263,7 +285,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(!(await page.content()).includes(probe))
   assert.deepEqual(await page.evaluate(async () => [localStorage.length, sessionStorage.length,
     (await indexedDB.databases()).length]), [0, 0, 0])
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
   await click('Group')
   await root.getByRole('button', { name: /^Dev/ }).click()
   await click('Reveal')
@@ -281,7 +303,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await root.waitFor({ state: 'hidden' })
   assert.ok(!(await page.content()).includes(probe))
   await signIn()
-  await create('New folder', 'Target')
+  await create('New project', 'Target')
   await click('Group')
   await root.getByRole('button', { name: /^Dev/ }).click()
   await click('Move or rename')
@@ -293,8 +315,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Move or rename')
   await dialog.locator('select').selectOption({ label: 'Group' })
   await save()
-  await click('Delete folder')
-  await dialog.getByText(/2 collections and 2 variables/).waitFor()
+  await click('Delete project')
+  await dialog.getByText(/2 environments and 2 variables/).waitFor()
   await save('Delete')
 }
 
