@@ -35,4 +35,4 @@ Current owner instruction: follow the [Phase 06 UI task](docs/tasks/phase-06-ui-
 
 Provide change summary, files, tests run/not run, expected owner verification, open decisions and next recommended action. Never overwrite unrelated changes or force-push.
 
-For Phase 06 session recovery, read [current engineering handoff](docs/design/phase-06-current-handoff.md) and then verify actual GitHub HEAD/PR/CI before acting. This checkpoint is a historical progress record and does not supersede the approved task or acceptance criteria.
+For Phase 06 session recovery, read [current engineering handoff](docs/design/phase-06-current-handoff.md) and verify actual GitHub HEAD/PR/CI before acting. The latest resume gate supersedes the historical snapshot, but does not change the approved task or acceptance criteria.

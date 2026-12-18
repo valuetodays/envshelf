@@ -1,5 +1,23 @@
 # Phase 06 — Current engineering handoff
 
+## Current resume gate — P06.04 (2026-12-18)
+
+This update supersedes the historical snapshot below. The owner requested starting P06.04 in a new conversation; this is documentation only, no P06.04 application change.
+
+- Actual main at checkpoint: `c79c5f1d73edfb8b17ccf5bc8d3df1c9f9f1a78e`, merged [PR #16](https://github.com/valuetodays/envshelf/pull/16). Candidate `172439c1df3c4970a5dbe5fe174bd75f695d310b`, PR merge-test `398c5dbd7ac6e728d3c14dd469edc6ed4388cb7f`.
+- [Push 50196258998](https://github.com/valuetodays/envshelf/actions/runs/50196258998) and [PR 50196265944](https://github.com/valuetodays/envshelf/actions/runs/50196265944) both completed 4/4 PASS. Ubuntu and Windows Chrome, loopback and simulated LAN all passed geometry, password-change HTTP 401/204, sign-out/session and cumulative regression. Prior timeout's root cause remains uncertain; test now checks exact HTTP outcomes, exact pasted inputs and existing security assertions. No backend/schema changes.
+- Both final screenshot archives independently downloaded, SHA256 verified, ZIP integrity and six PNGs each reviewed. Push artifact 17183230715 and PR artifact 17182661853. See [engineering evidence](../testing/phase-06-ui-progress.md#p0603-engineering-gate-completed-2026-12-18).
+- Post-merge [main CI 50198232448](https://github.com/valuetodays/envshelf/actions/runs/50198232448) was still in progress when checked; recheck actual results before application changes. If any failure occurs, investigate before P06.04. PR #17 is documentation only; do not mistake its CI for main's application CI.
+- P06.01–03 engineering complete; P06.04–07 not started. UI06/07 additional coverage, AC06 owner acceptance and deferred AC04 remain open.
+
+### P06.04 implementation scope
+
+Read actual main, AGENTS.md, README.md, PROGRESS.md, [Phase 06 task](../tasks/phase-06-ui-polish.md), [D06-01–06](../design/06-ui-design.md#phase-06--owner-confirmed-design-2026-12-17), relevant import/export contracts and the existing code/tests. Implement responsive import dialog, structured preview/counts and diagnostic layout, and consistent download/Copy All interactions. Preserve the ExactText editor (CR/LF/CRLF, BOM, Unicode, paste/upload behavior), preview token/modes/conflict/expiry/unknown-mutation handling, destructive confirmation and lossless export bytes. Keep existing safe direct clipboard helper and explicit denial; no ordinary manual-copy popup or extra plaintext exposure. Inspect current `frontend/src/ImportDialog.vue`, `Workspace.vue`, `ExactText.vue`, `clipboard.ts`, `frontend/test/import.mjs`, `workspace.mjs`, and `shell-theme.mjs`. Capture synthetic Light/Dark screenshots and responsive geometry; retain full cumulative push/PR CI at the exact revision. No dependency/API/schema/security contract changes. Token/command copy and settings pages belong to P06.05; later UI04–07/other evidence remains in scope for P06.06/07. Do not enter Phase 07.
+
+Direct ChatGPT implementation, no Codex, automated intermediate verification, one consolidated final owner acceptance. This checkpoint records current state and does not authorize release or claim AC06 PASS.
+
+---
+
 Snapshot: 2026-12-17 14:32 UTC (22:32 UTC+08:00). Owner requested recording current progress before continuing. This checkpoint is documentation only: do not infer further implementation, release or acceptance from it.
 
 ## 1. Restore from Git, not conversation memory
