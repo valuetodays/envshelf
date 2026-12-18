@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatUtc } from './time'
 import { NButton, NTag } from 'naive-ui'
 import { request } from './api'
 
@@ -40,11 +41,7 @@ function label(value: string) {
   return te('activity.' + value) ? t('activity.' + value) : value
 }
 function formatTime(value: number) {
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) {
-    return t('activity.unknown')
-  }
-  return date.toISOString().replace('T', ' ').replace('Z', ' UTC')
+  return formatUtc(value, t('activity.unknown'))
 }
 function actionLabel(action: string) {
   const key = 'activity.actions.' + action.replaceAll('.', '_')

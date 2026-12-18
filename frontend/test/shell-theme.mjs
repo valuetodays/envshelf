@@ -82,8 +82,42 @@ export async function shellTheme(browser, origin, password, lan) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     assert.deepEqual(requests, [], 'Theme change must not fetch business data')
     await snapshot('collections-light')
+    const accent = page.getByRole('combobox', { name: 'Accent color' })
+    const github = page.getByRole('link', { name: 'GitHub' })
+    assert.equal(await github.getAttribute('href'), 'https://github.com/valuetodays/envshelf')
+    assert.equal(await github.getAttribute('target'), '_blank')
+    assert.match(await github.getAttribute('rel'), /noopener/)
+    for (const mode of ['light', 'dark']) {
+      if (mode === 'dark') {
+        await button('Switch to dark theme').click()
+      }
+      for (const color of ['emerald', 'blue', 'lavender', 'amber', 'slate', 'rose']) {
+        await accent.selectOption(color)
+        assert.equal(await page.locator('html').getAttribute('data-accent'), color)
+        const contrast = await page.evaluate(() => {
+          const styles = getComputedStyle(document.documentElement)
+          const lum = key => {
+            const hex = styles.getPropertyValue(key).trim()
+            return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+              .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+              .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+          }
+          const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+          return [ratio(lum('--primary'), lum('--on-primary')), ratio(lum('--accent'), lum('--hover'))]
+        })
+        assert.ok(contrast.every(value => value >= 4.5), mode + ' ' + color + ' contrast ' + contrast)
+        await snapshot('accent-' + mode + '-' + color)
+      }
+    }
+    assert.deepEqual(requests, [], 'Color/mode selection must not refetch data')
+    await button('Switch to light theme').click()
+    await accent.selectOption('blue')
     page.off('request', track)
-    await button('Compare environments').click()
+    await page.reload()
+    await page.locator('.workspace tbody tr').nth(3).waitFor()
+    assert.equal(await accent.inputValue(), 'blue')
+    await accent.selectOption('emerald')
+    await button('Compare').click()
     const comparison = page.locator('.compare-table')
     await comparison.locator('tbody tr').first().waitFor()
     assert.equal(await comparison.locator('thead th').count(), 4)
@@ -187,7 +221,7 @@ export async function shellTheme(browser, origin, password, lan) {
       assert.equal(await page.locator('.workspace tbody tr').count(), beforeCount)
       const exportFailure = page.waitForResponse(r => r.url().endsWith('/export'))
       await button('Copy all').click()
-      await button('Confirm export').click()
+      await page.locator('dialog[open]').getByRole('button', { name: 'Copy all', exact: true }).click()
       assert.equal((await exportFailure).status(), 422)
       const exportDiagnostics = page.getByRole('region', { name: 'Export diagnostics' })
       await exportDiagnostics.locator('li').filter({ hasText: 'CR_EXPORT: CR' }).waitFor()
@@ -258,13 +292,13 @@ export async function shellTheme(browser, origin, password, lan) {
       const get = Storage.prototype.getItem
       const set = Storage.prototype.setItem
       Storage.prototype.getItem = function (name) {
-        if (name === k) {
+        if (name === k || name === 'envshelf.accent') {
           throw new DOMException('Blocked', 'SecurityError')
         }
         return get.call(this, name)
       }
       Storage.prototype.setItem = function (name, value) {
-        if (name === k) {
+        if (name === k || name === 'envshelf.accent') {
           throw new DOMException('Blocked', 'SecurityError')
         }
         return set.call(this, name, value)
@@ -273,6 +307,8 @@ export async function shellTheme(browser, origin, password, lan) {
     await blocked.goto(origin)
     await blocked.getByRole('button', { name: 'Switch to dark theme', exact: true }).click()
     await blocked.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+    await blocked.getByRole('combobox', { name: 'Accent color' }).selectOption('rose')
+    await blocked.waitForFunction(() => document.documentElement.dataset.accent === 'rose')
     await blocked.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
   } finally {
     await blocked.close()

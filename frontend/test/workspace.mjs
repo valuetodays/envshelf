@@ -46,8 +46,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   }
   const confirmExport = async action => {
     await click(action)
-    await dialog.getByRole('heading', { name: action === 'Copy all' ? 'Confirm clipboard export' : 'Confirm dotenv download' }).waitFor()
-    await click('Confirm export', dialog)
+    await dialog.getByRole('heading', { name: action === 'Copy all' ? 'Confirm copy' : 'Confirm download' }).waitFor()
+    await click(action === 'Copy all' ? 'Copy all' : 'Download', dialog)
     await dialog.waitFor({ state: 'hidden' })
   }
   const save = async (action = 'Save') => {
@@ -73,6 +73,27 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await dialog.locator('input').fill('Group')
   await save()
   await create('New environment', 'Dev')
+  assert.equal(await button('Group').getAttribute('aria-current'), 'true')
+  assert.equal(await button('Group').getAttribute('aria-expanded'), null)
+  const projectSearch = root.getByRole('searchbox', { name: 'Search projects' })
+  await projectSearch.fill('not-found')
+  await root.getByText('No matching projects.').waitFor()
+  await projectSearch.fill('gro')
+  await button('Group').waitFor()
+  await projectSearch.fill('')
+  const sidebar = root.getByRole('separator', { name: 'Resize projects sidebar' })
+  if (await sidebar.isVisible()) {
+    const width = Number(await sidebar.getAttribute('aria-valuenow'))
+    await sidebar.press('ArrowRight')
+    assert.equal(Number(await sidebar.getAttribute('aria-valuenow')), width + 16)
+    await sidebar.press('ArrowLeft')
+    assert.equal(Number(await sidebar.getAttribute('aria-valuenow')), width)
+  }
+  await page.reload()
+  await root.getByRole('button', { name: /^Dev/ }).waitFor()
+  await root.getByText('No variables yet.').waitFor()
+  assert.equal(await button('Group').getAttribute('aria-current'), 'true')
+  assert.equal(await root.locator('.feedback').count(), 0)
   await imports(page, paste, signIn, restart)
   let fetches = 0
   page.on('request', req => {
@@ -91,7 +112,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   page.on('request', countExport)
   for (const action of ['Download dotenv', 'Copy all']) {
     await click(action)
-    await dialog.getByRole('button', { name: 'Confirm export' }).waitFor()
+    await dialog.getByRole('button', { name: action === 'Copy all' ? 'Copy all' : 'Download' }).waitFor()
     await click('Cancel', dialog)
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(exportRequests, 0, 'Cancelled export must not fetch plaintext')
@@ -240,7 +261,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await root.getByText('(empty)', { exact: true }).waitFor()
   await click('Hide all')
   await masked()
-  const search = root.getByRole('searchbox')
+  const search = root.getByRole('searchbox', { name: 'Search keys' })
   await search.fill('bet')
   await root.getByLabel('Select visible rows').check()
   await root.getByText('1 selected').waitFor()
@@ -254,7 +275,19 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await create('Copy environment', 'Copy')
   const beforeCompare = fetches
-  await click('Compare environments')
+  // A third collection is available but only two may be selected.
+  const extra = await page.evaluate(async () => {
+    const folders = await (await fetch('/api/v1/folders')).json()
+    const group = folders.find(f => f.name === 'Group')
+    const res = await fetch('/api/v1/folders/' + group.id + '/collections', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'test' }),
+    })
+    return { status: res.status, id: (await res.json()).id, folder: group.id }
+  })
+  assert.equal(extra.status, 200)
+  await click('Refresh')
+  await root.getByRole('button', { name: /^test\s+0$/ }).waitFor()
+  await click('Compare')
   const comparison = root.locator('.compare-table')
   await comparison.locator('tbody tr').first().waitFor()
   assert.equal(await comparison.locator('tbody tr').count(), 1)
@@ -262,17 +295,40 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.equal(await comparison.getByText('••••••••', { exact: true }).count(), 2)
   assert.equal(fetches, beforeCompare, 'Comparison must not reveal plaintext')
   assert.ok(!(await page.content()).includes(probe))
-  await root.getByRole('checkbox', { name: 'Only differences', exact: true }).check()
+  await root.getByRole('checkbox', { name: 'Diff only', exact: true }).check()
   await root.getByText('No matching keys.', { exact: true }).waitFor()
-  await root.getByRole('checkbox', { name: 'Only differences', exact: true }).uncheck()
+  await root.getByRole('checkbox', { name: 'Diff only', exact: true }).uncheck()
   await click('Reveal ALPHA in Copy')
   await button('Hide ALPHA in Copy').waitFor()
   assert.ok((await comparison.textContent()).includes(probe))
+  const left = root.getByRole('combobox', { name: 'Left environment' })
+  const right = root.getByRole('combobox', { name: 'Right environment' })
+  assert.equal(await comparison.locator('thead th').count(), 4)
+  const previousRight = await right.inputValue()
+  assert.equal(await left.locator('option:disabled').count(), 1)
+  const change = page.waitForResponse(r => r.url().endsWith('/compare'))
+  await right.selectOption(String(extra.id))
+  assert.equal((await change).status(), 200)
+  await comparison.getByText('Missing', { exact: true }).first().waitFor()
+  assert.ok(!(await page.content()).includes(probe))
+  await right.selectOption(previousRight)
+  await comparison.getByText('Same', { exact: true }).waitFor()
+  await click('Reveal ALPHA in Copy')
+  await button('View ALPHA in Copy').click()
+  assert.equal(await dialog.locator('pre').textContent(), exact + 'x')
+  await click('Close', dialog)
+  assert.ok(!(await page.content()).includes(probe))
+  // Retain the original hide and copy regression.
+  await click('Reveal ALPHA in Copy')
   await click('Hide ALPHA in Copy')
   await click('Copy ALPHA in Copy')
   await verifyCopy('Copy value', exact + 'x', 'Copied.')
   assert.ok(!(await page.content()).includes(probe))
   await root.getByRole('button', { name: /^Copy\s+\d+$/ }).click()
+  assert.equal(await page.evaluate(async id => (await fetch('/api/v1/collections/' + id, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ variableCount: 0 }),
+  })).status, extra.id), 204)
+  await click('Refresh')
   await masked()
   assert.equal(await comparison.count(), 0)
   await click('Move or rename')
@@ -304,8 +360,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await root.waitFor({ state: 'hidden' })
   assert.ok(!(await page.content()).includes(probe))
-  assert.deepEqual(await page.evaluate(async () => [localStorage.length, sessionStorage.length,
-    (await indexedDB.databases()).length]), [0, 0, 0])
+  assert.deepEqual(await page.evaluate(async () => [localStorage.length, Object.keys(sessionStorage),
+    JSON.parse(sessionStorage.getItem('envshelf.selection.1')), (await indexedDB.databases()).length]), [0, ['envshelf.selection.1'], [1, 1], 0])
   await page.getByRole('button', { name: 'Projects', exact: true }).click()
   await click('Group')
   await root.getByRole('button', { name: /^Dev/ }).click()

@@ -47,3 +47,7 @@ Owner VM: Ubuntu 24.04.4 LTS, Docker 29.5.2. Preserve Phase 05 on 192.168.180.20
 ## Completion
 
 Publish a Phase 06 report with the matrix, exact revision, CI evidence, browser/platform coverage, before/after screenshots and limitations. AC06 remains open until owner approval. No Phase 07 work or AC04 closure in this phase.
+
+## Approved second trial refinements (2026-12-18)
+
+The [second trial task](phase-06-trial-polish.md) records the owner's approved UI-003–UI-019 refinements. It supersedes the earlier two-theme-only scope for accent choices (six palettes in each light/dark mode) and the initial comparison bound (exactly two). Schema 005 from SEC-001 remains unchanged. The original Phase 06 acceptance requirements otherwise stand.

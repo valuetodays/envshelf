@@ -135,6 +135,6 @@ export async function imports(page, paste, signIn, restart) {
   await page.reload()
   await click('Group')
   await page.getByRole('button', { name: /^Dev/ }).click()
-  assert.deepEqual(await page.evaluate(async () => [localStorage.length, sessionStorage.length,
-    (await indexedDB.databases()).length]), [0, 0, 0])
+  assert.deepEqual(await page.evaluate(async () => [localStorage.length, Object.keys(sessionStorage),
+    JSON.parse(sessionStorage.getItem('envshelf.selection.1')), (await indexedDB.databases()).length]), [0, ['envshelf.selection.1'], [1, 1], 0])
 }

@@ -25,3 +25,7 @@ Sticky Token detail header: status next to name, accessible top-right close butt
 ## Integration evidence
 
 PR #20 merged; [main CI 50260140072](https://github.com/valuetodays/envshelf/actions/runs/50260140072) passed 4/4. PR #21 stacked [push CI 50256144756](https://github.com/valuetodays/envshelf/actions/runs/50256144756) and [PR CI 50256151745](https://github.com/valuetodays/envshelf/actions/runs/50256151745) passed 4/4 each. Browser interaction regressions passed; dedicated token-detail/confirmation screenshots are not present. PR #21 retargeted to main; new-base CI and post-merge main CI remain required. Owner acceptance remains pending.
+
+## Second trial update (2026-12-18)
+
+PR #21 and #23 are merged; latest main CI [50277092466](https://github.com/valuetodays/envshelf/actions/runs/50277092466) passed. Owner approved UI-003–UI-019 as one implementation batch; see [second trial task](phase-06-trial-polish.md). Its two-environment limit supersedes the earlier 2–8 bound, without limiting the number of stored environments. No formal owner acceptance yet.

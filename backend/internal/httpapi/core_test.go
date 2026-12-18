@@ -327,15 +327,15 @@ func TestEnvironmentCompare(t *testing.T) {
 		call("POST", item.path, item.body, 200)
 	}
 	path := "folders/1/compare"
-	body := `{"ids":[1,2,3]}`
+	body := `{"ids":[1,2]}`
 	result := call("POST", path, body, 200)
-	want := `[{"key":"A","ids":[1,2,3],"missing":false,"different":true},{"key":"B","ids":[4,5,6],"missing":false,"different":false},{"key":"C","ids":[7,0,0],"missing":true,"different":false},{"key":"c","ids":[0,8,0],"missing":true,"different":false}]`
+	want := `[{"key":"A","ids":[1,2],"missing":false,"different":true},{"key":"B","ids":[4,5],"missing":false,"different":false},{"key":"C","ids":[7,0],"missing":true,"different":false},{"key":"c","ids":[0,8],"missing":true,"different":false}]`
 	if result != want+"\n" {
 		t.Fatal("comparison metadata mismatch")
 	}
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='compare' AND target_id=1 AND affected=4 AND outcome='success'")
 	c.expect(3, "SELECT count(*) FROM collections WHERE revision>1")
-	for _, invalid := range []string{`{}`, `{"ids":[1]}`, `{"ids":[1,1]}`, `{"ids":[0,2]}`, `{"ids":[1,2,3,4,5,6,7,8,9]}`, `{"ids":[1,2],"ids":[1,2]}`} {
+	for _, invalid := range []string{`{}`, `{"ids":[1]}`, `{"ids":[1,2,3]}`, `{"ids":[1,1]}`, `{"ids":[0,2]}`, `{"ids":[1,2,3,4,5,6,7,8,9]}`, `{"ids":[1,2],"ids":[1,2]}`} {
 		call("POST", path, invalid, 400)
 	}
 	call("POST", path+"?limit=1", body, 400)
@@ -353,4 +353,8 @@ func TestEnvironmentCompare(t *testing.T) {
 	}
 	c.exec("UPDATE variables SET envelope=? WHERE id=2", original)
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='compare' AND outcome='success'")
+	reverse := call("POST", path, `{"ids":[3,1]}`, 200)
+	if reverse != `[{"key":"A","ids":[3,1],"missing":false,"different":false},{"key":"B","ids":[6,4],"missing":false,"different":false},{"key":"C","ids":[0,7],"missing":true,"different":false}]`+"\n" {
+		t.Fatal("reversed comparison metadata mismatch")
+	}
 }
