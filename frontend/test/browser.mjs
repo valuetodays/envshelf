@@ -210,8 +210,7 @@ try {
     await submit(action, action === 'Rename' ? ['third'] : [])
   }
   await visible('third')
-  // Settings mounts several authenticated readers after user edits. Wait for
-  // the logout response itself rather than treating a short DOM timeout as a
+  // Wait for the actual logout response rather than treating a short DOM timeout as a
   // product failure while the HTTP request still has its full deadline.
   const logoutResponse = page.waitForResponse(response =>
     response.request().method() === 'POST' &&
@@ -281,6 +280,7 @@ try {
   await accessTokens(page, lan, () => login('owner', password))
   await login('owner', password)
   await click('Settings')
+  await click('Activity Log')
   const activity = page.locator('.activity-log')
   await activity.getByRole('heading', { name: 'Activity Log', exact: true }).waitFor()
   await activity.locator('tbody tr').first().waitFor()

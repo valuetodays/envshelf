@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
 import { request } from './api'
+import { writeClipboard } from './clipboard'
 
 type Status = 'active' | 'expired' | 'revoked'
 type TokenMetadata = {
@@ -46,6 +47,8 @@ const selectedIds = ref<number[]>([])
 const secret = ref('')
 const copyState = ref<'idle' | 'success' | 'failure'>('idle')
 const commandCopy = ref<'idle' | 'success' | 'failure'>('idle')
+let secretCopySequence = 0
+let commandCopySequence = 0
 const listSequence = ref(0)
 const resourceSequence = ref(0)
 const origin = window.location.origin
@@ -191,12 +194,15 @@ function clearEditor() {
 }
 
 function clearSecret() {
+  secretCopySequence++
   secret.value = ''
   copyState.value = 'idle'
   secretDialog.value?.close()
 }
 
 function clearDetail() {
+  commandCopySequence++
+  commandCopy.value = 'idle'
   detailDialog.value?.close()
   detail.value = undefined
 }
@@ -245,6 +251,8 @@ async function openCreate() {
 }
 
 async function openDetail(id: number) {
+  commandCopySequence++
+  commandCopy.value = 'idle'
   busy.value = true
   error.value = ''
   try {
@@ -275,7 +283,7 @@ async function openEdit() {
     expiryChoice.value = 'custom'
     customExpiry.value = localDateTime(detail.value.expiresAt)
   }
-  detailDialog.value?.close()
+  clearDetail()
   editorDialog.value?.showModal()
 }
 
@@ -411,20 +419,38 @@ async function deleteToken() {
 }
 
 async function copySecret() {
+  if (!secret.value || !secretDialog.value?.open) {
+    return
+  }
+  const sequence = ++secretCopySequence
+  copyState.value = 'idle'
   try {
-    await navigator.clipboard.writeText(secret.value)
-    copyState.value = 'success'
+    await writeClipboard(secret.value)
+    if (sequence === secretCopySequence && secretDialog.value?.open) {
+      copyState.value = 'success'
+    }
   } catch {
-    copyState.value = 'failure'
+    if (sequence === secretCopySequence && secretDialog.value?.open) {
+      copyState.value = 'failure'
+    }
   }
 }
 
 async function copyCommand(id: number) {
+  if (!detail.value?.collectionIds.includes(id) || !detailDialog.value?.open) {
+    return
+  }
+  const sequence = ++commandCopySequence
+  commandCopy.value = 'idle'
   try {
-    await navigator.clipboard.writeText(exportCommand(id))
-    commandCopy.value = 'success'
+    await writeClipboard(exportCommand(id))
+    if (sequence === commandCopySequence && detailDialog.value?.open) {
+      commandCopy.value = 'success'
+    }
   } catch {
-    commandCopy.value = 'failure'
+    if (sequence === commandCopySequence && detailDialog.value?.open) {
+      commandCopy.value = 'failure'
+    }
   }
 }
 
@@ -470,7 +496,7 @@ onBeforeUnmount(() => {
   resourceSequence.value++
   clearSecret()
   editorDialog.value?.close()
-  detailDialog.value?.close()
+  clearDetail()
 })
 </script>
 

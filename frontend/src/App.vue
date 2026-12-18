@@ -11,7 +11,8 @@ import ActivityLog from './ActivityLog.vue'
 import version from '../../backend/internal/webui/version.txt?raw'
 import { request, type User } from './api'
 
-type Page = 'overview' | 'settings' | 'account'
+type Page = 'overview' | 'settings'
+type SettingsPage = 'users' | 'tokens' | 'security' | 'activity' | 'account'
 type Action = 'create' | 'rename' | 'reset' | 'enable' | 'disable' | 'remove' | 'changeName' | 'changePassword'
 const { t, te } = useI18n()
 const { theme, toggleTheme } = useTheme()
@@ -33,6 +34,14 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 const status = ref<'checking' | 'online' | 'offline'>('checking')
 const colors = { checking: 'default', online: 'success', offline: 'error' } as const
 const page = ref<Page>('overview')
+const settingsPage = ref<SettingsPage>('users')
+const settingsTabs = [
+  { id: 'users', label: 'users' },
+  { id: 'tokens', label: 'tokens.title' },
+  { id: 'security', label: 'security.title' },
+  { id: 'activity', label: 'activity.title' },
+  { id: 'account', label: 'account' },
+] as const
 const me = ref<User>()
 const users = ref<User[]>([])
 const busy = ref(false)
@@ -104,6 +113,7 @@ function signedOut() {
   me.value = undefined
   users.value = []
   page.value = 'overview'
+  settingsPage.value = 'users'
 }
 
 async function run(task: () => Promise<void>) {
@@ -155,6 +165,21 @@ function navigate(next: Page) {
   run(async () => {
     page.value = next
     if (next === 'settings') {
+      settingsPage.value = 'users'
+      await list()
+    } else {
+      me.value = await request<User>('auth/me')
+    }
+  })
+}
+
+function navigateSettings(next: SettingsPage) {
+  if (next === settingsPage.value) {
+    return
+  }
+  run(async () => {
+    settingsPage.value = next
+    if (next === 'users') {
       await list()
     } else {
       me.value = await request<User>('auth/me')
@@ -213,7 +238,7 @@ function save() {
         break
     }
     close()
-    if (page.value === 'settings') {
+    if (page.value === 'settings' && settingsPage.value === 'users') {
       await list()
     }
     message.value = t('saved')
@@ -230,11 +255,11 @@ onMounted(() => {
 
 <template>
   <NConfigProvider :theme="theme === 'dark' ? darkTheme : null" :theme-overrides="themeOverrides">
-  <main :class="me ? ['app-shell', { 'workspace-shell': page === 'overview' }] : 'compact'" :aria-busy="busy">
+  <main :class="me ? ['app-shell', { 'workspace-shell': page === 'overview', 'settings-shell': page === 'settings' }] : 'compact'" :aria-busy="busy">
     <header class="app-header">
       <div class="brand"><span class="logo"><Layers :size="20" /></span>{{ t('name') }}</div>
       <nav v-if="me" :aria-label="t('navigation')">
-        <button v-for="tab in (['overview', 'settings', 'account'] as const)" :key="tab"
+        <button v-for="tab in (['overview', 'settings'] as const)" :key="tab"
           :aria-current="tab === page ? 'page' : undefined" :disabled="busy" @click="navigate(tab)">
           {{ t(tab) }}
         </button>
@@ -265,37 +290,48 @@ onMounted(() => {
         <h1 class="sr-only">{{ t('overview') }}</h1>
         <Workspace v-if="!busy" @expired="expired" />
       </template>
-      <template v-else-if="page === 'account'">
-        <h1>{{ me.username }}</h1>
-        <div class="actions">
-          <NButton :disabled="busy" @click="edit('changeName')">{{ t('changeName') }}</NButton>
-          <NButton :disabled="busy" @click="edit('changePassword')">{{ t('changePassword') }}</NButton>
-        </div>
-      </template>
-      <template v-else>
-        <div class="row">
-          <h1>{{ t('users') }}</h1>
-          <NButton type="primary" :disabled="busy" @click="edit('create')"><Plus />{{ t('create') }}</NButton>
-        </div>
-        <p v-if="busy && !users.length" role="status">{{ t('loading') }}</p>
-        <p v-else-if="!users.length && !error">{{ t('empty') }}</p>
-        <article v-for="u in users" :key="u.id" class="row">
-          <div class="identity">
-            <strong>{{ u.username }}</strong>
-            <NTag size="small" :type="u.enabled ? 'success' : 'default'">{{ t(u.enabled ? 'active' : 'disabled') }}</NTag>
-            <span v-if="u.id === 1"><ShieldCheck />{{ t('protected') }}</span>
-            <span v-if="u.id === me.id">{{ t('self') }}</span>
+      <div v-else class="settings-layout">
+        <nav class="settings-nav" :aria-label="t('settingsNavigation')">
+          <button v-for="tab in settingsTabs" :key="tab.id"
+            :aria-current="tab.id === settingsPage ? 'page' : undefined" :disabled="busy"
+            @click="navigateSettings(tab.id)">{{ t(tab.label) }}</button>
+        </nav>
+        <section class="settings-content" :data-settings-page="settingsPage">
+          <div v-if="settingsPage === 'users'" class="users-settings">
+            <div class="row">
+              <h1>{{ t('users') }}</h1>
+              <NButton type="primary" :disabled="busy" @click="edit('create')"><Plus />{{ t('create') }}</NButton>
+            </div>
+            <p v-if="busy && !users.length" role="status">{{ t('loading') }}</p>
+            <p v-else-if="!users.length && !error">{{ t('empty') }}</p>
+            <article v-for="u in users" :key="u.id" class="row">
+              <div class="identity">
+                <strong>{{ u.username }}</strong>
+                <NTag size="small" :type="u.enabled ? 'success' : 'default'">{{ t(u.enabled ? 'active' : 'disabled') }}</NTag>
+                <span v-if="u.id === 1"><ShieldCheck />{{ t('protected') }}</span>
+                <span v-if="u.id === me.id">{{ t('self') }}</span>
+              </div>
+              <div v-if="u.id !== 1 && u.id !== me.id" class="actions">
+                <NButton v-for="item in (['rename','reset', u.enabled ? 'disable' : 'enable','remove'] as const)"
+                  :key="item" :disabled="busy" :type="item === 'remove' ? 'error' : 'default'"
+                  size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
+              </div>
+            </article>
           </div>
-          <div v-if="u.id !== 1 && u.id !== me.id" class="actions">
-            <NButton v-for="item in (['rename','reset', u.enabled ? 'disable' : 'enable','remove'] as const)"
-              :key="item" :disabled="busy" :type="item === 'remove' ? 'error' : 'default'"
-              size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
+          <p v-else-if="busy" role="status">{{ t('loading') }}</p>
+          <div v-else-if="settingsPage === 'account'" class="account-settings">
+            <h1>{{ t('account') }}</h1>
+            <p>{{ me.username }}</p>
+            <div class="actions">
+              <NButton :disabled="busy" @click="edit('changeName')">{{ t('changeName') }}</NButton>
+              <NButton :disabled="busy" @click="edit('changePassword')">{{ t('changePassword') }}</NButton>
+            </div>
           </div>
-        </article>
-        <AccessTokens v-if="!busy" @expired="expired" />
-        <SecuritySettings v-if="!busy" @expired="expired" />
-        <ActivityLog v-if="!busy" @expired="expired" />
-      </template>
+          <AccessTokens v-else-if="settingsPage === 'tokens'" @expired="expired" />
+          <SecuritySettings v-else-if="settingsPage === 'security'" @expired="expired" />
+          <ActivityLog v-else-if="settingsPage === 'activity'" @expired="expired" />
+        </section>
+      </div>
     </template>
     </div>
     <footer class="app-footer">

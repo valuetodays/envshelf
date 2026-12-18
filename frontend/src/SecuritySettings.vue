@@ -134,7 +134,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-.security-settings { margin-top: 24px; }
+.security-settings { max-width: 760px; }
 .security-toggle { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .security-toggle input { width: auto; }
 .security-rule label { flex: 1; }

@@ -3,7 +3,65 @@ import assert from 'node:assert/strict'
 export async function accessTokens(page, lan, loginOwner) {
   const nav = page.getByRole('button', { name: 'Settings', exact: true })
   await nav.click()
+  await page.getByRole('button', { name: 'Access Tokens', exact: true }).click()
   const section = page.locator('.token-management')
+  const failureText = 'Could not copy to the clipboard. Check browser clipboard permissions or use a secure connection.'
+  async function verifyCopy(dialog, action, expected) {
+    const success = dialog.getByText('Copied to clipboard.', { exact: true })
+    const failure = dialog.getByText(failureText, { exact: true })
+    await action.click()
+    await success.or(failure).waitFor()
+    if (await success.isVisible()) {
+      let copied
+      if (lan) {
+        await dialog.evaluate(el => {
+          const probe = document.createElement('textarea')
+          probe.className = 'clipboard-probe'
+          el.appendChild(probe)
+        })
+        const probe = dialog.locator('.clipboard-probe')
+        try {
+          await probe.focus()
+          await probe.press('ControlOrMeta+v')
+          copied = await probe.inputValue()
+        } finally {
+          await probe.evaluate(el => el.remove())
+        }
+      } else {
+        copied = await page.evaluate(() => navigator.clipboard.readText())
+      }
+      assert.ok(copied.replace(/\r\n/g, '\n') === expected, 'Clipboard contents differ')
+    } else {
+      assert.ok(lan, 'Loopback clipboard must succeed')
+      console.log('LAN token/command clipboard denied; explicit failure verified')
+    }
+    const textareas = await dialog.locator('textarea').count()
+    await page.evaluate(() => {
+      if (navigator.clipboard) {
+        window.restoreTokenCopy = navigator.clipboard.writeText
+        navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError') }
+      } else {
+        window.restoreTokenCopy = document.execCommand
+        document.execCommand = () => false
+      }
+    })
+    try {
+      await action.click()
+      await failure.waitFor()
+      assert.equal(await success.count(), 0)
+      assert.equal(await dialog.locator('textarea').count(), textareas)
+      assert.equal(await page.getByRole('dialog').count(), 1)
+    } finally {
+      await page.evaluate(() => {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText = window.restoreTokenCopy
+        } else {
+          document.execCommand = window.restoreTokenCopy
+        }
+        delete window.restoreTokenCopy
+      })
+    }
+  }
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
 
   const collections = await page.evaluate(async () => {
@@ -70,16 +128,7 @@ export async function accessTokens(page, lan, loginOwner) {
   if (!lan) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   }
-  await dialog.getByRole('button', { name: 'Copy token', exact: true }).click()
-  if (lan) {
-    await Promise.race([
-      dialog.getByText('Copied to clipboard.', { exact: true }).waitFor(),
-      dialog.getByText('Clipboard access failed. Select and copy the text manually.', { exact: true }).waitFor(),
-    ])
-  } else {
-    await dialog.getByText('Copied to clipboard.', { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), secret)
-  }
+  await verifyCopy(dialog, dialog.getByRole('button', { name: 'Copy token', exact: true }), secret)
   await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
   await page.locator('[data-testid="token-secret-dialog"]').waitFor({ state: 'hidden' })
   assert.equal(await page.locator('[data-testid="token-secret-dialog"] textarea').inputValue(), '')
@@ -98,13 +147,8 @@ export async function accessTokens(page, lan, loginOwner) {
   assert.ok(command.includes('$ENV_TOKEN'))
   assert.ok(command.includes('/api/v1/collections/' + collection.id + '/export'))
   assert.ok(command.includes(new URL(page.url()).origin))
-  if (!lan) {
-    await dialog.getByRole('button', { name: 'Copy command', exact: true }).first().click()
-    await dialog.getByText('Copied to clipboard.', { exact: true }).waitFor()
-    const copied = await page.evaluate(() => navigator.clipboard.readText())
-    assert.ok(copied.includes('$ENV_TOKEN'))
-    assert.ok(!copied.includes(secret))
-  }
+  assert.ok(!command.includes(secret))
+  await verifyCopy(dialog, dialog.getByRole('button', { name: 'Copy command', exact: true }).first(), command)
 
   const tokenID = await page.evaluate(async () => {
     const response = await fetch('/api/v1/tokens?limit=200&offset=0')
@@ -308,6 +352,7 @@ export async function accessTokens(page, lan, loginOwner) {
 
   await loginOwner()
   await nav.click()
+  await page.getByRole('button', { name: 'Access Tokens', exact: true }).click()
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')

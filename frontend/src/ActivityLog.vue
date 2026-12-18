@@ -161,7 +161,7 @@ onMounted(() => load(0))
 </template>
 
 <style scoped>
-.activity-log { display: block; margin-top: 24px; min-width: 0; max-width: 100%; padding: 16px; box-sizing: border-box; }
+.activity-log { display: block; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .activity-log p { margin-block: 8px; }
 .activity-log form { margin-block: 12px; }
 .activity-log label, .activity-log input, .activity-log select { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -169,7 +169,7 @@ onMounted(() => load(0))
 .activity-filters select { border: 1px solid var(--control-border); border-radius: 6px; padding: 10px; background: var(--surface); font: inherit; }
 .activity-scroll { overflow-x: auto; max-width: 100%; margin: 18px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 th { white-space: nowrap; }
 summary { cursor: pointer; }
 small { color: var(--muted); }

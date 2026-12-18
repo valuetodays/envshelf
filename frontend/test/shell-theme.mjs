@@ -180,12 +180,49 @@ export async function shellTheme(browser, origin, password, lan) {
     await button('Switch to light theme').click()
     await expectTheme('light')
     await button('Settings').click()
-    await page.locator('.security-settings form').waitFor()
-    await page.locator('.activity-log tbody tr').first().waitFor()
-    await snapshot('settings-light')
-    await button('Switch to dark theme').click()
-    await expectTheme('dark')
-    await snapshot('settings-dark')
+    const settingsNav = page.getByRole('navigation', { name: 'Settings navigation' })
+    const settingsViews = [
+      { id: 'users', label: 'Users', root: '.users-settings', ready: '.users-settings article', path: '/api/v1/users' },
+      { id: 'tokens', label: 'Access Tokens', root: '.token-management', ready: '.token-management article', path: '/api/v1/tokens' },
+      { id: 'security', label: 'Security', root: '.security-settings', ready: '.security-settings form', path: '/api/v1/settings/security/ip-whitelist' },
+      { id: 'activity', label: 'Activity Log', root: '.activity-log', ready: '.activity-log tbody tr', path: '/api/v1/activity' },
+      { id: 'account', label: 'My account', root: '.account-settings', ready: '.account-settings h1', path: '/api/v1/auth/me' },
+    ]
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') {
+        await button('Switch to dark theme').click()
+        await expectTheme('dark')
+      }
+      for (const view of settingsViews) {
+        const navButton = settingsNav.getByRole('button', { name: view.label, exact: true })
+        await page.waitForLoadState('networkidle')
+        requests.length = 0
+        page.on('request', track)
+        await navButton.click()
+        await page.locator(view.ready).first().waitFor()
+        await page.waitForLoadState('networkidle')
+        page.off('request', track)
+        assert.equal(await navButton.getAttribute('aria-current'), 'page')
+        assert.equal(await page.locator('.settings-content').getAttribute('data-settings-page'), view.id)
+        for (const other of settingsViews.filter(item => item.id !== view.id)) {
+          assert.equal(await page.locator(other.root).count(), 0, 'Inactive settings must not mount')
+          if (other.id !== 'account') {
+            assert.ok(!requests.includes(other.path), 'Inactive settings must not fetch')
+          }
+        }
+        for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
+          { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+          await page.setViewportSize(viewport)
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+          assert.ok(await page.locator('.settings-content').evaluate(el => el.clientWidth > 0 && el.clientHeight > 0))
+          if (viewport.width === 1440 || (viewport.width === 390 && view.id === 'activity')) {
+            await snapshot('settings-' + view.id + '-' + theme + '-' + viewport.width)
+          }
+        }
+        await page.setViewportSize({ width: 1440, height: 900 })
+      }
+    }
+    console.log('Independent settings views, request isolation, both themes and responsive geometry PASS')
     await button('Sign out').click()
     await button('Sign in').waitFor({ timeout: 20000 })
     await expectTheme('dark')

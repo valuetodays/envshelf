@@ -44,7 +44,7 @@ Usernames are case-sensitive, 3–32 ASCII letters, digits, dots, underscores or
 
 New passwords must contain 12–128 Unicode code points and fit within 256 UTF-8 bytes. Include at least one ASCII uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). Control characters and whitespace-only passwords are invalid. Special characters are recommended but optional. EnvShelf preserves spaces, case and Unicode spelling. Existing passwords still work for sign-in and account changes without a forced reset.
 
-All users can change their own credentials in **My account** with their current password. **Settings → Users** lets everyone manage other ordinary accounts. ID 1 is protected. If its password is lost, stop the service and use [offline recovery](docs/design/07-configuration.md#offline-password-recovery) with `envshelf user reset-password --id 1`.
+All users can change their own credentials in **Settings → My account** with their current password. **Settings → Users** lets everyone manage other ordinary accounts. ID 1 is protected. If its password is lost, stop the service and use [offline recovery](docs/design/07-configuration.md#offline-password-recovery) with `envshelf user reset-password --id 1`.
 
 ## Run locally
 
@@ -138,7 +138,7 @@ Files preserve a leading BOM, CRLF and Unicode. Paste preserves what the browser
 
 Choose **Apply import** after reviewing changes. A preview expires after 15 minutes or a server restart. Changes to collection variables require a fresh preview. If the result is unknown, inspect the refreshed collection before previewing and confirming again. There is no automatic retry. Close the dialog to discard the draft. This clears application references without guaranteeing physical memory erasure.
 
-See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Access Token management is implemented under Settings in P04.05; its independent [experiment](tools/exp-04.05/README.md) passed. Machine export is implemented in P04.06 via GET /api/v1/collections/{id}/export with a session or an explicitly granted Bearer token. See the [export verification report](docs/testing/phase-04-p04.06-report.md) and [confirmed export contract](docs/design/09-access-token-and-ip-whitelist-design.md#res-0405-06--export-endpoint-and-authorization). The activity viewer and backup/restore belong to Phase 05.
+See the [import API](docs/design/import.openapi.json), [engineering report](docs/testing/phase-04-p04.04-report.md) and [independent experiment](tools/exp-04.04/README.md). Access Token management is implemented under **Settings → Access Tokens** in P04.05; its independent [experiment](tools/exp-04.05/README.md) passed. Machine export is implemented in P04.06 via GET /api/v1/collections/{id}/export with a session or an explicitly granted Bearer token. See the [export verification report](docs/testing/phase-04-p04.06-report.md) and [confirmed export contract](docs/design/09-access-token-and-ip-whitelist-design.md#res-0405-06--export-endpoint-and-authorization). The activity viewer and backup/restore belong to Phase 05.
 
 ### IP whitelist (P04.07)
 
