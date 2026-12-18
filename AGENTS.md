@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Evidence consolidation (2026-12-18):** [AC06 report](docs/testing/phase-06-report.md) records seven scoped PASS and six partial evidence rows. Owner-accepted trial remains accepted. Complete targeted remaining checks or obtain explicit disposition of limitations; no blanket AC06 PASS. [Phase 07 resource proposal](docs/tasks/phase-07-resource-proposal.md) is planning only, not authorization to execute. Preserve AC04/P04.08 obligations and no release.
+
 **Latest trial disposition (2026-12-18):** Owner accepted UI-003–UI-019 after PR #24 merged and main CI passed 4/4. See [trial acceptance](docs/testing/phase-06-trial-polish-acceptance.md). Do not reopen the accepted batch without a defect or new owner request. Complete the AC06 evidence consolidation before formal gate closure; Phase 07 remains unauthorized and AC04/P04.08 open.
 
 Current owner instruction: follow the [Phase 06 UI task](docs/tasks/phase-06-ui-polish.md) and [confirmed D06-01–06](docs/design/06-ui-design.md#phase-06--owner-confirmed-design-2026-12-17). Establish the kickoff documentation before application changes. Direct ChatGPT engineering, no Codex; one consolidated final owner acceptance, with automated cumulative regression and both-theme browser coverage. Keep D01–D10, data formats, migrations, security and functional contracts unchanged. Dedicated P04.08 resource/load/stability work and optimization remain deferred to Phase 07; keep all unresolved AC04 obligations. No release or AC04 PASS without remaining evidence.

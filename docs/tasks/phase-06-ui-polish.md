@@ -55,3 +55,7 @@ The [second trial task](phase-06-trial-polish.md) records the owner's approved U
 ## Second trial disposition (2026-12-18)
 
 The owner accepted the completed UI-003–UI-019 batch after PR #24 merged and cumulative hosted checks passed. See [trial acceptance record](../testing/phase-06-trial-polish-acceptance.md). Do not infer individual manual outcomes or close the full AC06 matrix from the batch acceptance alone. Next gate: consolidate evidence and outstanding limitations, then seek explicit authorization for Phase 07; AC04 remains open.
+
+## Consolidated evidence disposition (2026-12-18)
+
+See [Phase 06 evidence report](../testing/phase-06-report.md): seven scoped PASS rows, six partial; final archive verified and main job evidence rechecked. Owner trial acceptance remains unchanged. No automatic waiver or AC06 closure. [Phase 07 proposed plan](phase-07-resource-proposal.md) is discussion only.
