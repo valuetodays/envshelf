@@ -149,6 +149,21 @@ export async function accessTokens(page, lan, loginOwner) {
   assert.ok(command.includes(new URL(page.url()).origin))
   assert.ok(!command.includes(secret))
   await verifyCopy(dialog, dialog.getByRole('button', { name: 'Copy command', exact: true }).first(), command)
+  const detailHeader = dialog.locator('.token-detail-header')
+  assert.equal(await detailHeader.getByRole('heading', { name: 'browser-token', exact: true }).count(), 1)
+  await detailHeader.getByText('Active', { exact: true }).waitFor()
+  const closeDetails = detailHeader.getByRole('button', { name: 'Close token details' })
+  await dialog.evaluate(el => { el.scrollTop = el.scrollHeight })
+  assert.ok(await closeDetails.evaluate(el => {
+    const dialog = el.closest('dialog').getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    return rect.top >= dialog.top && rect.bottom <= dialog.bottom
+  }), 'Close control must remain in view while scrolling')
+  await closeDetails.click()
+  await page.locator('[data-testid="token-detail-dialog"]').waitFor({ state: 'hidden' })
+  await row.getByRole('button', { name: 'View', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('heading', { name: 'browser-token', exact: true }).waitFor()
 
   const tokenID = await page.evaluate(async () => {
     const response = await fetch('/api/v1/tokens?limit=200&offset=0')
@@ -238,6 +253,9 @@ export async function accessTokens(page, lan, loginOwner) {
   const revokedRow = section.locator('article').filter({ hasText: 'revoked-renamed' })
   await revokedRow.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
+  await dialog.getByText('Revoked', { exact: true }).waitFor()
+  page.once('dialog', prompt => prompt.dismiss())
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await dialog.getByText('Revoked', { exact: true }).waitFor()
   page.once('dialog', prompt => prompt.accept())
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()

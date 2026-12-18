@@ -139,6 +139,21 @@ dialog.token-dialog {
   max-height: 86vh;
   overflow: auto;
 }
+.token-detail-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface);
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.token-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.token-detail-title h2 { min-width: 0; overflow-wrap: anywhere; }
+.token-detail-header > .n-button { flex: none; }
 .token-dialog form { gap: 16px; }
 .token-dialog fieldset {
   display: grid;

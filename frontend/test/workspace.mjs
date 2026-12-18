@@ -44,6 +44,12 @@ export async function workspace(page, lan, paste, signIn, restart) {
       console.log('LAN clipboard denied for ' + action + '; nonmodal failure verified')
     }
   }
+  const confirmExport = async action => {
+    await click(action)
+    await dialog.getByRole('heading', { name: action === 'Copy all' ? 'Confirm clipboard export' : 'Confirm dotenv download' }).waitFor()
+    await click('Confirm export', dialog)
+    await dialog.waitFor({ state: 'hidden' })
+  }
   const save = async (action = 'Save') => {
     await click(action, dialog)
     await dialog.waitFor({ state: 'hidden' })
@@ -76,8 +82,23 @@ export async function workspace(page, lan, paste, signIn, restart) {
   })
 
   await root.getByText('No variables yet.').waitFor()
+  let exportRequests = 0
+  const countExport = req => {
+    if (req.url().endsWith('/export')) {
+      exportRequests++
+    }
+  }
+  page.on('request', countExport)
+  for (const action of ['Download dotenv', 'Copy all']) {
+    await click(action)
+    await dialog.getByRole('button', { name: 'Confirm export' }).waitFor()
+    await click('Cancel', dialog)
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(exportRequests, 0, 'Cancelled export must not fetch plaintext')
+  }
+  page.off('request', countExport)
   const emptyDownload = page.waitForEvent('download')
-  await click('Download dotenv')
+  await confirmExport('Download dotenv')
   assert.equal((await readFile(await (await emptyDownload).path())).length, 0)
   await click('Add variable')
   await dialog.locator('input').fill('EXPORT_TEST')
@@ -85,7 +106,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await save()
   const download = page.waitForEvent('download')
   const apiResponse = page.waitForResponse(r => r.url().endsWith('/export'))
-  await click('Download dotenv')
+  await confirmExport('Download dotenv')
   const saved = await download
   const apiBytes = await (await apiResponse).body()
   assert.ok(/^collection-[1-9][0-9]*\.env$/.test(saved.suggestedFilename()))
@@ -94,7 +115,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   if (!lan) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   }
-  await click('Copy all')
+  await confirmExport('Copy all')
   await verifyCopy('Copy all', 'EXPORT_TEST=中文\n', 'Copied dotenv. Clipboard line endings may vary by platform.')
   // Explicit clipboard denial must not turn a valid export into false success.
   await page.evaluate(() => {
@@ -107,7 +128,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
     }
   })
   const deniedExport = page.waitForResponse(r => r.url().endsWith('/export'))
-  await click('Copy all')
+  await confirmExport('Copy all')
   assert.equal((await deniedExport).status(), 200)
   await failure.waitFor()
   assert.equal(await dialog.isVisible(), false)
@@ -142,7 +163,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   if (!lan) {
     await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-rejected-export'))
   }
-  await click('Copy all')
+  await confirmExport('Copy all')
   await root.getByRole('alert').filter({ hasText: 'Export rejected.' }).waitFor()
   const exportDiagnostics = root.getByRole('region', { name: 'Export diagnostics' })
   await exportDiagnostics.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
@@ -155,7 +176,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   let unexpectedDownload = false
   const downloaded = () => { unexpectedDownload = true }
   page.on('download', downloaded)
-  await click('Download dotenv')
+  await confirmExport('Download dotenv')
   assert.equal((await rejectedDownload).status(), 422)
   await exportDiagnostics.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
   assert.equal(unexpectedDownload, false)
@@ -315,6 +336,14 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Move or rename')
   await dialog.locator('select').selectOption({ label: 'Group' })
   await save()
+  await click('Delete environment')
+  await dialog.getByText(/1 environments and 1 variables/).waitFor()
+  await click('Cancel', dialog)
+  await masked()
+  await click('Delete project')
+  await dialog.getByText(/2 environments and 2 variables/).waitFor()
+  await click('Cancel', dialog)
+  await masked()
   await click('Delete project')
   await dialog.getByText(/2 environments and 2 variables/).waitFor()
   await save('Delete')

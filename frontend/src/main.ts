@@ -116,6 +116,7 @@ const i18n = createI18n({
       },
       tokens: {
         title: 'Access Tokens',
+        closeDetail: 'Close token details',
         description: 'Manage environment-scoped credentials for machine exports.',
         create: 'Create token',
         createTitle: 'Create access token',

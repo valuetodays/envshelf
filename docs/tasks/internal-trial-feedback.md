@@ -4,10 +4,11 @@ Baseline: PR #19 merged into main, push and PR CI 8/8, [main CI](https://github.
 
 | ID | Owner feedback | Priority | Disposition |
 | --- | --- | --- | --- |
-| UI-001 | Token detail status beside the name; top-right close, visible while scrolling. | P2 | Queued |
-| SEC-001 | Owner expected IP restrictions per Access Token rather than only global. | P1 | Clarify policy before implementation; retain existing global policy. |
+| UI-001 | Token detail status beside the name; top-right close, visible while scrolling. | P2 | Authorized in follow-up |
+| SEC-001 | Owner expected IP restrictions per Access Token rather than only global. | P1 | Owner approved independent per-token policy; see [SEC-001 #22](https://github.com/valuetodays/envshelf/issues/22). Pending implementation after integration. |
 | FEAT-001 | Compare exact Key/Value differences across environments. | P0 | Authorized with UI-002 |
 | UI-002 | Projects on left, environments on right; multiple environments side by side. | P0 | Authorized with FEAT-001 |
+| SAFE-001 | Explicit confirmation before plaintext Web export and destructive deletion. | P1 | Authorized in follow-up |
 
 ## First increment: Project and environment comparison
 
@@ -15,4 +16,12 @@ Keep physical Folder -> Collection -> Variable, single level, schema 004, stable
 
 Regression: distinct/missing/empty/equal keys and exact comparison; unauthorized, invalid or cross-project requests; ciphertext integrity failure; audit without plaintext; existing CRUD, token grants, dotenv, security tests; both themes and narrow viewport. No production release or resource gate closure.
 
-Next: Token IP whitelist design (requires explicit scope/combination confirmation); token detail UI polish. No change of existing global IP policy in this increment.
+Next: Token IP whitelist design scope confirmed separately in #22 (default off; global AND token when both enabled). No change of existing global IP policy in this increment. Token detail UI polish and export confirmation are in the follow-up below.
+
+## Follow-up: UI-001 and SAFE-001
+
+Sticky Token detail header: status next to name, accessible top-right close button; preserve existing bottom actions, one-time secret behavior and keyboard close. Require confirmation after choosing Download dotenv or Copy All, before any export request; name the target and warn that output is plaintext. Cancel performs no export. Existing destructive user/project/environment/variable and token deletion confirmation stays mandatory; do not stack duplicate prompts. Existing import replacement and revoke confirmation remain intact. Machine curl/API export stays noninteractive, and copying a token or command (not actual dotenv export) is unchanged. Tests cover cancellation, actual download/copy, and sticky close. No backend or schema change.
+
+## Integration evidence
+
+PR #20 merged; [main CI 50260140072](https://github.com/valuetodays/envshelf/actions/runs/50260140072) passed 4/4. PR #21 stacked [push CI 50256144756](https://github.com/valuetodays/envshelf/actions/runs/50256144756) and [PR CI 50256151745](https://github.com/valuetodays/envshelf/actions/runs/50256151745) passed 4/4 each. Browser interaction regressions passed; dedicated token-detail/confirmation screenshots are not present. PR #21 retargeted to main; new-base CI and post-merge main CI remain required. Owner acceptance remains pending.

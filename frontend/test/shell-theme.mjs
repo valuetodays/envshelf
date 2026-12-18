@@ -187,6 +187,7 @@ export async function shellTheme(browser, origin, password, lan) {
       assert.equal(await page.locator('.workspace tbody tr').count(), beforeCount)
       const exportFailure = page.waitForResponse(r => r.url().endsWith('/export'))
       await button('Copy all').click()
+      await button('Confirm export').click()
       assert.equal((await exportFailure).status(), 422)
       const exportDiagnostics = page.getByRole('region', { name: 'Export diagnostics' })
       await exportDiagnostics.locator('li').filter({ hasText: 'CR_EXPORT: CR' }).waitFor()
