@@ -305,3 +305,52 @@ func TestCoreQuotaAndConcurrency(t *testing.T) {
 	c.expect(1, "SELECT revision FROM collections WHERE id=2")
 	c.call("POST", "collections/2/reveal", "", s, 200)
 }
+
+func TestEnvironmentCompare(t *testing.T) {
+	c, session := setupCore(t)
+	call := func(method, path, body string, status int) string {
+		t.Helper()
+		return c.call(method, path, body, session, status).Body.String()
+	}
+	call("POST", "folders/1/collections", `{"name":"test"}`, 200)
+	call("POST", "folders/1/collections", `{"name":"prod"}`, 200)
+	for _, item := range []struct{ path, body string }{
+		{vars, `{"key":"A","value":"secret-marker\r\n"}`},
+		{"collections/2/variables", `{"key":"A","value":"secret-marker\n"}`},
+		{"collections/3/variables", `{"key":"A","value":"secret-marker\r\n"}`},
+		{vars, `{"key":"B","value":""}`},
+		{"collections/2/variables", `{"key":"B","value":""}`},
+		{"collections/3/variables", `{"key":"B","value":""}`},
+		{vars, `{"key":"C","value":""}`},
+		{"collections/2/variables", `{"key":"c","value":""}`},
+	} {
+		call("POST", item.path, item.body, 200)
+	}
+	path := "folders/1/compare"
+	body := `{"ids":[1,2,3]}`
+	result := call("POST", path, body, 200)
+	want := `[{"key":"A","ids":[1,2,3],"missing":false,"different":true},{"key":"B","ids":[4,5,6],"missing":false,"different":false},{"key":"C","ids":[7,0,0],"missing":true,"different":false},{"key":"c","ids":[0,8,0],"missing":true,"different":false}]`
+	if result != want+"\n" {
+		t.Fatal("comparison metadata mismatch")
+	}
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='compare' AND target_id=1 AND affected=4 AND outcome='success'")
+	c.expect(3, "SELECT count(*) FROM collections WHERE revision>1")
+	for _, invalid := range []string{`{}`, `{"ids":[1]}`, `{"ids":[1,1]}`, `{"ids":[0,2]}`, `{"ids":[1,2,3,4,5,6,7,8,9]}`, `{"ids":[1,2],"ids":[1,2]}`} {
+		call("POST", path, invalid, 400)
+	}
+	call("POST", path+"?limit=1", body, 400)
+	call("POST", "folders", `{"name":"other"}`, 200)
+	call("POST", "folders/2/collections", `{"name":"other"}`, 200)
+	call("POST", path, `{"ids":[1,4]}`, 404)
+	call("POST", path, `{"ids":[1,999]}`, 404)
+	c.call("POST", path, body, nil, 401)
+	original := c.blob(2)
+	tampered := bytes.Clone(original)
+	tampered[len(tampered)-1] ^= 1
+	c.exec("UPDATE variables SET envelope=? WHERE id=2", tampered)
+	if strings.Contains(call("POST", path, body, 500), "secret-marker") {
+		t.Fatal("comparison disclosed plaintext on failure")
+	}
+	c.exec("UPDATE variables SET envelope=? WHERE id=2", original)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='compare' AND outcome='success'")
+}

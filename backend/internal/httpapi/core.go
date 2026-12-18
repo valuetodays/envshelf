@@ -96,6 +96,7 @@ var operations = map[string]string{
 	"DELETE folders/{id}":                         "collectionCount variableCount",
 	"GET folders/{id}/collections":                "",
 	"POST folders/{id}/collections":               "name",
+	"POST folders/{id}/compare":                   "ids",
 	"PATCH collections/{id}":                      "name folderId",
 	"DELETE collections/{id}":                     "variableCount",
 	"POST collections/{id}/copy":                  "folderId name",
@@ -111,6 +112,9 @@ func business(s *auth.Service, c *crypto.Cipher, op string) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, token string) (any, error) {
 		id := userID(r)
 		if strings.Contains(op, "{id}") && (id == 0 || r.URL.RawPath != "") {
+			return nil, auth.ErrInvalid
+		}
+		if op == "POST folders/{id}/compare" && r.URL.RawQuery != "" {
 			return nil, auth.ErrInvalid
 		}
 		var in input
@@ -138,6 +142,8 @@ func business(s *auth.Service, c *crypto.Cipher, op string) endpoint {
 					return nil, t.Delete(kind, id, in.collections, in.variables)
 				case "GET folders/{id}/collections":
 					return t.Collections(id, limit, offset)
+				case "POST folders/{id}/compare":
+					return t.Compare(id, in.ids)
 				case "POST folders/{id}/collections":
 					return t.NewCollection(id, in.name, 0)
 				case "PATCH collections/{id}":

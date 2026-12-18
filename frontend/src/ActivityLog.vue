@@ -29,7 +29,7 @@ const blank = () => ({ from: '', until: '', actorType: '', actorName: '', actorI
 const draft = ref(blank())
 const applied = ref(blank())
 const actors = ['user', 'access_token', 'system', 'operator', 'anonymous', 'unknown']
-const actions = ['initialize', 'recover', 'login', 'logout', 'create', 'rename', 'edit', 'move', 'copy', 'delete', 'enable', 'disable', 'rename_and_enable', 'rename_and_disable', 'change_username', 'change_password', 'reset_password', 'reset', 'bulk_delete', 'fetch_reveal', 'fetch_copy', 'fetch_edit', 'reveal_all', 'operation_failed', 'database.restore', 'collection.import', 'collection.export', 'access_token.create', 'access_token.update', 'access_token.revoke', 'access_token.delete', 'security.ip_whitelist.update', 'security.ip_whitelist.recover']
+const actions = ['initialize', 'recover', 'login', 'logout', 'create', 'rename', 'edit', 'move', 'copy', 'delete', 'enable', 'disable', 'rename_and_enable', 'rename_and_disable', 'change_username', 'change_password', 'reset_password', 'reset', 'bulk_delete', 'fetch_reveal', 'fetch_copy', 'fetch_edit', 'reveal_all', 'compare', 'operation_failed', 'database.restore', 'collection.import', 'collection.export', 'access_token.create', 'access_token.update', 'access_token.revoke', 'access_token.delete', 'security.ip_whitelist.update', 'security.ip_whitelist.recover']
 const busy = ref(false)
 const error = ref('')
 const result = ref<Page>()

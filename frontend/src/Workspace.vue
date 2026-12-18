@@ -13,6 +13,7 @@ interface Folder extends Item { collectionCount: number }
 interface Collection extends Item { folderId: number; revision: number }
 interface Variable { id: number; key: string; remark: string }
 interface Secret { id: number; value: string }
+interface ComparisonRow { key: string; ids: number[]; missing: boolean; different: boolean }
 type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
   | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk'
 
@@ -39,6 +40,13 @@ const rows = ref<Variable[]>([])
 const activeFolder = ref<Folder>()
 const activeCollection = ref<Collection>()
 const filter = ref('')
+const comparing = ref(false)
+const compareIds = ref<number[]>([])
+const comparison = ref<ComparisonRow[]>()
+const differencesOnly = ref(false)
+const compareEnvironments = computed(() => collections.value.filter(c => compareIds.value.includes(c.id)))
+const visibleComparison = computed(() => (comparison.value ?? []).filter(r =>
+  r.key.toLowerCase().includes(filter.value.toLowerCase()) && (!differencesOnly.value || r.missing || r.different)))
 const selected = ref<number[]>([])
 const visible = computed(() => rows.value.filter(v => v.key.toLowerCase().includes(filter.value.toLowerCase())))
 watch(filter, () => { selected.value = [] })
@@ -123,6 +131,10 @@ async function pages<T>(path: string, current: () => boolean) {
 
 function load(folderId = 0, collectionId = 0, saved = false) {
   close()
+  comparing.value = false
+  compareIds.value = []
+  comparison.value = undefined
+  differencesOnly.value = false
   selected.value = []
   filter.value = ''
   rows.value = []
@@ -150,6 +162,48 @@ function load(folderId = 0, collectionId = 0, saved = false) {
     }
   })
 }
+function startComparison() {
+  clear()
+  activeCollection.value = undefined
+  rows.value = []
+  selected.value = []
+  filter.value = ''
+  comparing.value = true
+  differencesOnly.value = false
+  compareIds.value = collections.value.slice(0, 8).map(c => c.id)
+  refreshComparison()
+}
+
+function changeComparison(id: number, event: Event) {
+  clear()
+  comparison.value = undefined
+  const checked = (event.target as HTMLInputElement).checked
+  if (checked && compareIds.value.length < 8) {
+    compareIds.value = [...compareIds.value, id]
+  } else if (!checked) {
+    compareIds.value = compareIds.value.filter(item => item !== id)
+  }
+}
+
+function refreshComparison() {
+  clear()
+  comparison.value = undefined
+  const folder = activeFolder.value
+  const ids = compareEnvironments.value.map(c => c.id)
+  if (!folder || ids.length < 2 || ids.length > 8) {
+    return
+  }
+  run(async current => {
+    const result = await request<ComparisonRow[]>('folders/' + folder.id + '/compare', 'POST', { ids })
+    if (current()) {
+      if (result.some(r => r.ids.length !== ids.length || r.ids.some(id => !Number.isSafeInteger(id) || id < 0))) {
+        throw new Error('internal_error')
+      }
+      comparison.value = result
+    }
+  })
+}
+
 onMounted(() => {
   window.addEventListener('pagehide', close)
   load()
@@ -336,15 +390,9 @@ function revealAll() {
           <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
             :aria-expanded="menu === 'folder'" :title="t('ws.folderActions')" @click="toggleMenu('folder')"><Ellipsis /></button>
         </div>
-        <div v-if="activeFolder?.id === f.id" class="children">
-          <div v-if="menu === 'folder'" class="context-actions">
-            <button @click="open('renameFolder')">{{ t('rename') }}</button>
-            <button class="danger" @click="open('deleteFolder')"><Trash2 />{{ t('ws.deleteFolder') }}</button>
-          </div>
-          <button v-for="c in collections" :key="c.id" class="branch" :aria-current="activeCollection?.id === c.id"
-            @click="load(f.id, c.id)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
-          <p v-if="!collections.length">{{ t('ws.none') }}</p>
-          <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
+        <div v-if="activeFolder?.id === f.id && menu === 'folder'" class="context-actions">
+          <button @click="open('renameFolder')">{{ t('rename') }}</button>
+          <button class="danger" @click="open('deleteFolder')"><Trash2 />{{ t('ws.deleteFolder') }}</button>
         </div>
       </div>
     </aside>
@@ -362,7 +410,63 @@ function revealAll() {
           </li>
         </ul>
       </div>
-      <p v-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
+      <section v-if="activeFolder" class="project-header">
+        <h2>{{ activeFolder.name }}</h2>
+        <nav class="environment-nav" :aria-label="t('ws.environments')">
+          <button v-for="c in collections" :key="c.id" class="environment-tab"
+            :aria-current="activeCollection?.id === c.id"
+            @click="load(c.folderId, c.id)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
+          <button v-if="collections.length > 1" :aria-current="comparing" @click="startComparison">{{ t('ws.compare') }}</button>
+          <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
+        </nav>
+        <p v-if="!collections.length">{{ t('ws.none') }}</p>
+      </section>
+      <section v-if="comparing" class="comparison">
+        <h2>{{ t('ws.compare') }}</h2>
+        <p>{{ t('ws.compareHint') }}</p>
+        <div class="comparison-options">
+          <label v-for="c in collections" :key="c.id">
+            <input type="checkbox" :checked="compareIds.includes(c.id)"
+              :disabled="!compareIds.includes(c.id) && compareIds.length >= 8"
+              @change="changeComparison(c.id, $event)" />{{ c.name }}
+          </label>
+          <NButton :disabled="compareIds.length < 2 || pending" @click="refreshComparison">{{ t('ws.compareSelected') }}</NButton>
+        </div>
+        <div class="row tools">
+          <input v-model="filter" type="search" :aria-label="t('ws.search')" :placeholder="t('ws.search')" />
+          <label class="compare-toggle"><input v-model="differencesOnly" type="checkbox" />{{ t('ws.differencesOnly') }}</label>
+          <button @click="clear">{{ t('ws.hideAll') }}</button>
+        </div>
+        <p v-if="comparison && !visibleComparison.length">{{ t('ws.noMatch') }}</p>
+        <div v-if="visibleComparison.length" class="scroll comparison-scroll">
+          <table class="compare-table" :style="{ minWidth: (320 + compareEnvironments.length * 160) + 'px' }">
+            <thead><tr><th>{{ t('ws.key') }}</th><th v-for="c in compareEnvironments" :key="c.id">{{ c.name }}</th><th>{{ t('ws.difference') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in visibleComparison" :key="r.key">
+                <td><code>{{ r.key }}</code></td>
+                <td v-for="(id, index) in r.ids" :key="index">
+                  <span v-if="!id" class="missing-value">{{ t('ws.missing') }}</span>
+                  <div v-else class="variable-cell">
+                    <code>{{ shown[id] === undefined ? '••••••••' : shown[id] || t('ws.emptyValue') }}</code>
+                    <div class="cell-actions">
+                      <button class="icon-action" :aria-label="t(shown[id] === undefined ? 'ws.revealIn' : 'ws.hideIn', { key: r.key, environment: compareEnvironments[index]?.name })"
+                        @click="shown[id] === undefined ? fetchValue({ id, key: r.key, remark: '' }, 'reveal') : hide(id)">
+                        <Eye v-if="shown[id] === undefined" /><EyeOff v-else />
+                      </button>
+                      <button class="icon-action" :aria-label="t('ws.copyIn', { key: r.key, environment: compareEnvironments[index]?.name })"
+                        @click="fetchValue({ id, key: r.key, remark: '' }, 'copy')"><Copy /></button>
+                    </div>
+                  </div>
+                </td>
+                <td :class="{ 'different-value': r.missing || r.different }">
+                  {{ t(r.missing && r.different ? 'ws.missingAndDifferent' : r.missing ? 'ws.missing' : r.different ? 'ws.different' : 'ws.same') }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p v-else-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
       <template v-if="activeCollection">
         <small>{{ activeFolder?.name }} / {{ activeCollection.name }} · {{ t('ws.revision', { n: activeCollection.revision }) }}</small>
         <div class="row">
@@ -493,7 +597,20 @@ button.branch { width: 100%; min-width: 0; height: 30px; }
 .branch small { margin-left: auto; flex: none; }
 .tree-row { display: flex; align-items: center; min-width: 0; }
 .tree-row .branch { flex: 1; }
-.children { padding-left: 10px; border-left: 1px solid var(--border); margin-left: 12px; }
+.project-header { border-bottom: 1px solid var(--border); margin-bottom: 12px; padding-bottom: 8px; }
+.environment-nav { gap: 4px; }
+.environment-nav button { min-height: 32px; box-shadow: none; }
+.environment-tab { max-width: 230px; }
+.environment-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comparison-options { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-block: 12px; }
+.comparison-options label, .compare-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.compare-table th:nth-child(n) { width: auto; }
+.compare-table th:first-child { width: 180px; }
+.compare-table th:last-child { width: 140px; }
+.compare-table td:first-child code { display: block; overflow-wrap: anywhere; }
+.compare-table td { overflow-wrap: anywhere; }
+.different-value { color: var(--warning); font-weight: 600; }
+.missing-value { color: var(--muted); font-style: italic; }
 .context-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .collection-actions { justify-content: flex-end; margin-block: 4px; }
 .feedback { min-height: 28px; display: flex; align-items: flex-start; }

@@ -68,7 +68,7 @@ export async function shellTheme(browser, origin, password, lan) {
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await page.locator('.workspace tbody tr').nth(3).waitFor()
     await page.waitForLoadState('networkidle')
-    assert.equal(await button('Collections').getAttribute('aria-current'), 'page')
+    assert.equal(await button('Projects').getAttribute('aria-current'), 'page')
     const requests = []
     const track = req => {
       if (new URL(req.url()).pathname.startsWith('/api/')) {
@@ -83,6 +83,23 @@ export async function shellTheme(browser, origin, password, lan) {
     assert.deepEqual(requests, [], 'Theme change must not fetch business data')
     await snapshot('collections-light')
     page.off('request', track)
+    await button('Compare environments').click()
+    const comparison = page.locator('.compare-table')
+    await comparison.locator('tbody tr').first().waitFor()
+    assert.equal(await comparison.locator('thead th').count(), 4)
+    assert.ok(await comparison.getByText('Missing', { exact: true }).count() > 0)
+    await snapshot('comparison-light')
+    await button('Switch to dark theme').click()
+    await expectTheme('dark')
+    await snapshot('comparison-dark')
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await snapshot('comparison-dark-390')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await button('Switch to light theme').click()
+    await expectTheme('light')
+    await page.getByRole('button', { name: /^browser-collection\s+\d+$/ }).click()
+    await page.locator('.workspace tbody tr').nth(3).waitFor()
     for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
       { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport)

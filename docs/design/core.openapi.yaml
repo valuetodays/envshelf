@@ -140,6 +140,44 @@ paths:
         '404': { $ref: '#/components/responses/E404' }
         '409': { $ref: '#/components/responses/E409' }
         '500': { $ref: '#/components/responses/E500' }
+  /folders/{id}/compare:
+    post:
+      summary: Compare environments in one project (session only)
+      description: Request ordered distinct collection IDs from the same folder. Returns the exact case-sensitive union of keys, aligned variable IDs (zero for missing), and missing/different flags. Equality is based on decrypted logical values with no normalization. No plaintext, fingerprints or lengths. Audited read, no mutation.
+      parameters:
+        - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 2, maxItems: 8, uniqueItems: true, items: { $ref: '#/components/schemas/ID' } }
+      responses:
+        '200':
+          description: Rows sorted by exact key, IDs in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 8000
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [key, ids, missing, different]
+                  properties:
+                    key: { type: string }
+                    ids: { type: array, minItems: 2, maxItems: 8, items: { type: integer, minimum: 0 } }
+                    missing: { type: boolean }
+                    different: { type: boolean }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '500': { $ref: '#/components/responses/E500' }
   /folders/{id}/collections:
     parameters:
       - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
