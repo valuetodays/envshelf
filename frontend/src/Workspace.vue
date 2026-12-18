@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { ChevronDown, ChevronRight, Copy, Download, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
+import { Copy, Download, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Maximize2, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
 import { writeClipboard } from './clipboard'
 import { exportCollection, ExportFailure, request, type ExportProblem } from './api'
 import ImportDialog from './ImportDialog.vue'
@@ -15,8 +15,10 @@ interface Variable { id: number; key: string; remark: string }
 interface Secret { id: number; value: string }
 interface ComparisonRow { key: string; ids: number[]; missing: boolean; different: boolean }
 type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
-  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'exportDownload' | 'exportCopy'
+  | 'view' | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'exportDownload' | 'exportCopy'
 
+const props = defineProps<{ userId: number }>()
+const selectionKey = 'envshelf.selection.' + props.userId
 const emit = defineEmits<{ expired: [] }>()
 const { t, te } = useI18n()
 const importing = ref(false)
@@ -40,11 +42,67 @@ const rows = ref<Variable[]>([])
 const activeFolder = ref<Folder>()
 const activeCollection = ref<Collection>()
 const filter = ref('')
+const projectFilter = ref('')
+const visibleFolders = computed(() => folders.value.filter(f => f.name.toLowerCase().includes(projectFilter.value.trim().toLowerCase())))
+const sidebarWidth = ref(240)
+function resize(width: number) {
+  sidebarWidth.value = Math.round(Math.min(420, Math.max(180, Math.min(window.innerWidth - 360, width))))
+}
+function resizeKey(event: KeyboardEvent) {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    resize(sidebarWidth.value + (event.key === 'ArrowLeft' ? -16 : 16))
+  }
+}
+function resizePointer(event: PointerEvent) {
+  if (event.button !== 0) {
+    return
+  }
+  const target = event.currentTarget as HTMLElement
+  target.setPointerCapture(event.pointerId)
+  event.preventDefault()
+}
+function resizeMove(event: PointerEvent) {
+  const target = event.currentTarget as HTMLElement
+  if (target.hasPointerCapture(event.pointerId)) {
+    resize(event.clientX - (target.parentElement?.getBoundingClientRect().left ?? 0))
+  }
+}
+function remembered(): [number, number] {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem(selectionKey) ?? '[]')
+    if (Array.isArray(ids) && ids.length === 2 && ids.every(id => Number.isSafeInteger(id) && id >= 0)) {
+      return [ids[0], ids[1]]
+    }
+  } catch {
+    // Browser storage is optional.
+  }
+  return [0, 0]
+}
+function remember(folder: Folder | undefined, collection: Collection | undefined) {
+  try {
+    if (folder) {
+      sessionStorage.setItem(selectionKey, JSON.stringify([folder.id, collection?.id ?? 0]))
+    } else {
+      sessionStorage.removeItem(selectionKey)
+    }
+  } catch {
+    // Navigation remains available when storage is blocked.
+  }
+}
+function sortEnvironments(items: Collection[]) {
+  const order = ['dev', 'test', 'prod']
+  const rank = (name: string) => {
+    const index = order.indexOf(name.toLowerCase())
+    return index === -1 ? order.length : index
+  }
+  return [...items].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, 'en') || a.id - b.id)
+}
 const comparing = ref(false)
 const compareIds = ref<number[]>([])
 const comparison = ref<ComparisonRow[]>()
 const differencesOnly = ref(false)
-const compareEnvironments = computed(() => collections.value.filter(c => compareIds.value.includes(c.id)))
+const compareEnvironments = computed(() => compareIds.value.flatMap(id => collections.value.filter(c => c.id === id)))
 const visibleComparison = computed(() => (comparison.value ?? []).filter(r =>
   r.key.toLowerCase().includes(filter.value.toLowerCase()) && (!differencesOnly.value || r.missing || r.different)))
 const selected = ref<number[]>([])
@@ -150,8 +208,9 @@ function load(folderId = 0, collectionId = 0, saved = false) {
     if (current()) {
       folders.value = loadedFolders
       activeFolder.value = folder
-      collections.value = list
+      collections.value = sortEnvironments(list)
       activeCollection.value = collection
+      remember(folder, collection)
       rows.value = variables
       if (saved) {
         message.value = t('saved')
@@ -164,6 +223,11 @@ function load(folderId = 0, collectionId = 0, saved = false) {
   })
 }
 function startComparison() {
+  const first = activeCollection.value?.id ?? collections.value[0]?.id
+  const second = collections.value.find(c => c.id !== first)?.id
+  if (first === undefined || second === undefined) {
+    return
+  }
   clear()
   activeCollection.value = undefined
   rows.value = []
@@ -171,19 +235,17 @@ function startComparison() {
   filter.value = ''
   comparing.value = true
   differencesOnly.value = false
-  compareIds.value = collections.value.slice(0, 8).map(c => c.id)
+  compareIds.value = [first, second]
   refreshComparison()
 }
 
-function changeComparison(id: number, event: Event) {
-  clear()
-  comparison.value = undefined
-  const checked = (event.target as HTMLInputElement).checked
-  if (checked && compareIds.value.length < 8) {
-    compareIds.value = [...compareIds.value, id]
-  } else if (!checked) {
-    compareIds.value = compareIds.value.filter(item => item !== id)
+function changeComparison(index: number, event: Event) {
+  const id = Number((event.target as HTMLSelectElement).value)
+  if (!collections.value.some(c => c.id === id) || compareIds.value[1 - index] === id) {
+    return
   }
+  compareIds.value = compareIds.value.map((value, i) => i === index ? id : value)
+  refreshComparison()
 }
 
 function refreshComparison() {
@@ -191,7 +253,7 @@ function refreshComparison() {
   comparison.value = undefined
   const folder = activeFolder.value
   const ids = compareEnvironments.value.map(c => c.id)
-  if (!folder || ids.length < 2 || ids.length > 8) {
+  if (!folder || ids.length !== 2) {
     return
   }
   run(async current => {
@@ -207,7 +269,7 @@ function refreshComparison() {
 
 onMounted(() => {
   window.addEventListener('pagehide', close)
-  load()
+  load(...remembered())
 })
 
 async function open(action: Mode, v?: Variable, text = '') {
@@ -234,6 +296,10 @@ function rejectLines(e: ClipboardEvent) {
 }
 
 function save() {
+  if (mode.value === 'view') {
+    close()
+    return
+  }
   if (pending.value) {
     return
   }
@@ -380,31 +446,36 @@ function revealAll() {
 </script>
 
 <template>
-  <div class="workspace" @keydown.esc="dismissMenu">
+  <div class="workspace" :style="{ '--sidebar-width': sidebarWidth + 'px' }" @keydown.esc="dismissMenu">
     <aside>
       <div class="row">
         <strong v-if="activeCollection">{{ t('ws.library') }}</strong>
         <strong v-else ref="heading" tabindex="-1">{{ t('ws.library') }}</strong>
-        <button :aria-label="t('ws.refresh')" @click="load(activeFolder?.id, activeCollection?.id)"><RefreshCw /></button>
+        <button :aria-label="t('ws.refresh')" :title="t('ws.refresh')" @click="load(activeFolder?.id, activeCollection?.id)"><RefreshCw /></button>
       </div>
       <button class="new" @click="open('folder')"><Plus />{{ t('ws.folder') }}</button>
+      <input v-if="folders.length" v-model="projectFilter" class="project-search" type="search" :placeholder="t('ws.searchProjects')" :aria-label="t('ws.searchProjects')" />
       <p v-if="!pending && !folders.length">{{ t('ws.start') }}</p>
-      <div v-for="f in folders" :key="f.id">
-        <div class="tree-row">
-          <button class="branch" :aria-expanded="activeFolder?.id === f.id" @click="load(activeFolder?.id === f.id ? 0 : f.id)">
-            <ChevronDown v-if="activeFolder?.id === f.id" /><ChevronRight v-else /><FolderIcon /><span :title="f.name">{{ f.name }}</span>
+      <p v-else-if="!visibleFolders.length && !pending">{{ t('ws.noProjects') }}</p>
+      <div v-for="f in visibleFolders" :key="f.id">
+        <div class="tree-row" :class="{ selected: activeFolder?.id === f.id }">
+          <button class="branch" :aria-current="activeFolder?.id === f.id" @click="activeFolder?.id !== f.id && load(f.id)">
+            <FolderIcon /><span :title="f.name">{{ f.name }}</span>
           </button>
           <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
             :aria-expanded="menu === 'folder'" :title="t('ws.folderActions')" @click="toggleMenu('folder')"><Ellipsis /></button>
         </div>
         <div v-if="activeFolder?.id === f.id && menu === 'folder'" class="context-actions">
-          <button @click="open('renameFolder')">{{ t('rename') }}</button>
+          <button @click="open('renameFolder')"><Pencil />{{ t('rename') }}</button>
           <button class="danger" @click="open('deleteFolder')"><Trash2 />{{ t('ws.deleteFolder') }}</button>
         </div>
       </div>
     </aside>
+    <div class="sidebar-resizer" role="separator" tabindex="0" aria-orientation="vertical"
+      :aria-label="t('ws.resizeProjects')" :aria-valuemin="180" :aria-valuemax="420" :aria-valuenow="sidebarWidth"
+      @keydown="resizeKey" @pointerdown="resizePointer" @pointermove="resizeMove"></div>
     <div class="content">
-      <div class="feedback">
+      <div v-if="(pending || error) && !mode || message" class="feedback">
         <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
         <p v-else-if="message" class="notice" role="status">{{ message }}</p>
         <p v-else-if="error && !mode" role="alert">{{ error }}</p>
@@ -423,21 +494,18 @@ function revealAll() {
           <button v-for="c in collections" :key="c.id" class="environment-tab"
             :aria-current="activeCollection?.id === c.id"
             @click="load(c.folderId, c.id)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
-          <button v-if="collections.length > 1" :aria-current="comparing" @click="startComparison">{{ t('ws.compare') }}</button>
           <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
+          <button v-if="collections.length > 1" class="compare-entry" :title="t('ws.compareHint')" :aria-current="comparing" @click="startComparison">{{ t('ws.compare') }}</button>
         </nav>
         <p v-if="!collections.length">{{ t('ws.none') }}</p>
       </section>
       <section v-if="comparing" class="comparison">
-        <h2>{{ t('ws.compare') }}</h2>
-        <p>{{ t('ws.compareHint') }}</p>
         <div class="comparison-options">
-          <label v-for="c in collections" :key="c.id">
-            <input type="checkbox" :checked="compareIds.includes(c.id)"
-              :disabled="!compareIds.includes(c.id) && compareIds.length >= 8"
-              @change="changeComparison(c.id, $event)" />{{ c.name }}
-          </label>
-          <NButton :disabled="compareIds.length < 2 || pending" @click="refreshComparison">{{ t('ws.compareSelected') }}</NButton>
+          <select v-for="(id, index) in compareIds" :key="index" :value="id"
+            :aria-label="t(index === 0 ? 'ws.compareLeft' : 'ws.compareRight')" @change="changeComparison(index, $event)">
+            <option v-for="c in collections" :key="c.id" :value="c.id" :disabled="compareIds[1 - index] === c.id">{{ c.name }}</option>
+          </select>
+          <button :aria-label="t('ws.refreshComparison')" :title="t('ws.refreshComparison')" @click="refreshComparison"><RefreshCw /></button>
         </div>
         <div class="row tools">
           <input v-model="filter" type="search" :aria-label="t('ws.search')" :placeholder="t('ws.search')" />
@@ -457,11 +525,15 @@ function revealAll() {
                     <code>{{ shown[id] === undefined ? '••••••••' : shown[id] || t('ws.emptyValue') }}</code>
                     <div class="cell-actions">
                       <button class="icon-action" :aria-label="t(shown[id] === undefined ? 'ws.revealIn' : 'ws.hideIn', { key: r.key, environment: compareEnvironments[index]?.name })"
+                        :title="t(shown[id] === undefined ? 'ws.reveal' : 'ws.hide')"
                         @click="shown[id] === undefined ? fetchValue({ id, key: r.key, remark: '' }, 'reveal') : hide(id)">
                         <Eye v-if="shown[id] === undefined" /><EyeOff v-else />
                       </button>
                       <button class="icon-action" :aria-label="t('ws.copyIn', { key: r.key, environment: compareEnvironments[index]?.name })"
+                        :title="t('ws.copyIn', { key: r.key, environment: compareEnvironments[index]?.name })"
                         @click="fetchValue({ id, key: r.key, remark: '' }, 'copy')"><Copy /></button>
+                      <button class="icon-action" :aria-label="t('ws.viewIn', { key: r.key, environment: compareEnvironments[index]?.name })" :title="t('ws.viewValue')"
+                        :disabled="shown[id] === undefined" @click="open('view', { id, key: r.key, remark: '' }, shown[id])"><Maximize2 /></button>
                     </div>
                   </div>
                 </td>
@@ -473,7 +545,7 @@ function revealAll() {
           </table>
         </div>
       </section>
-      <p v-else-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
+      <p v-else-if="!activeCollection && !pending && folders.length && (!activeFolder || collections.length)">{{ t(activeFolder ? 'ws.chooseEnvironment' : 'ws.choose') }}</p>
       <template v-if="activeCollection">
         <small>{{ activeFolder?.name }} / {{ activeCollection.name }} · {{ t('ws.revision', { n: activeCollection.revision }) }}</small>
         <div class="row">
@@ -487,8 +559,8 @@ function revealAll() {
           </div>
         </div>
         <div v-if="menu === 'collection'" class="context-actions collection-actions">
-          <button @click="open('move')">{{ t('ws.move') }}</button>
-          <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
+          <button @click="open('move')"><Pencil />{{ t('ws.move') }}</button>
+          <button @click="open('duplicate')"><Copy />{{ t('ws.duplicate') }}</button>
           <button class="danger" @click="open('deleteCollection')"><Trash2 />{{ t('ws.deleteCollection') }}</button>
         </div>
         <p>{{ t('ws.warning') }}</p>
@@ -538,6 +610,7 @@ function revealAll() {
                       </button>
                       <button class="icon-action" :aria-label="t('ws.copyValue')" :title="t('ws.copyValue')" @click="fetchValue(v, 'copy')"><Copy /></button>
                       <button class="icon-action" :aria-label="t('ws.editValue')" :title="t('ws.editValue')" @click="fetchValue(v, 'edit')"><Pencil /></button>
+                      <button class="icon-action" :aria-label="t('ws.viewValue')" :title="t('ws.viewValue')" :disabled="shown[v.id] === undefined" @click="open('view', v, shown[v.id])"><Maximize2 /></button>
                     </div>
                   </div>
                 </td>
@@ -551,7 +624,11 @@ function revealAll() {
     <dialog ref="dialog" aria-labelledby="workspace-title" @cancel.prevent="close">
       <form v-if="mode" autocomplete="off" @submit.prevent="save">
         <h2 id="workspace-title">{{ t('ws.' + mode) }}</h2>
-        <p v-if="confirmingExport">{{ t(mode === 'exportDownload' ? 'ws.confirmDownload' : 'ws.confirmCopy', { project: activeFolder?.name, environment: activeCollection?.name }) }}</p>
+        <template v-if="mode === 'view'">
+          <strong>{{ row?.key }}</strong>
+          <pre class="full-value" tabindex="0">{{ draft || t('ws.emptyValue') }}</pre>
+        </template>
+        <p v-else-if="confirmingExport">{{ t(mode === 'exportDownload' ? 'ws.confirmDownload' : 'ws.confirmCopy', { project: activeFolder?.name, environment: activeCollection?.name }) }}</p>
         <template v-else-if="mode === 'bulk'">
           <p>{{ t('ws.confirmRows', { n: selected.length, name: activeCollection?.name }) }}</p>
           <p>{{ rows.filter(v => selected.includes(v.id)).map(v => v.key).join(', ') }}</p>
@@ -581,9 +658,9 @@ function revealAll() {
         </template>
         <p v-if="error" role="alert">{{ error }}</p>
         <div class="actions">
-          <NButton attr-type="button" @click="close">{{ t('cancel') }}</NButton>
+          <NButton v-if="mode !== 'view'" attr-type="button" @click="close">{{ t('cancel') }}</NButton>
           <NButton attr-type="submit" :loading="pending" :type="destructive ? 'error' : 'primary'">
-            {{ t(destructive ? 'remove' : confirmingExport ? 'ws.confirmExport' : 'ws.save') }}
+            {{ t(destructive ? 'remove' : mode === 'view' ? 'ws.closeView' : mode === 'exportCopy' ? 'ws.copyAll' : mode === 'exportDownload' ? 'ws.downloadConfirm' : 'ws.save') }}
           </NButton>
         </div>
       </form>
@@ -592,7 +669,7 @@ function revealAll() {
 </template>
 
 <style scoped>
-.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0; font-size: 14px; }
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--sidebar-width, 240px) 6px minmax(0, 1fr); gap: 0; font-size: 14px; }
 aside { background: var(--panel); padding: 12px; border-right: 1px solid var(--border); min-width: 0; min-height: 0; overflow: auto; }
 .content { padding: 16px; overflow: auto; min-height: 0; }
 button:not(.n-button) { display: inline-flex; align-items: center; gap: 5px; border: none; border-radius: 6px; padding: 5px; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
@@ -603,10 +680,18 @@ button.branch { width: 100%; min-width: 0; height: 30px; }
 .branch svg { flex: none; }
 .branch span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .branch small { margin-left: auto; flex: none; }
+.sidebar-resizer { cursor: col-resize; touch-action: none; background: var(--panel); border-right: 1px solid var(--border); }
+.sidebar-resizer:is(:hover, :focus-visible) { background: var(--hover); outline: 2px solid var(--focus); outline-offset: -2px; }
+.project-search { width: 100%; margin-bottom: 6px; }
+.tree-row.selected { background: var(--hover); border-radius: 6px; }
 .tree-row { display: flex; align-items: center; min-width: 0; }
 .tree-row .branch { flex: 1; }
 .project-header { border-bottom: 1px solid var(--border); margin-bottom: 12px; padding-bottom: 8px; }
 .environment-nav { gap: 4px; }
+.compare-entry { margin-left: auto; }
+.comparison-options select { max-width: 240px; width: auto; min-width: 112px; }
+.compare-toggle, .tools > button { flex: none; white-space: nowrap; }
+.environment-nav button[aria-current=false] { font-weight: 400; }
 .environment-nav button { min-height: 32px; box-shadow: none; }
 .environment-tab { max-width: 230px; }
 .environment-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -621,7 +706,7 @@ button.branch { width: 100%; min-width: 0; height: 30px; }
 .missing-value { color: var(--muted); font-style: italic; }
 .context-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .collection-actions { justify-content: flex-end; margin-block: 4px; }
-.feedback { min-height: 28px; display: flex; align-items: flex-start; }
+.feedback { position: fixed; z-index: 3; bottom: 42px; right: 16px; max-width: min(460px, calc(100vw - 32px)); pointer-events: none; background: var(--surface); border-radius: 6px; box-shadow: var(--shadow); }
 .feedback p { margin: 0; padding: 3px 6px; line-height: 20px; }
 .transfer-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 button.transfer-action:not(.n-button) { min-height: 30px; padding: 4px 8px; border: 1px solid var(--border); background: var(--surface); }
@@ -637,10 +722,11 @@ button.icon-action:not(.n-button) { width: 28px; height: 28px; padding: 0; flex:
 .content, form, label { min-width: 0; }
 .tools { margin: 12px 0 6px; }
 .row input { flex: 1 1 160px; }
-.scroll { overflow: auto; margin-top: 10px; }
+.scroll { overflow: auto; margin-top: 10px; max-height: max(180px, calc(100dvh - 280px)); }
+.full-value { margin: 0; padding: 8px; max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); }
 table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; table-layout: fixed; }
 th, td { height: 36px; padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-th { background: var(--panel); font-weight: 600; }
+th { background: var(--panel); font-weight: 600; position: sticky; top: 0; z-index: 1; }
 th:first-child { width: 32px; }
 th:nth-child(2) { width: 32%; }
 th:nth-child(3) { width: 40%; }
@@ -655,6 +741,9 @@ tbody tr:focus-within, tbody tr:hover { background: var(--panel); }
 textarea, :deep(textarea) { min-height: 90px; resize: vertical; }
 @media (max-width: 800px) {
   .workspace { display: block; flex: none; }
+  .sidebar-resizer { display: none; }
+  .scroll { max-height: 60vh; }
+  .feedback { bottom: 68px; }
   aside { max-height: 35vh; overflow: auto; border-right: 0; border-bottom: 1px solid var(--border); }
   .content { padding: 12px; overflow: visible; }
 }

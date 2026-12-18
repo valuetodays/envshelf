@@ -53,6 +53,11 @@ nav [aria-current] { color: var(--accent); box-shadow: 0 2px var(--accent); font
 .app-shell .app-footer { min-height: 28px; border-top: 1px solid var(--border); background: var(--panel); padding: 0 16px; font-size: 12px; }
 .compact .app-footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .connection { gap: 6px; }
+.footer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.footer-meta a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; }
+.footer-meta a:is(:hover, :focus-visible) { color: var(--accent); text-decoration: underline; }
+.footer-meta a + span { border-left: 1px solid var(--border); padding-left: 8px; }
+.accent-select { border: 1px solid var(--border); color: var(--accent); padding: 4px 6px; font-size: 12px; max-width: 110px; }
 .connection > svg { flex-shrink: 0; }
 h1, h2 { font-size: 20px; line-height: 1.3; font-weight: 650; margin: 0 0 8px; }
 h2, form h1, .row h1 { margin: 0; }
@@ -205,4 +210,16 @@ dialog.token-dialog {
   .token-summary { align-items: flex-start; flex-direction: column; }
   .token-metadata { grid-template-columns: 1fr; gap: 3px; }
   .token-metadata dd { margin-bottom: 8px; }
+}
+
+/* Keep non-modal feedback out of the layout while leaving dialog validation
+   and persistent warning/diagnostic content in normal flow. */
+.app-shell .app-content > :is(.notice, [role=alert]),
+.app-shell :is(.security-settings, .token-management, .activity-log) > :is(.notice, [role=alert]) {
+  position: fixed; z-index: 3; bottom: 42px; right: 16px; max-width: min(460px, calc(100vw - 32px));
+  margin: 0; pointer-events: none; box-shadow: var(--shadow);
+}
+@media (max-width: 800px) {
+  .app-shell .app-content > :is(.notice, [role=alert]),
+  .app-shell :is(.security-settings, .token-management, .activity-log) > :is(.notice, [role=alert]) { bottom: 68px; }
 }

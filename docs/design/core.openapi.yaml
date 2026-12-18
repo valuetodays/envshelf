@@ -143,7 +143,7 @@ paths:
   /folders/{id}/compare:
     post:
       summary: Compare environments in one project (session only)
-      description: Request ordered distinct collection IDs from the same folder. Returns the exact case-sensitive union of keys, aligned variable IDs (zero for missing), and missing/different flags. Equality is based on decrypted logical values with no normalization. No plaintext, fingerprints or lengths. Audited read, no mutation.
+      description: Request exactly two ordered distinct collection IDs from the same folder. Returns the exact case-sensitive union of keys, aligned variable IDs (zero for missing), and missing/different flags. Equality is based on decrypted logical values with no normalization. No plaintext, fingerprints or lengths. Audited read, no mutation.
       parameters:
         - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/ID' } }
       requestBody:
@@ -155,7 +155,7 @@ paths:
               additionalProperties: false
               required: [ids]
               properties:
-                ids: { type: array, minItems: 2, maxItems: 8, uniqueItems: true, items: { $ref: '#/components/schemas/ID' } }
+                ids: { type: array, minItems: 2, maxItems: 2, uniqueItems: true, items: { $ref: '#/components/schemas/ID' } }
       responses:
         '200':
           description: Rows sorted by exact key, IDs in request order
@@ -163,14 +163,14 @@ paths:
             application/json:
               schema:
                 type: array
-                maxItems: 8000
+                maxItems: 2000
                 items:
                   type: object
                   additionalProperties: false
                   required: [key, ids, missing, different]
                   properties:
                     key: { type: string }
-                    ids: { type: array, minItems: 2, maxItems: 8, items: { type: integer, minimum: 0 } }
+                    ids: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 0 } }
                     missing: { type: boolean }
                     different: { type: boolean }
         '400': { $ref: '#/components/responses/E400' }

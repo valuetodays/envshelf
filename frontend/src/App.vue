@@ -2,8 +2,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { darkTheme, NButton, NConfigProvider, NTag, type GlobalThemeOverrides } from 'naive-ui'
-import { Check, Circle, Layers, LogOut, Moon, Plus, RefreshCw, Server, ShieldCheck, Sun } from '@lucide/vue'
-import { useTheme } from './theme'
+import { Check, Circle, ExternalLink, Layers, LogOut, Moon, Plus, RefreshCw, Server, ShieldCheck, Sun } from '@lucide/vue'
+import { accents, useTheme, type Accent } from './theme'
 import Workspace from './Workspace.vue'
 import AccessTokens from './AccessTokens.vue'
 import SecuritySettings from './SecuritySettings.vue'
@@ -15,20 +15,21 @@ type Page = 'overview' | 'settings'
 type SettingsPage = 'users' | 'tokens' | 'security' | 'activity' | 'account'
 type Action = 'create' | 'rename' | 'reset' | 'enable' | 'disable' | 'remove' | 'changeName' | 'changePassword'
 const { t, te } = useI18n()
-const { theme, toggleTheme } = useTheme()
+const { theme, toggleTheme, accent, palette, selectAccent } = useTheme()
+const repositoryUrl = 'https://github.com/valuetodays/envshelf'
 const themeOverrides = computed<GlobalThemeOverrides>(() => ({
   common: {
-    primaryColor: theme.value === 'dark' ? '#5CC8A1' : '#166556',
-    primaryColorHover: theme.value === 'dark' ? '#80D8B6' : '#217866',
-    primaryColorPressed: theme.value === 'dark' ? '#45B68C' : '#105144',
-    primaryColorSuppl: theme.value === 'dark' ? '#5CC8A1' : '#166556',
+    primaryColor: palette.value.primary,
+    primaryColorHover: palette.value.hover,
+    primaryColorPressed: palette.value.pressed,
+    primaryColorSuppl: palette.value.primary,
     borderRadius: '6px', fontSize: '14px', heightMedium: '32px', heightSmall: '28px',
   },
   Button: {
-    textColorPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
-    textColorHoverPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
-    textColorPressedPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
-    textColorFocusPrimary: theme.value === 'dark' ? '#10251E' : '#FFFFFF',
+    textColorPrimary: palette.value.on,
+    textColorHoverPrimary: palette.value.on,
+    textColorPressedPrimary: palette.value.on,
+    textColorFocusPrimary: palette.value.on,
   },
 }))
 const status = ref<'checking' | 'online' | 'offline'>('checking')
@@ -110,6 +111,13 @@ function expired() {
 
 function signedOut() {
   close()
+  try {
+    if (me.value) {
+      sessionStorage.removeItem('envshelf.selection.' + me.value.id)
+    }
+  } catch {
+    // Browser storage may be unavailable.
+  }
   me.value = undefined
   users.value = []
   page.value = 'overview'
@@ -266,6 +274,10 @@ onMounted(() => {
       </nav>
       <div class="header-actions">
         <span v-if="me" class="signed-in-user" data-testid="signed-in-user">{{ me.username }}</span>
+        <select class="accent-select" :aria-label="t('theme.accent')" :title="t('theme.accent')" :value="accent"
+          @change="selectAccent(($event.target as HTMLSelectElement).value as Accent)">
+          <option v-for="item in accents" :key="item" :value="item">{{ t('theme.' + item) }}</option>
+        </select>
         <NButton quaternary circle :aria-label="t(theme === 'dark' ? 'theme.light' : 'theme.dark')"
           :title="t(theme === 'dark' ? 'theme.light' : 'theme.dark')" @click="toggleTheme">
           <Sun v-if="theme === 'dark'" /><Moon v-else />
@@ -288,7 +300,7 @@ onMounted(() => {
       </form>
       <template v-else-if="page === 'overview'">
         <h1 class="sr-only">{{ t('overview') }}</h1>
-        <Workspace v-if="!busy" @expired="expired" />
+        <Workspace v-if="!busy" :user-id="me.id" @expired="expired" />
       </template>
       <div v-else class="settings-layout">
         <nav class="settings-nav" :aria-label="t('settingsNavigation')">
@@ -340,7 +352,10 @@ onMounted(() => {
         <span role="status"><NTag size="small" :bordered="false" :type="colors[status]">{{ t(status) }}</NTag></span>
         <NButton size="tiny" quaternary circle :aria-label="t('retry')" :title="t('retry')" :disabled="status === 'checking'" @click="check"><RefreshCw /></NButton>
       </div>
-      <span>{{ t('version', { version: version.trim() }) }}</span>
+      <div class="footer-meta">
+        <a :href="repositoryUrl" :title="repositoryUrl" target="_blank" rel="noopener noreferrer"><ExternalLink />{{ t('github') }}</a>
+        <span>{{ t('version', { version: version.trim() }) }}</span>
+      </div>
     </footer>
   </main>
   <dialog ref="dialog" aria-labelledby="edit-title" @cancel.prevent="!busy && close()">

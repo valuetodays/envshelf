@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatUtc } from './time'
 import { NButton, NTag } from 'naive-ui'
 import { X } from '@lucide/vue'
 import { request } from './api'
@@ -515,7 +516,7 @@ function statusType(status: Status): 'success' | 'warning' | 'default' {
 }
 
 function displayTime(value: string | null): string {
-  return value === null ? t('tokens.never') : new Date(value).toLocaleString()
+  return value === null ? t('tokens.never') : formatUtc(value, t('activity.unknown'))
 }
 
 onMounted(() => {

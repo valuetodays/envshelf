@@ -6,7 +6,7 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 )
 
-const maxComparedEnvironments = 8
+const maxComparedEnvironments = 2
 
 // ComparisonRow contains metadata and equality indicators only. IDs are in
 // request order; zero denotes a missing key, not an empty value.

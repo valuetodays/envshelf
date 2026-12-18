@@ -103,7 +103,7 @@ onMounted(load)
     </div>
     <p>{{ t('security.description') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="message" class="notice" role="status">{{ message }}</p>
     <p v-if="busy && !state" role="status">{{ t('loading') }}</p>
     <form v-if="state" @submit.prevent="save">
       <div class="row">
