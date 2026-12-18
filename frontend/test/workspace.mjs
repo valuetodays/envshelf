@@ -6,7 +6,44 @@ export async function workspace(page, lan, paste, signIn, restart) {
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
-  const click = (name, scope) => button(name, scope).click()
+  const click = async (name, scope) => {
+    const menus = { 'Move or rename': 'Collection actions', 'Copy collection': 'Collection actions',
+      'Delete collection': 'Collection actions', 'Rename': 'Folder actions', 'Delete folder': 'Folder actions' }
+    if (!scope && menus[name] && !(await button(name).isVisible())) {
+      await button(menus[name]).click()
+    }
+    await button(name, scope).click()
+  }
+  const failure = root.getByRole('alert').filter({ hasText: 'Could not copy to the clipboard.' })
+  async function readViaPaste() {
+    // Read actual OS clipboard through the same keyboard path on LAN. Never
+    // create a persistent copy of the credential; remove the test input.
+    await page.evaluate(() => {
+      const input = document.createElement('textarea')
+      input.id = 'clipboard-probe'
+      document.body.append(input)
+    })
+    const input = page.locator('#clipboard-probe')
+    try {
+      await input.focus()
+      await input.press('ControlOrMeta+v')
+      return await input.inputValue()
+    } finally {
+      await input.evaluate(el => el.remove())
+    }
+  }
+  async function verifyCopy(action, text, message) {
+    const success = root.getByText(message, { exact: true })
+    await success.or(failure).waitFor()
+    assert.equal(await dialog.isVisible(), false, 'Ordinary copy must not open a dialog')
+    if (await success.isVisible()) {
+      const copied = lan ? await readViaPaste() : await page.evaluate(() => navigator.clipboard.readText())
+      assert.ok(copied.replace(/\r\n?/g, '\n') === text.replace(/\r\n?/g, '\n'), 'Clipboard content differs')
+    } else {
+      assert.ok(lan && action !== 'Copy key', 'Expected clipboard write to succeed')
+      console.log('LAN clipboard denied for ' + action + '; nonmodal failure verified')
+    }
+  }
   const save = async (action = 'Save') => {
     await click(action, dialog)
     await dialog.waitFor({ state: 'hidden' })
@@ -58,14 +95,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   }
   await click('Copy all')
-  if (lan) {
-    await dialog.getByText('Copy manually').waitFor()
-    assert.equal(await dialog.locator('textarea').inputValue(), 'EXPORT_TEST=中文\n')
-    await click('Cancel', dialog)
-  } else {
-    await root.getByText('Copied dotenv. Clipboard line endings may vary by platform.').waitFor()
-    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), 'EXPORT_TEST=中文\n')
-  }
+  await verifyCopy('Copy all', 'EXPORT_TEST=中文\n', 'Copied dotenv. Clipboard line endings may vary by platform.')
   await root.getByLabel('EXPORT_TEST', { exact: true }).check()
   await click('Delete selected')
   await save('Delete')
@@ -121,18 +151,34 @@ export async function workspace(page, lan, paste, signIn, restart) {
   for (const [action, text] of [['Copy key', 'ALPHA'], ['Copy value', exact + 'x']]) {
     await button(action).focus()
     await button(action).press('Enter')
-    if (lan) {
-      await dialog.getByText('Copy manually').waitFor()
-      assert.ok(await editor.inputValue() === text.replace(/\r\n?/g, '\n'))
-      await click('Cancel', dialog)
-    } else {
-      await root.getByText('Copied.').waitFor()
-      const copied = await page.evaluate(() => navigator.clipboard.readText())
-      assert.ok(copied.replace(/\r\n?/g, '\n') === text.replace(/\r\n?/g, '\n'))
-    }
+    await verifyCopy(action, text, 'Copied.')
     await masked()
   }
+  // A denied clipboard operation must never claim success or show plaintext.
+  await page.evaluate(() => {
+    if (navigator.clipboard) {
+      window.restoreClipboardWrite = navigator.clipboard.writeText
+      navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError') }
+    } else {
+      window.restoreClipboardWrite = document.execCommand
+      document.execCommand = () => false
+    }
+  })
+  await click('Copy value')
+  await failure.waitFor()
+  assert.equal(await dialog.isVisible(), false)
+  assert.equal(await root.getByText('Copied.', { exact: true }).count(), 0)
+  await masked()
+  await page.evaluate(() => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText = window.restoreClipboardWrite
+    } else {
+      document.execCommand = window.restoreClipboardWrite
+    }
+    delete window.restoreClipboardWrite
+  })
   await create('Add variable', 'BETA')
+  await checkGeometry(page, root, exact + 'x')
   await click('Reveal all')
   await root.getByText('(empty)', { exact: true }).waitFor()
   await click('Hide all')
@@ -214,4 +260,44 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Delete folder')
   await dialog.getByText(/2 collections and 2 variables/).waitFor()
   await save('Delete')
+}
+
+async function checkGeometry(page, root, expected) {
+  const initial = page.viewportSize()
+  const viewports = [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
+    { width: 1280, height: 720 }, { width: 390, height: 844 }]
+  const row = root.locator('tbody tr').filter({ has: page.getByRole('checkbox', { name: 'ALPHA', exact: true }) })
+  async function measure() {
+    return row.evaluate(el => {
+      const origin = el.getBoundingClientRect()
+      const rect = node => {
+        const r = node.getBoundingClientRect()
+        return { x: r.x - origin.x, y: r.y - origin.y, width: r.width, height: r.height }
+      }
+      return { height: origin.height, cells: [...el.cells].map(rect),
+        eye: rect(el.querySelector('[aria-label=Reveal], [aria-label=Hide]')) }
+    })
+  }
+  const samples = []
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport)
+    const reveal = row.getByRole('button', { name: 'Reveal', exact: true })
+    await reveal.scrollIntoViewIfNeeded()
+    const before = await measure()
+    assert.ok(before.height >= 34 && before.height <= 38, 'Unexpected variable row height: ' + before.height)
+    await reveal.focus()
+    await reveal.press('Enter')
+    const hide = row.getByRole('button', { name: 'Hide', exact: true })
+    await hide.waitFor()
+    assert.equal(await row.locator('td:nth-child(3) code').textContent(), expected)
+    assert.ok(await hide.evaluate(el => el === document.activeElement), 'Reveal must retain focus')
+    assert.deepEqual(await measure(), before, 'Reveal changed geometry')
+    await hide.press('Enter')
+    await reveal.waitFor()
+    assert.deepEqual(await measure(), before, 'Hide changed geometry')
+    assert.ok(await reveal.evaluate(el => el === document.activeElement), 'Hide must retain focus')
+    samples.push({ viewport, rowHeight: before.height, eye: before.eye, revealDelta: 0, hideDelta: 0 })
+  }
+  await page.setViewportSize(initial)
+  console.log('Phase 06 variable row geometry and keyboard focus PASS (4 viewports) ' + JSON.stringify(samples))
 }

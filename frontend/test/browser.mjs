@@ -232,14 +232,32 @@ try {
   await checkRules()
   const current = dialog.locator('input[autocomplete=current-password]')
   await current.fill('wrong')
-  await click('Change password', dialog)
+  const isPasswordResponse = response =>
+    response.request().method() === 'PUT' &&
+    new URL(response.url()).pathname === '/api/v1/auth/password'
+  const [rejectedPassword] = await Promise.all([
+    page.waitForResponse(isPasswordResponse, { timeout: 20000 }),
+    click('Change password', dialog),
+  ])
+  assert.equal(rejectedPassword.status(), 401, 'Wrong-current-password HTTP status')
   await visible('Incorrect current password.')
   assert.equal(await current.inputValue(), '')
   assert.equal(await newPassword.inputValue(), '')
   await paste(current, changed)
   await paste(newPassword, password)
-  await submit('Change password')
-  await visible('Password changed. Sign in again.')
+  assert.ok(await current.inputValue() === changed, 'Current password paste altered input')
+  assert.ok(await newPassword.inputValue() === password, 'New password paste altered input')
+  // Synchronize with the actual mutation, including the application's 15s
+  // request deadline. A missing response or a non-204 response fails here,
+  // without printing the request body or credentials.
+  const [passwordResponse] = await Promise.all([
+    page.waitForResponse(isPasswordResponse, { timeout: 20000 }),
+    click('Change password', dialog),
+  ])
+  assert.equal(passwordResponse.status(), 204, 'Change-password HTTP status')
+  await dialog.waitFor({ state: 'hidden', timeout: 16000 })
+  await page.getByText('Password changed. Sign in again.', { exact: true }).waitFor({ timeout: 16000 })
+  console.log('Account password change: rejected HTTP 401, accepted HTTP 204, dialog closed')
   assert.equal((await page.context().cookies(origin)).length, 0)
   await login('fourth', password)
   await page.context().clearCookies()

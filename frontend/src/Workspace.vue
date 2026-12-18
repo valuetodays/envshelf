@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Folder as FolderIcon, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Copy, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { writeClipboard } from './clipboard'
 import { exportCollection, ExportFailure, request, type ExportProblem } from './api'
 import ImportDialog from './ImportDialog.vue'
 import ExactText from './ExactText.vue'
@@ -13,11 +14,18 @@ interface Collection extends Item { folderId: number; revision: number }
 interface Variable { id: number; key: string; remark: string }
 interface Secret { id: number; value: string }
 type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
-  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'manual'
+  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, te } = useI18n()
 const importing = ref(false)
+const menu = ref<'folder' | 'collection'>()
+function toggleMenu(next: 'folder' | 'collection') {
+  menu.value = menu.value === next ? undefined : next
+}
+function dismissMenu() {
+  menu.value = undefined
+}
 async function imported(unknown: boolean) {
   importing.value = false
   await load(activeFolder.value?.id, activeCollection.value?.id, !unknown)
@@ -53,6 +61,7 @@ let epoch = 0
 let alive = true
 
 function clear() {
+  dismissMenu()
   epoch++
   shown.value = {}
   draft.value = original = ''
@@ -232,15 +241,18 @@ function save() {
   })
 }
 
-async function copy(text: string, current: () => boolean) {
+async function copy(text: string, current: () => boolean, success = 'ws.copied') {
+  if (!current()) {
+    return
+  }
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     if (current()) {
-      message.value = t('ws.copied')
+      message.value = t(success)
     }
   } catch {
     if (current()) {
-      await open('manual', undefined, text)
+      error.value = t('ws.copyFailed')
     }
   }
 }
@@ -278,10 +290,7 @@ function exportAll(action: 'download' | 'copy') {
     }
     if (action === 'copy') {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-      await copy(text, current)
-      if (current()) {
-        message.value = t('ws.exportCopied')
-      }
+      await copy(text, current, 'ws.exportCopied')
       return
     }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'text/plain;charset=utf-8' }))
@@ -310,7 +319,7 @@ function revealAll() {
 </script>
 
 <template>
-  <div class="workspace">
+  <div class="workspace" @keydown.esc="dismissMenu">
     <aside>
       <div class="row">
         <strong v-if="activeCollection">{{ t('ws.library') }}</strong>
@@ -320,30 +329,36 @@ function revealAll() {
       <button class="new" @click="open('folder')"><Plus />{{ t('ws.folder') }}</button>
       <p v-if="!pending && !folders.length">{{ t('ws.start') }}</p>
       <div v-for="f in folders" :key="f.id">
-        <button class="branch" :aria-expanded="activeFolder?.id === f.id" @click="load(activeFolder?.id === f.id ? 0 : f.id)">
-          <ChevronDown v-if="activeFolder?.id === f.id" /><ChevronRight v-else /><FolderIcon />{{ f.name }}
-        </button>
+        <div class="tree-row">
+          <button class="branch" :aria-expanded="activeFolder?.id === f.id" @click="load(activeFolder?.id === f.id ? 0 : f.id)">
+            <ChevronDown v-if="activeFolder?.id === f.id" /><ChevronRight v-else /><FolderIcon /><span :title="f.name">{{ f.name }}</span>
+          </button>
+          <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
+            :aria-expanded="menu === 'folder'" :title="t('ws.folderActions')" @click="toggleMenu('folder')"><Ellipsis /></button>
+        </div>
         <div v-if="activeFolder?.id === f.id" class="children">
-          <div class="actions">
+          <div v-if="menu === 'folder'" class="context-actions">
             <button @click="open('renameFolder')">{{ t('rename') }}</button>
-            <button class="danger" :aria-label="t('ws.deleteFolder')" @click="open('deleteFolder')"><Trash2 /></button>
+            <button class="danger" @click="open('deleteFolder')"><Trash2 />{{ t('ws.deleteFolder') }}</button>
           </div>
           <button v-for="c in collections" :key="c.id" class="branch" :aria-current="activeCollection?.id === c.id"
-            @click="load(f.id, c.id)">{{ c.name }} <small>{{ c.variableCount }}</small></button>
+            @click="load(f.id, c.id)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
           <p v-if="!collections.length">{{ t('ws.none') }}</p>
           <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
         </div>
       </div>
     </aside>
     <div class="content">
-      <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
-      <p v-if="error && !mode" role="alert">{{ error }}</p>
+      <div class="feedback">
+        <p v-if="pending && !mode" role="status">{{ t('loading') }}</p>
+        <p v-else-if="message" class="notice" role="status">{{ message }}</p>
+        <p v-else-if="error && !mode" role="alert">{{ error }}</p>
+      </div>
       <ul v-if="exportProblems.length && !mode" :aria-label="t('ws.exportDiagnostics')">
         <li v-for="(problem, index) in exportProblems" :key="index">
           <code v-if="problem.key">{{ problem.key }}: </code>{{ problem.code }}
         </li>
       </ul>
-      <p v-if="message" class="notice" role="status">{{ message }}</p>
       <p v-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
       <template v-if="activeCollection">
         <small>{{ activeFolder?.name }} / {{ activeCollection.name }} · {{ t('ws.revision', { n: activeCollection.revision }) }}</small>
@@ -353,10 +368,14 @@ function revealAll() {
             <ImportDialog v-if="importing" :key="activeCollection.id" :target="activeCollection"
               @close="importing = false" @refresh="imported" @expired="emit('expired')" />
             <button :disabled="pending" @click="clear(); importing = true">{{ t('ws.import') }}</button>
-            <button @click="open('move')">{{ t('ws.move') }}</button>
-            <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
-            <button class="danger" :aria-label="t('ws.deleteCollection')" @click="open('deleteCollection')"><Trash2 /></button>
+            <button class="icon-action" :aria-label="t('ws.collectionActions')" :title="t('ws.collectionActions')"
+              :aria-expanded="menu === 'collection'" @click="toggleMenu('collection')"><Ellipsis /></button>
           </div>
+        </div>
+        <div v-if="menu === 'collection'" class="context-actions collection-actions">
+          <button @click="open('move')">{{ t('ws.move') }}</button>
+          <button @click="open('duplicate')">{{ t('ws.duplicate') }}</button>
+          <button class="danger" @click="open('deleteCollection')"><Trash2 />{{ t('ws.deleteCollection') }}</button>
         </div>
         <p>{{ t('ws.warning') }}</p>
         <div class="row tools">
@@ -384,20 +403,29 @@ function revealAll() {
               <tr v-for="v in visible" :key="v.id">
                 <td><input v-model="selected" type="checkbox" :value="v.id" :aria-label="v.key" /></td>
                 <td>
-                  <code>{{ v.key }}</code>
-                  <button class="clip" :aria-label="t('ws.copyKey')" @click="run(current => copy(v.key, current))"><Copy /></button>
-                  <div><button @click="open('edit', v)">{{ t('ws.edit') }}</button></div>
-                </td>
-                <td>
-                  <code>{{ shown[v.id] === undefined ? '••••••••' : shown[v.id] || t('ws.emptyValue') }}</code>
-                  <div>
-                    <button v-if="shown[v.id] === undefined" :aria-label="t('ws.reveal')" @click="fetchValue(v, 'reveal')"><Eye /></button>
-                    <button v-else :aria-label="t('ws.hide')" @click="hide(v.id)"><EyeOff /></button>
-                    <button class="clip" :aria-label="t('ws.copyValue')" @click="fetchValue(v, 'copy')"><Copy /></button>
-                    <button @click="fetchValue(v, 'edit')">{{ t('ws.editValue') }}</button>
+                  <div class="variable-cell">
+                    <code :title="v.key">{{ v.key }}</code>
+                    <div class="cell-actions">
+                      <button class="icon-action" :aria-label="t('ws.copyKey')" :title="t('ws.copyKey')" @click="run(current => copy(v.key, current))"><Copy /></button>
+                      <button class="icon-action" :aria-label="t('ws.edit')" :title="t('ws.edit')" @click="open('edit', v)"><Pencil /></button>
+                    </div>
                   </div>
                 </td>
-                <td class="remark">{{ v.remark }}</td>
+                <td>
+                  <div class="variable-cell">
+                    <code>{{ shown[v.id] === undefined ? '••••••••' : shown[v.id] || t('ws.emptyValue') }}</code>
+                    <div class="cell-actions">
+                      <button class="icon-action" :aria-label="t(shown[v.id] === undefined ? 'ws.reveal' : 'ws.hide')"
+                        :title="t(shown[v.id] === undefined ? 'ws.reveal' : 'ws.hide')"
+                        @click="shown[v.id] === undefined ? fetchValue(v, 'reveal') : hide(v.id)">
+                        <Eye v-if="shown[v.id] === undefined" /><EyeOff v-else />
+                      </button>
+                      <button class="icon-action" :aria-label="t('ws.copyValue')" :title="t('ws.copyValue')" @click="fetchValue(v, 'copy')"><Copy /></button>
+                      <button class="icon-action" :aria-label="t('ws.editValue')" :title="t('ws.editValue')" @click="fetchValue(v, 'edit')"><Pencil /></button>
+                    </div>
+                  </div>
+                </td>
+                <td><div class="remark" :title="v.remark">{{ v.remark }}</div></td>
               </tr>
             </tbody>
           </table>
@@ -407,11 +435,7 @@ function revealAll() {
     <dialog ref="dialog" aria-labelledby="workspace-title" @cancel.prevent="close">
       <form v-if="mode" autocomplete="off" @submit.prevent="save">
         <h2 id="workspace-title">{{ t('ws.' + mode) }}</h2>
-        <template v-if="mode === 'manual'">
-          <p>{{ t('ws.manualHint') }}</p>
-          <textarea readonly :value="draft" :aria-label="t('ws.manual')" spellcheck="false" @focus="($event.target as HTMLTextAreaElement).select()" />
-        </template>
-        <template v-else-if="mode === 'bulk'">
+        <template v-if="mode === 'bulk'">
           <p>{{ t('ws.confirmRows', { n: selected.length, name: activeCollection?.name }) }}</p>
           <p>{{ rows.filter(v => selected.includes(v.id)).map(v => v.key).join(', ') }}</p>
         </template>
@@ -441,7 +465,7 @@ function revealAll() {
         <p v-if="error" role="alert">{{ error }}</p>
         <div class="actions">
           <NButton attr-type="button" @click="close">{{ t('cancel') }}</NButton>
-          <NButton v-if="mode !== 'manual'" attr-type="submit" :loading="pending" :type="destructive ? 'error' : 'primary'">
+          <NButton attr-type="submit" :loading="pending" :type="destructive ? 'error' : 'primary'">
             {{ t(destructive ? 'remove' : 'ws.save') }}
           </NButton>
         </div>
@@ -458,25 +482,37 @@ button:not(.n-button) { display: inline-flex; align-items: center; gap: 5px; bor
 button:not(.n-button):is(:hover, :focus-visible, [aria-current=true]) { background: var(--hover); }
 button:not(.n-button):disabled { opacity: .45; cursor: default; }
 button.danger:not(.n-button) { color: var(--danger); }
-button.branch { width: 100%; overflow-wrap: anywhere; }
+button.branch { width: 100%; min-width: 0; height: 30px; }
 .branch svg { flex: none; }
-.branch small { margin-left: auto; }
-.children { padding-left: 16px; border-left: 1px solid var(--border); margin-left: 12px; }
+.branch span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch small { margin-left: auto; flex: none; }
+.tree-row { display: flex; align-items: center; min-width: 0; }
+.tree-row .branch { flex: 1; }
+.children { padding-left: 10px; border-left: 1px solid var(--border); margin-left: 12px; }
+.context-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.collection-actions { justify-content: flex-end; margin-block: 4px; }
+.feedback { min-height: 28px; display: flex; align-items: flex-start; }
+.feedback p { margin: 0; padding: 3px 6px; line-height: 20px; }
+button.icon-action:not(.n-button) { width: 28px; height: 28px; padding: 0; flex: 0 0 28px; justify-content: center; }
 .content, form, label { min-width: 0; }
 .tools { margin: 12px 0 6px; }
 .row input { flex: 1 1 160px; }
 .scroll { overflow: auto; margin-top: 10px; }
-table { width: 100%; min-width: 520px; border-collapse: collapse; text-align: left; table-layout: fixed; }
-th, td { padding: 10px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { background: var(--panel); }
-th:first-child { width: 28px; }
-th:nth-child(3) { width: 36%; }
-code, .remark { white-space: pre-wrap; }
+table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; table-layout: fixed; }
+th, td { height: 36px; padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+th { background: var(--panel); font-weight: 600; }
+th:first-child { width: 32px; }
+th:nth-child(2) { width: 32%; }
+th:nth-child(3) { width: 40%; }
+.variable-cell { height: 28px; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.variable-cell code, .remark { min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.variable-cell code { flex: 1 1 0; display: block; font: 13px/20px ui-monospace, monospace; }
+.cell-actions { display: flex; flex: none; gap: 2px; }
+.remark { line-height: 20px; }
+td:first-child input, th:first-child input { display: block; margin: 0 auto; }
+tbody tr:focus-within, tbody tr:hover { background: var(--panel); }
  :deep(textarea), select { box-sizing: border-box; width: 100%; font: inherit; padding: 10px; border: 1px solid var(--control-border); border-radius: 6px; }
 textarea, :deep(textarea) { min-height: 90px; resize: vertical; }
-@media (hover: hover) {
-  tr:not(:hover):not(:focus-within) .clip { opacity: 0; }
-}
 @media (max-width: 800px) {
   .workspace { display: block; flex: none; }
   aside { max-height: 35vh; overflow: auto; border-right: 0; border-bottom: 1px solid var(--border); }
