@@ -29,3 +29,7 @@ PR #20 merged; [main CI 50260140072](https://github.com/valuetodays/envshelf/act
 ## Second trial update (2026-12-18)
 
 PR #21 and #23 are merged; latest main CI [50277092466](https://github.com/valuetodays/envshelf/actions/runs/50277092466) passed. Owner approved UI-003–UI-019 as one implementation batch; see [second trial task](phase-06-trial-polish.md). Its two-environment limit supersedes the earlier 2–8 bound, without limiting the number of stored environments. No formal owner acceptance yet.
+
+## Second trial acceptance (2026-12-18)
+
+PR #24 merged; post-merge [main CI 50298996367](https://github.com/valuetodays/envshelf/actions/runs/50298996367) passed 4/4. Owner explicitly accepted UI-003–UI-019 as a batch. [Formal trial acceptance record](../testing/phase-06-trial-polish-acceptance.md). Earlier pending statements about this batch are superseded; AC06 evidence consolidation and deferred AC04 remain open.

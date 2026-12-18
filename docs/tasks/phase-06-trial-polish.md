@@ -23,3 +23,7 @@ Owner authorized all 17 items below as one batch, direct ChatGPT engineering, no
 | UI-019 | Concise nonredundant empty states. |
 
 Keep D01–D10, existing permissions, schema 005, audit, exact text/import/export, IP restrictions and masking. Only approved comparison bound changes (previous 2–8). No Phase 07 or release. Regression: browser actions in both modes, persistence and storage denial, comparison validation including 3 IDs, exact masked/revealed values, no stale results, narrow screens, no new secret persistence; existing entire hosted CI. No owner acceptance until explicitly confirmed. Record actual results and unresolved limitations.
+
+## Owner acceptance (2026-12-18)
+
+PR #24 merged; push, PR and main CI all successful (12/12 jobs cumulatively). The owner explicitly accepted the full 17-item trial batch. See [acceptance evidence and limitations](../testing/phase-06-trial-polish-acceptance.md). No new implementation or scope change in this record.
