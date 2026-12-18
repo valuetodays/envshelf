@@ -1,5 +1,7 @@
 # Project progress
 
+**P06.03 resumed (2026-12-18):** Verified main 507082a166b36cc123dabca1e35a2bed6990269b, PR #17 documentation CI 4/4, PR #16 previous push 4/4 and PR 3/4. Windows password-change test blocked merging. Require real HTTP 401/204 outcomes and exact pasted input plus prior sign-out/cookie/new-password assertions, within bounded deadlines; root cause of prior timeout remains uncertain. Node syntax check PASS; full candidate CI pending. [Engineering evidence](docs/testing/phase-06-ui-progress.md#resume-after-third-hosted-attempt-2026-12-18). No acceptance, backend/schema change or Phase 07 work.
+
 **P06.03 second CI:** geometry/focus passed on Ubuntu loopback, but populated screenshot fixture incorrectly expected HTTP 201 instead of established 200. Corrected exact status assertion and added geometry logs. Full matrix remains pending; no acceptance or merge yet.
 
 **P06.03 first CI failed:** shared browser geometry test used an incorrectly scoped relative locator. Corrected selector without weakening geometry/focus assertions; full CI rerun pending. Do not merge yet. See [failure record](docs/testing/phase-06-ui-progress.md#p0603-first-hosted-failure-and-correction).
