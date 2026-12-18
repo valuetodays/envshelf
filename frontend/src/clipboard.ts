@@ -31,7 +31,8 @@ export async function writeClipboard(text: string): Promise<void> {
       handled = true
     }
   }
-  document.body.appendChild(anchor)
+  const host = previous?.closest('dialog[open]') ?? document.querySelector('dialog[open]') ?? document.body
+  host.appendChild(anchor)
   document.addEventListener('copy', handler, { capture: true, once: true })
   try {
     anchor.focus({ preventScroll: true })

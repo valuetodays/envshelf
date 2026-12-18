@@ -159,6 +159,7 @@ try {
   await page.getByTestId('signed-in-user').waitFor()
   assert.equal(await page.getByTestId('signed-in-user').innerText(), 'tester')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Security', exact: true }).click()
   const ui = page.locator('.security-settings')
   await ui.getByText('127.0.0.1', { exact: true }).waitFor()
   const button = name => ui.getByRole('button', { name, exact: true })

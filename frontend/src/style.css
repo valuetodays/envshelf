@@ -91,14 +91,26 @@ svg.lucide:not(.logo svg) { width: 16px; height: 16px; }
   .app-shell .app-content { overflow: visible; flex: 1; }
 }
 
-.token-management {
-  display: block;
-  margin-top: 16px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
+.settings-shell .app-content { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.settings-shell .app-content > :is(.notice, [role=alert]) { margin: 8px 12px; }
+.settings-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+.settings-nav { min-width: 0; min-height: 0; padding: 12px; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; border-right: 1px solid var(--border); background: var(--panel); overflow: auto; }
+.settings-nav button { text-align: left; padding: 7px 10px; min-height: 32px; border-radius: 6px; }
+.settings-nav button:hover:not(:disabled), .settings-nav [aria-current] { background: var(--hover); color: var(--accent); box-shadow: none; }
+.settings-content { min-width: 0; min-height: 0; padding: 16px; overflow: auto; }
+.users-settings article { min-height: 44px; margin-top: 0; padding-block: 6px; border-top: 0; border-bottom: 1px solid var(--border); }
+.users-settings > .row:first-child { margin-bottom: 8px; }
+.account-settings .actions { margin-top: 12px; }
+@media (max-width: 800px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; }
+  .settings-content { padding: 12px; }
 }
+@media (max-height: 480px) {
+  .settings-shell .app-content { overflow: visible; }
+  .settings-layout { display: block; }
+}
+.token-management { display: block; min-width: 0; }
 .token-management h2 { font-size: 20px; margin: 0 0 5px; }
 .token-management .row { align-items: center; gap: 12px; }
 .token-toolbar, .token-pagination, .token-summary {
@@ -117,7 +129,7 @@ svg.lucide:not(.logo svg) { width: 16px; height: 16px; }
   padding: 6px 8px;
   font: inherit;
 }
-.token-management article.token-row { margin-top: 12px; padding-top: 12px; }
+.token-management article.token-row { margin-top: 0; padding-block: 8px; min-height: 44px; }
 .token-summary { min-width: 0; }
 .token-summary strong { overflow-wrap: anywhere; }
 .token-summary small { font-size: 12px; }
@@ -175,7 +187,6 @@ dialog.token-dialog {
 .token-dialog textarea { box-sizing: border-box; width: 100%; font: 13px/1.5 ui-monospace, monospace; }
 .token-dialog .actions { justify-content: flex-end; }
 @media (max-width: 560px) {
-  .token-management { padding: 12px; }
   .token-summary { align-items: flex-start; flex-direction: column; }
   .token-metadata { grid-template-columns: 1fr; gap: 3px; }
   .token-metadata dd { margin-bottom: 8px; }
