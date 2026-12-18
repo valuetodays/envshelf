@@ -96,6 +96,30 @@ export async function workspace(page, lan, paste, signIn, restart) {
   }
   await click('Copy all')
   await verifyCopy('Copy all', 'EXPORT_TEST=中文\n', 'Copied dotenv. Clipboard line endings may vary by platform.')
+  // Explicit clipboard denial must not turn a valid export into false success.
+  await page.evaluate(() => {
+    if (navigator.clipboard) {
+      window.restoreExportWrite = navigator.clipboard.writeText
+      navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError') }
+    } else {
+      window.restoreExportWrite = document.execCommand
+      document.execCommand = () => false
+    }
+  })
+  const deniedExport = page.waitForResponse(r => r.url().endsWith('/export'))
+  await click('Copy all')
+  assert.equal((await deniedExport).status(), 200)
+  await failure.waitFor()
+  assert.equal(await dialog.isVisible(), false)
+  assert.equal(await root.getByText('Copied dotenv. Clipboard line endings may vary by platform.', { exact: true }).count(), 0)
+  await page.evaluate(() => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText = window.restoreExportWrite
+    } else {
+      document.execCommand = window.restoreExportWrite
+    }
+    delete window.restoreExportWrite
+  })
   await root.getByLabel('EXPORT_TEST', { exact: true }).check()
   await click('Delete selected')
   await save('Delete')
@@ -120,11 +144,23 @@ export async function workspace(page, lan, paste, signIn, restart) {
   }
   await click('Copy all')
   await root.getByRole('alert').filter({ hasText: 'Export rejected.' }).waitFor()
-  await root.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
+  const exportDiagnostics = root.getByRole('region', { name: 'Export diagnostics' })
+  await exportDiagnostics.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
+  assert.ok(!(await exportDiagnostics.innerText()).includes(probe))
   assert.equal(await dialog.isVisible(), false)
   if (!lan) {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'sentinel-before-rejected-export')
   }
+  const rejectedDownload = page.waitForResponse(r => r.url().endsWith('/export'))
+  let unexpectedDownload = false
+  const downloaded = () => { unexpectedDownload = true }
+  page.on('download', downloaded)
+  await click('Download dotenv')
+  assert.equal((await rejectedDownload).status(), 422)
+  await exportDiagnostics.locator('li').filter({ hasText: 'ALPHA: CR' }).waitFor()
+  assert.equal(unexpectedDownload, false)
+  assert.equal(await root.getByText('Download requested. Check your browser downloads.', { exact: true }).count(), 0)
+  page.off('download', downloaded)
   await click('Edit metadata')
   await editor.fill('description')
   await save()

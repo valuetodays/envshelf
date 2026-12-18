@@ -56,7 +56,7 @@ export async function shellTheme(browser, origin, password, lan) {
       const collections = await (await fetch('/api/v1/folders/' + folder.id + '/collections')).json()
       return collections.find(c => c.name === 'browser-collection').id
     })
-    for (const [key, value, remark] of [['APP_ENV', 'development', 'Environment'], ['DB_HOST', 'localhost', 'Database'], ['LONG_VALUE', 'synthetic-'.repeat(20), 'Long value'], ['MULTILINE', 'line one\nline two', 'Multiline']]) {
+    for (const [key, value, remark] of [['APP_ENV', 'development', 'Environment'], ['DB_HOST', 'localhost', 'Database'], ['LONG_VALUE', 'synthetic-'.repeat(20), 'Long value'], ['MULTILINE', 'line one\nline two', 'Multiline'], ['CR_EXPORT', 'line one\rline two', 'Incompatible export fixture']]) {
       const status = await page.evaluate(async ({ collectionId, key, value, remark }) => {
         const response = await fetch('/api/v1/collections/' + collectionId + '/variables', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, remark }),
@@ -93,6 +93,92 @@ export async function shellTheme(browser, origin, password, lan) {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 })
+    // Use a non-mutating preview on the synthetic, populated fixture.
+    const beforeCount = await page.locator('.workspace tbody tr').count()
+    const longKey = 'SYNTHETIC_' + 'K'.repeat(118)
+    const importDialog = page.locator('dialog.import-dialog[open]')
+    const sizes = [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
+      { width: 1280, height: 720 }, { width: 390, height: 844 }]
+    const geometry = []
+    async function measureImport(theme) {
+      for (const viewport of sizes) {
+        await page.setViewportSize(viewport)
+        const dimensions = await importDialog.evaluate(el => {
+          const bounds = el.getBoundingClientRect()
+          const controls = [...el.querySelectorAll('.import-footer button')].map(button => {
+            const r = button.getBoundingClientRect()
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+          })
+          const body = el.querySelector('.import-body')
+          return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
+            horizontalOverflow: el.scrollWidth > el.clientWidth || body.scrollWidth > body.clientWidth,
+            controls }
+        })
+        assert.ok(dimensions.x >= 0 && dimensions.y >= 0)
+        assert.ok(dimensions.x + dimensions.width <= viewport.width + 1)
+        assert.ok(dimensions.y + dimensions.height <= viewport.height + 1)
+        assert.equal(dimensions.horizontalOverflow, false)
+        assert.ok(dimensions.width >= Math.min(820, viewport.width * .9), 'Import dialog should use available width')
+        assert.equal(dimensions.controls.length, 3)
+        for (const control of dimensions.controls) {
+          assert.ok(control.left >= dimensions.x && control.right <= dimensions.x + dimensions.width)
+          assert.ok(control.top >= dimensions.y && control.bottom <= dimensions.y + dimensions.height)
+        }
+        geometry.push({ theme, viewport, width: dimensions.width, height: dimensions.height })
+        if (viewport.width === 1440 || viewport.width === 390) {
+          await snapshot('import-preview-' + theme + '-' + viewport.width)
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') {
+        await button('Switch to dark theme').click()
+      }
+      await expectTheme(theme)
+      await button('Import dotenv').click()
+      const area = importDialog.locator('textarea')
+      await area.fill(longKey + '=synthetic-one\n' + longKey + '=synthetic-two')
+      const rejected = page.waitForResponse('**/import/preview')
+      await button('Preview').click()
+      assert.equal((await rejected).status(), 422)
+      const diagnostics = importDialog.getByRole('region', { name: 'Import diagnostics' })
+      await diagnostics.getByText('DUPLICATE_KEY', { exact: true }).waitFor()
+      await diagnostics.getByText('First defined on line 1', { exact: true }).waitFor()
+      assert.ok(!(await diagnostics.innerText()).includes('synthetic-two'))
+      assert.equal(await button('Apply import').count(), 0)
+      await snapshot('import-diagnostics-' + theme)
+      await importDialog.locator('select').selectOption('replace_all')
+      await area.fill('APP_ENV=synthetic-new\n' + longKey + '=synthetic-added')
+      const preview = page.waitForResponse('**/import/preview')
+      await button('Preview').click()
+      assert.equal((await preview).status(), 200)
+      await button('Apply import').waitFor()
+      for (const [key, expected] of Object.entries({ beforeCount, afterCount: 2, added: 1, updated: 1,
+        deleted: beforeCount - 1, retained: 0, unchanged: 0, skipped: 0 })) {
+        assert.equal(await importDialog.locator('[data-count="' + key + '"] dd').innerText(), String(expected))
+      }
+      assert.ok(await button('Apply import').isDisabled())
+      const confirmation = importDialog.getByRole('checkbox')
+      await confirmation.check()
+      assert.ok(await button('Apply import').isEnabled())
+      await confirmation.uncheck()
+      assert.ok(!(await importDialog.locator('section').innerText()).includes('synthetic-added'))
+      await measureImport(theme)
+      await button('Cancel').click()
+      await importDialog.waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('.workspace tbody tr').count(), beforeCount)
+      const exportFailure = page.waitForResponse(r => r.url().endsWith('/export'))
+      await button('Copy all').click()
+      assert.equal((await exportFailure).status(), 422)
+      const exportDiagnostics = page.getByRole('region', { name: 'Export diagnostics' })
+      await exportDiagnostics.locator('li').filter({ hasText: 'CR_EXPORT: CR' }).waitFor()
+      assert.ok(!(await exportDiagnostics.innerText()).includes('line one'))
+      await snapshot('export-diagnostics-' + theme)
+    }
+    console.log('Phase 06 import preview counts, diagnostics, confirmation and responsive footer PASS ' + JSON.stringify(geometry))
+    await button('Switch to light theme').click()
+    await expectTheme('light')
     await button('Settings').click()
     await page.locator('.security-settings form').waitFor()
     await page.locator('.activity-log tbody tr').first().waitFor()

@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { ChevronDown, ChevronRight, Copy, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Copy, Download, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
 import { writeClipboard } from './clipboard'
 import { exportCollection, ExportFailure, request, type ExportProblem } from './api'
 import ImportDialog from './ImportDialog.vue'
@@ -354,11 +354,14 @@ function revealAll() {
         <p v-else-if="message" class="notice" role="status">{{ message }}</p>
         <p v-else-if="error && !mode" role="alert">{{ error }}</p>
       </div>
-      <ul v-if="exportProblems.length && !mode" :aria-label="t('ws.exportDiagnostics')">
-        <li v-for="(problem, index) in exportProblems" :key="index">
-          <code v-if="problem.key">{{ problem.key }}: </code>{{ problem.code }}
-        </li>
-      </ul>
+      <div v-if="exportProblems.length && !mode" class="export-diagnostics" role="region" :aria-label="t('ws.exportDiagnostics')">
+        <h3>{{ t('ws.exportDiagnostics') }}</h3>
+        <ul tabindex="0">
+          <li v-for="(problem, index) in exportProblems" :key="index">
+            <code v-if="problem.key">{{ problem.key }}: </code><span>{{ problem.code }}</span>
+          </li>
+        </ul>
+      </div>
       <p v-if="!activeCollection && !pending">{{ t('ws.choose') }}</p>
       <template v-if="activeCollection">
         <small>{{ activeFolder?.name }} / {{ activeCollection.name }} · {{ t('ws.revision', { n: activeCollection.revision }) }}</small>
@@ -367,7 +370,7 @@ function revealAll() {
           <div class="actions">
             <ImportDialog v-if="importing" :key="activeCollection.id" :target="activeCollection"
               @close="importing = false" @refresh="imported" @expired="emit('expired')" />
-            <button :disabled="pending" @click="clear(); importing = true">{{ t('ws.import') }}</button>
+            <button class="transfer-action" :disabled="pending" @click="clear(); importing = true"><Upload />{{ t('ws.import') }}</button>
             <button class="icon-action" :aria-label="t('ws.collectionActions')" :title="t('ws.collectionActions')"
               :aria-expanded="menu === 'collection'" @click="toggleMenu('collection')"><Ellipsis /></button>
           </div>
@@ -383,8 +386,10 @@ function revealAll() {
           <NButton type="primary" @click="open('add')"><Plus />{{ t('ws.add') }}</NButton>
         </div>
         <div class="actions">
-          <button :disabled="pending" @click="exportAll('download')">{{ t('ws.download') }}</button>
-          <button :disabled="pending" @click="exportAll('copy')">{{ t('ws.copyAll') }}</button>
+          <div class="transfer-actions" role="group" :aria-label="t('ws.exportActions')">
+            <button class="transfer-action" :disabled="pending" @click="exportAll('download')"><Download />{{ t('ws.download') }}</button>
+            <button class="transfer-action" :disabled="pending" @click="exportAll('copy')"><Copy />{{ t('ws.copyAll') }}</button>
+          </div>
           <button :disabled="!rows.length" @click="revealAll">{{ t('ws.revealAll') }}</button>
           <button @click="clear">{{ t('ws.hideAll') }}</button>
           <button class="danger" :disabled="!selected.length" @click="open('bulk')">{{ t('ws.bulk') }}</button>
@@ -493,6 +498,16 @@ button.branch { width: 100%; min-width: 0; height: 30px; }
 .collection-actions { justify-content: flex-end; margin-block: 4px; }
 .feedback { min-height: 28px; display: flex; align-items: flex-start; }
 .feedback p { margin: 0; padding: 3px 6px; line-height: 20px; }
+.transfer-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+button.transfer-action:not(.n-button) { min-height: 30px; padding: 4px 8px; border: 1px solid var(--border); background: var(--surface); }
+button.transfer-action:not(.n-button):enabled:is(:hover, :focus-visible) { background: var(--hover); }
+.export-diagnostics { margin-block: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 8px 10px; }
+.export-diagnostics h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.export-diagnostics ul { list-style: none; padding: 0; margin: 0; max-height: 180px; overflow: auto; }
+.export-diagnostics ul:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.export-diagnostics li { padding: 4px 0; overflow-wrap: anywhere; }
+.export-diagnostics li + li { border-top: 1px solid var(--border); }
+.export-diagnostics li span { color: var(--danger); font-family: ui-monospace, monospace; }
 button.icon-action:not(.n-button) { width: 28px; height: 28px; padding: 0; flex: 0 0 28px; justify-content: center; }
 .content, form, label { min-width: 0; }
 .tools { margin: 12px 0 6px; }
