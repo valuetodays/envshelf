@@ -111,9 +111,9 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByRole('checkbox', { name: 'browser-collection-2', exact: true }).check()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
 
-  dialog = page.getByRole('dialog')
+  dialog = page.getByTestId('token-secret-dialog')
   await dialog.getByText('This secret is shown only once. Copy it and store it in a secure secret manager. EnvShelf cannot retrieve it later.').waitFor()
-  const secret = await dialog.locator('textarea').inputValue()
+  const secret = await dialog.getByLabel('One-time access token', { exact: true }).inputValue()
   if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
     console.log('TOK_SECRET ' + secret)
   }
@@ -283,8 +283,9 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByLabel('Expires at', { exact: true }).fill(customExpiry)
   await dialog.getByText('No environments selected. This token will not be able to export any environment.').waitFor()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
-  dialog = page.getByRole('dialog')
-  const expiredSecret = await dialog.locator('textarea').inputValue()
+  dialog = page.getByTestId('token-secret-dialog')
+  await dialog.waitFor({ state: 'visible' })
+  const expiredSecret = await dialog.getByLabel('One-time access token', { exact: true }).inputValue()
   if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
     console.log('TOK_SECRET ' + expiredSecret)
   }
@@ -351,8 +352,9 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByLabel('Token name').fill('logout-cleanup-token')
   await dialog.getByText('No environments selected. This token will not be able to export any environment.').waitFor()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
-  dialog = page.getByRole('dialog')
-  const logoutSecret = await dialog.locator('textarea').inputValue()
+  dialog = page.getByTestId('token-secret-dialog')
+  await dialog.waitFor({ state: 'visible' })
+  const logoutSecret = await dialog.getByLabel('One-time access token', { exact: true }).inputValue()
   if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
     console.log('TOK_SECRET ' + logoutSecret)
   }
@@ -384,8 +386,9 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByLabel('Token name').fill('session-loss-token')
   await dialog.getByText('No environments selected. This token will not be able to export any environment.').waitFor()
   await dialog.getByRole('button', { name: 'Create token', exact: true }).click()
-  dialog = page.getByRole('dialog')
-  const sessionSecret = await dialog.locator('textarea').inputValue()
+  dialog = page.getByTestId('token-secret-dialog')
+  await dialog.waitFor({ state: 'visible' })
+  const sessionSecret = await dialog.getByLabel('One-time access token', { exact: true }).inputValue()
   if (process.env.ENVSHELF_EXP_SECRET_SCAN === '1') {
     console.log('TOK_SECRET ' + sessionSecret)
   }
