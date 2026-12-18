@@ -51,3 +51,13 @@ Defer dedicated Phase 03/04 resource comparison, performance/load/stability expe
 Owner approved presenting Folder as Project and Collection as Environment, with environments selected on the right and side-by-side exact Key/Value comparison. Physical D01 hierarchy, no nesting, D03 grants, encryption, API IDs and export contracts are unchanged. Arbitrary environment names remain permitted. See [trial feedback](../tasks/internal-trial-feedback.md). The owner subsequently approved an independently enabled per-token IP whitelist, default disabled, with global AND token policy for Bearer exports whenever both are enabled. This narrowly extends D03 without changing the global policy; see [SEC-001](../tasks/sec-001-token-ip-whitelist.md).
 
 On 2026-12-18 the owner approved the second trial UI refinements: exactly two environments per read-only comparison, six muted independently tuned light/dark accents, flat project navigation, and the additional usability items in [the second trial task](../tasks/phase-06-trial-polish.md). No change to stored environment limits, persistent schema, secret handling, D01–D10 or export formats.
+
+## 2026-12-18 — Test-environment usage pause
+
+Owner decision: use the current accepted functional build in a test environment first and observe ordinary usage before further development. The deployment is planned by the owner; no deployment or operational result is independently confirmed in this record. Reference application: PR #24 merge `153fea266777840b102b6e71d1d4677a91d1285b` (main application unchanged by subsequent documentation commits). Latest preceding main documentation revision `0d13727db36e00524a275ab791b340dab7d9b915`, [CI 50313550210](https://github.com/valuetodays/envshelf/actions/runs/50313550210) completed successfully.
+
+- Keep the 17 accepted UI refinements and all earlier accepted functional scopes. Retain six partial AC06 rows and defer their remaining checks; do not waive them or declare AC06 complete.
+- Do not start P07.01 or other resource/load/stability experiments, optimization, or Phase 08 release work until the owner explicitly resumes. The Phase 07 proposal and outstanding AC04/P04.08 obligations remain intact.
+- Record test-environment defects or feedback when supplied. Do not infer performance, production readiness, uptime or completed deployment from this decision. No new features or application code changes are authorized. Keep real test-environment data and key separate from the disposable trial instances; preserve them across recreation and follow the existing deployment, backup and security guidance.
+
+Next: await owner feedback or explicit resumption. No duration, deployment host or acceptance threshold was specified.

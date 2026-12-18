@@ -44,3 +44,7 @@ Existing owner-confirmed provisional goals (not measurements or hard gates until
 ## Scope decision needed
 
 Approve or adjust the proposed measurement definitions, normal fixture/concurrency and stability duration; authorize P07.01 only after Phase 06 closure handling is agreed. No resource code, experiment runner, measurements or performance claims are made by this draft.
+
+## Owner-directed pause (2026-12-18)
+
+The owner opted to use the accepted application in a test environment before continuing. This proposal remains recorded for later discussion. P07.01–P07.07 are not started; no measurement, optimization or production release is authorized until explicit resumption. See [decision](../product/03-product-decisions.md#2026-12-18--test-environment-usage-pause).

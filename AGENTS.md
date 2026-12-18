@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Latest owner instruction (2026-12-18): test-environment usage pause.** Keep the current accepted build for owner-led test-environment observation. Do not start remaining AC06 work, Phase 07 experiments/implementation or Phase 08 release until explicit resumption. Record feedback if supplied. [Decision](docs/product/03-product-decisions.md#2026-12-18--test-environment-usage-pause). All unclosed gates and requirements remain open.
+
 **Evidence consolidation (2026-12-18):** [AC06 report](docs/testing/phase-06-report.md) records seven scoped PASS and six partial evidence rows. Owner-accepted trial remains accepted. Complete targeted remaining checks or obtain explicit disposition of limitations; no blanket AC06 PASS. [Phase 07 resource proposal](docs/tasks/phase-07-resource-proposal.md) is planning only, not authorization to execute. Preserve AC04/P04.08 obligations and no release.
 
 **Latest trial disposition (2026-12-18):** Owner accepted UI-003–UI-019 after PR #24 merged and main CI passed 4/4. See [trial acceptance](docs/testing/phase-06-trial-polish-acceptance.md). Do not reopen the accepted batch without a defect or new owner request. Complete the AC06 evidence consolidation before formal gate closure; Phase 07 remains unauthorized and AC04/P04.08 open.

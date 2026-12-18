@@ -37,3 +37,7 @@ PASS means the relevant existing evidence is sufficient for the row's stated fun
 ## Recommended closure path
 
 Complete targeted automated checks for partial UI03/04/05/06/11 where practicable, reusing existing browser runner and synthetic fixtures, without repeated general product acceptance and without new feature scope. Record actual 200% browser zoom and device scale separately, representative keyboard/focus/touch paths, color/semantic coverage, distinct value geometry and i18n/draft cases. For the remaining UI13 owner-evidence requirements, ask for explicit acceptance of the documented limitations or targeted independent evidence only if needed; no need to repeat the already accepted 17-item trial. No automatic waiver or formal AC06 PASS. Phase 07 draft is separate and not authorized for execution; AC04/P04.08 remain open.
+
+## Owner-directed pause (2026-12-18)
+
+The owner chose ordinary test-environment use first. The six partial rows remain open; further verification is deferred, not waived. See [decision](../product/03-product-decisions.md#2026-12-18--test-environment-usage-pause). No deployment is independently confirmed and no new checks are authorized until resumption.
