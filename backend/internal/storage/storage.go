@@ -27,7 +27,10 @@ var business string
 //go:embed migrations/004_security.sql
 var security string
 
-var currentSchema = []string{foundation, accounts, business, security}
+//go:embed migrations/005_token_ip_whitelist.sql
+var tokenIPWhitelist string
+
+var currentSchema = []string{foundation, accounts, business, security, tokenIPWhitelist}
 
 const (
 	verifierName  = "master_key_verifier"
@@ -178,6 +181,11 @@ func initialize(db *sql.DB, c *crypto.Cipher, fresh bool, migrations []string) e
 	}
 	if len(migrations) >= 4 {
 		if _, err := ReadWhitelist(tx); err != nil {
+			return err
+		}
+	}
+	if len(migrations) >= 5 {
+		if err := ValidateTokenPolicies(tx); err != nil {
 			return err
 		}
 	}

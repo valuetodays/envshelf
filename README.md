@@ -128,7 +128,7 @@ Sign in to Projects. Create a project, select it, and create an environment. The
 
 Select an environment for editing/import/export, or select Compare environments to compare 2–8 environments within a project. The comparison is read-only, returns exact equality and missing indicators without plaintext, and supports explicit per-cell reveal/copy and an Only differences filter. Search filters keys locally. Select visible rows and use Delete selected for one or many. Move or rename keeps the collection ID. Copy collection creates independent variables with new IDs. Deleting a folder removes all its collections and variables. Confirm the displayed counts carefully. There is no undo.
 
-For a Phase 02 or 03 upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to schema 004. Databases already upgraded by withdrawn build e52eedb are rejected as newer. There is no automatic downgrade. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
+For an existing installation upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to the current schema (005, including the additive token IP whitelist migration). Databases containing unsupported schema layouts (including the withdrawn build e52eedb) must not be used; startup refuses missing or invalid token policy columns. There is no automatic downgrade. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
 
 ### Import dotenv
 
@@ -142,7 +142,7 @@ See the [import API](docs/design/import.openapi.json), [engineering report](docs
 
 ### IP whitelist (P04.07)
 
-Settings -> Security displays the effective client IP and lets enabled users configure the global runtime policy. Include the current IP and health probes before enabling. See [trusted proxy configuration and offline recovery](docs/design/07-configuration.md#global-ip-whitelist). IP01–IP18 and both hosted EXP-04.07 runs passed; deployment-specific network and health-probe configuration still requires validation.
+Settings -> Security displays the effective client IP and lets enabled users configure the global runtime policy. Include the current IP and health probes before enabling. See [trusted proxy configuration and offline recovery](docs/design/07-configuration.md#global-ip-whitelist). IP01–IP18 and both hosted EXP-04.07 runs passed; deployment-specific network and health-probe configuration still requires validation. Access Tokens additionally support an independently enabled IP whitelist (default disabled, including upgraded tokens); global and token rules must both allow the effective source IP when both are enabled. Token policies do not apply to Web sessions. See [SEC-001](docs/tasks/sec-001-token-ip-whitelist.md).
 
 ### Activity Log (Phase 05 accepted)
 

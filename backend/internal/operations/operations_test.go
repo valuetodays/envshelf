@@ -38,12 +38,12 @@ func TestBackupRestore(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO sessions(digest,user_id,expires_at) VALUES(zeroblob(32),1,9999999999999)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO access_tokens(name,token_hash,created_at,updated_at) VALUES('synthetic-token',zeroblob(32),1,1)"); err != nil {
+	if _, err := db.Exec("INSERT INTO access_tokens(name,token_hash,created_at,updated_at,ip_whitelist_enabled,ip_whitelist_entries) VALUES('synthetic-token',zeroblob(32),1,1,1,?)", `["192.0.2.0/24"]`); err != nil {
 		t.Fatal(err)
 	}
 	output := filepath.Join(t.TempDir(), "backup.db")
 	r, err := Backup(ctx, source, output, key)
-	if err != nil || r.Schema != 4 || r.Bytes <= 0 || len(r.SHA256) != 64 {
+	if err != nil || r.Schema != 5 || r.Bytes <= 0 || len(r.SHA256) != 64 {
 		t.Fatal("backup failed", err)
 	}
 	if _, err := Backup(ctx, source, output, key); err == nil {
@@ -75,6 +75,8 @@ func TestBackupRestore(t *testing.T) {
 		defer restored.Close()
 		var folders, sessions, events int
 		var isRevoked bool
+		var policyEnabled bool
+		var policyEntries string
 		if err := restored.QueryRow("SELECT count(*) FROM folders WHERE name='synthetic-folder'").Scan(&folders); err != nil || folders != 1 {
 			t.Fatal("missing data")
 		}
@@ -83,6 +85,9 @@ func TestBackupRestore(t *testing.T) {
 		}
 		if err := restored.QueryRow("SELECT revoked_at IS NOT NULL FROM access_tokens").Scan(&isRevoked); err != nil || isRevoked != revoked {
 			t.Fatal("unexpected token state")
+		}
+		if err := restored.QueryRow("SELECT ip_whitelist_enabled,ip_whitelist_entries FROM access_tokens").Scan(&policyEnabled, &policyEntries); err != nil || !policyEnabled || policyEntries != `["192.0.2.0/24"]` {
+			t.Fatal("restore lost token policy", err)
 		}
 		if err := restored.QueryRow("SELECT count(*) FROM activity_events WHERE action='database.restore'").Scan(&events); err != nil || events != 1 {
 			t.Fatal("missing restore audit")
@@ -321,7 +326,7 @@ func TestRestoreRejectsInvalidSnapshotState(t *testing.T) {
 		name string
 		sql  []string
 	}{
-		{"schema-version", []string{"INSERT INTO schema_migrations(version,applied_at) VALUES(5,1)"}},
+		{"schema-version", []string{"INSERT INTO schema_migrations(version,applied_at) VALUES(6,1)"}},
 		{"schema-object", []string{"CREATE TABLE unexpected(id INTEGER)"}},
 		{"account-state", []string{"UPDATE system_metadata SET value=X'00' WHERE key='account_initialized'"}},
 		{"ciphertext", []string{"INSERT INTO folders(name,created_at,updated_at) VALUES('fixture',1,1)", "INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(1,'fixture',1,1)", "INSERT INTO variables(collection_id,key,envelope,remark,created_at,updated_at) VALUES(1,'CHECK',X'00','',1,1)"}},

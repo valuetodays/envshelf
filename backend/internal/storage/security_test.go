@@ -88,7 +88,7 @@ func TestSecurityUpgrade(t *testing.T) {
 	db, err = Open(dir, key)
 	check(t, err)
 	defer db.Close()
-	checkSecuritySchema004(t, db)
+	checkSecuritySchema(t, db, "1,2,3,4,5")
 	var kinds, result string
 	check(t, db.QueryRow("SELECT group_concat(actor_type,',' ORDER BY id) FROM activity_events WHERE source_ip IS NULL AND metadata IS NULL").Scan(&kinds))
 	check(t, db.QueryRow("PRAGMA integrity_check").Scan(&result))
@@ -111,16 +111,16 @@ func TestSecuritySchema(t *testing.T) {
 	w, err := ReadWhitelist(tx)
 	check(t, err)
 	check(t, tx.Commit())
-	if w.Enabled || len(w.Entries) != 0 || w.Revision != 1 || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 {
+	if w.Enabled || len(w.Entries) != 0 || w.Revision != 1 || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 5 {
 		t.Fatal("defaults")
 	}
-	checkSecuritySchema004(t, db)
+	checkSecuritySchema(t, db, "1,2,3,4,5")
 	execute(t, db, "UPDATE system_settings SET value=? WHERE key=?", `["0.0.0.0/0","192.0.2.1/32","::1/128"]`, "security.ip_whitelist.entries")
 	check(t, db.Close())
 	db, err = Open(dir, key)
 	check(t, err)
 	defer db.Close()
-	if scalar(t, db, "SELECT count(*) FROM schema_migrations") != 4 || scalar(t, db, "SELECT json_array_length(value) FROM system_settings WHERE key='security.ip_whitelist.entries'") != 3 {
+	if scalar(t, db, "SELECT count(*) FROM schema_migrations") != 5 || scalar(t, db, "SELECT json_array_length(value) FROM system_settings WHERE key='security.ip_whitelist.entries'") != 3 {
 		t.Fatal("restart reset")
 	}
 	execute(t, db, "INSERT INTO folders VALUES(?,?,?,?)", 1, "test", 1, 2)
@@ -213,7 +213,7 @@ func TestInvalidCurrentHistory(t *testing.T) {
 		db, err := Open(dir, key)
 		check(t, err)
 		if future {
-			execute(t, db, "INSERT INTO schema_migrations VALUES(?,?)", 5, 1)
+			execute(t, db, "INSERT INTO schema_migrations VALUES(?,?)", 6, 1)
 		} else {
 			execute(t, db, "DELETE FROM schema_migrations WHERE version=?", 2)
 		}

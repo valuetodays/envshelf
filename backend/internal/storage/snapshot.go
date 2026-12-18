@@ -99,6 +99,9 @@ func ValidateSnapshot(ctx context.Context, path string, key [32]byte, extra func
 	if _, err := ReadWhitelist(tx); err != nil {
 		return 0, err
 	}
+	if err := ValidateTokenPolicies(tx); err != nil {
+		return 0, err
+	}
 	if err := extra(tx, c); err != nil {
 		return 0, err
 	}

@@ -200,6 +200,21 @@ try {
     assert.equal(await call(exportPath, { via, session: '', bearer: token }), '')
     await call(exportPath, { via, local: '127.0.0.3', session: '', bearer: token, expected: 403, extra: { 'X-Real-IP': '127.0.0.1' } })
   }
+  const tokenPath = '/api/v1/tokens/' + created.id
+  const tokenPolicy = (revision, entries) => call(tokenPath, {
+    method: 'PATCH', body: { revision, ipWhitelist: { enabled: true, entries } },
+  })
+  assert.equal((await tokenPolicy(1, ['127.0.0.3'])).revision, 2)
+  for (const via of [true, false]) {
+    // Global allows .1, token denies it; token allows .3, global denies it.
+    await call(exportPath, { via, session: '', bearer: token, expected: 403 })
+    await call(exportPath, { via, local: '127.0.0.3', session: '', bearer: token, expected: 403 })
+    assert.equal(await call(exportPath, { via }), '')
+  }
+  assert.equal((await tokenPolicy(2, ['127.0.0.1'])).revision, 3)
+  for (const via of [true, false]) {
+    assert.equal(await call(exportPath, { via, session: '', bearer: token }), '')
+  }
   await save(true, [], 2, 400)
   await save(true, ['127.0.0.3'], 2, 400)
   await save(true, expectedRules, 1, 409)
@@ -232,6 +247,14 @@ try {
   await start()
   assert.deepEqual(await call(policyPath), { enabled: false, entries: changedRules, revision: 4, currentClientIp: '127.0.0.1' })
   await call('/healthz', { local: '127.0.0.3' })
+  // After offline global disable and restart, token restriction still applies.
+  for (const via of [true, false]) {
+    assert.equal(await call(exportPath, { via, session: '', bearer: token }), '')
+    await call(exportPath, { via, local: '127.0.0.3', session: '', bearer: token, expected: 403,
+      extra: { 'X-Real-IP': '127.0.0.1', 'X-Forwarded-For': '127.0.0.1' } })
+    assert.equal(await call(exportPath, { via, local: '127.0.0.3' }), '')
+  }
+
   await call('/healthz', { via: false, local: '127.0.0.2', expected: 403 })
   await stop()
   for (const name of readdirSync(data)) {
@@ -248,7 +271,7 @@ try {
   }
   console.log('IP407 ' + JSON.stringify({
     direct: true, nginx: true, spoofRejected: true, invalidTrustedHeaderRejected: true,
-    allPathsDenied: true, validBearerGated: true, webSettings: true, zeroPrefixWarning: true,
+    allPathsDenied: true, validBearerGated: true, tokenPolicyAndGlobal: true, tokenPolicyAfterRecovery: true, webSettings: true, zeroPrefixWarning: true,
     selfLockoutRejected: true, revisionConflictAndRefresh: true, noOpRevision: true,
     restartPersistence: true, wrongKeyRecoveryRejected: true, offlineRecoveryPreservedRules: true,
     disabledStillValidatesTrustedHeader: true, secretAbsentFromDatabaseAndLogs: true,

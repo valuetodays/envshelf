@@ -4,7 +4,7 @@ info:
   version: '1'
   description: |
     Same-origin session cookie; only the collection export endpoint also accepts an independent Bearer credential. Exact Host and one matching Origin on unsafe methods.
-    Global IP admission runs before authentication and covers every HTTP path. IP policy rejection returns 403.
+    Global IP admission runs before authentication and covers every HTTP path. Token-specific enabled IP policy additionally gates Bearer export in its authorization transaction. Either policy rejection returns 403.
     Responses use Cache-Control no-store. UTF-8 JSON bodies up to 1048576 bytes.
     Reject duplicate and unknown fields, null, invalid surrogate pairs and trailing data.
     Omit bodies where unspecified. Positive canonical decimal IDs only.
@@ -774,11 +774,24 @@ components:
     TokenStatus:
       type: string
       enum: [active, expired, revoked]
+    TokenIPWhitelist:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries]
+      properties:
+        enabled: { type: boolean }
+        entries:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+          description: IPv4 or IPv6 addresses/CIDRs; enabled requires a non-empty list. Returned entries are canonical.
     TokenMetadata:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled]
       properties:
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -791,8 +804,10 @@ components:
     TokenDetail:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, collectionIds]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled, collectionIds, ipWhitelist]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -813,6 +828,7 @@ components:
       additionalProperties: false
       required: [name, expiresAt, collectionIds]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
         name: { $ref: '#/components/schemas/TokenName' }
         expiresAt:
           $ref: '#/components/schemas/TokenNullableTime'
@@ -825,8 +841,9 @@ components:
     TokenCreated:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, token]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled, token]
       properties:
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -853,6 +870,7 @@ components:
       minProperties: 2
       required: [revision]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
         revision: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }
@@ -1605,11 +1623,24 @@ components:
     TokenStatus:
       type: string
       enum: [active, expired, revoked]
+    TokenIPWhitelist:
+      type: object
+      additionalProperties: false
+      required: [enabled, entries]
+      properties:
+        enabled: { type: boolean }
+        entries:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+          description: IPv4 or IPv6 addresses/CIDRs; enabled requires a non-empty list. Returned entries are canonical.
     TokenMetadata:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled]
       properties:
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -1622,8 +1653,10 @@ components:
     TokenDetail:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, collectionIds]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled, collectionIds, ipWhitelist]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -1644,6 +1677,7 @@ components:
       additionalProperties: false
       required: [name, expiresAt, collectionIds]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
         name: { $ref: '#/components/schemas/TokenName' }
         expiresAt:
           $ref: '#/components/schemas/TokenNullableTime'
@@ -1656,8 +1690,9 @@ components:
     TokenCreated:
       type: object
       additionalProperties: false
-      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, token]
+      required: [id, name, status, revision, collectionCount, createdAt, updatedAt, expiresAt, revokedAt, ipWhitelistEnabled, token]
       properties:
+        ipWhitelistEnabled: { type: boolean }
         id: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         status: { $ref: '#/components/schemas/TokenStatus' }
@@ -1684,6 +1719,7 @@ components:
       minProperties: 2
       required: [revision]
       properties:
+        ipWhitelist: { $ref: "#/components/schemas/TokenIPWhitelist" }
         revision: { $ref: '#/components/schemas/ID' }
         name: { $ref: '#/components/schemas/TokenName' }
         expiresAt: { $ref: '#/components/schemas/TokenNullableTime' }

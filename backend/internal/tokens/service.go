@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +19,8 @@ import (
 
 	"github.com/valuetodays/envshelf/backend/internal/audit"
 	"github.com/valuetodays/envshelf/backend/internal/auth"
+	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
+	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
 var (
@@ -57,6 +61,7 @@ type CreateInput struct {
 	Name          string
 	ExpiresAt     *int64
 	CollectionIDs []int64
+	IPWhitelist   *storage.TokenPolicy
 }
 
 type PatchInput struct {
@@ -66,23 +71,26 @@ type PatchInput struct {
 	ExpiresAt        *int64
 	CollectionIDsSet bool
 	CollectionIDs    []int64
+	IPWhitelist      *storage.TokenPolicy
 }
 
 type Metadata struct {
-	ID              int64   "json:\"id\""
-	Name            string  "json:\"name\""
-	Status          string  "json:\"status\""
-	Revision        int64   "json:\"revision\""
-	CollectionCount int64   "json:\"collectionCount\""
-	CreatedAt       string  "json:\"createdAt\""
-	UpdatedAt       string  "json:\"updatedAt\""
-	ExpiresAt       *string "json:\"expiresAt\""
-	RevokedAt       *string "json:\"revokedAt\""
+	ID                 int64   "json:\"id\""
+	Name               string  "json:\"name\""
+	Status             string  "json:\"status\""
+	Revision           int64   "json:\"revision\""
+	CollectionCount    int64   "json:\"collectionCount\""
+	CreatedAt          string  "json:\"createdAt\""
+	UpdatedAt          string  "json:\"updatedAt\""
+	ExpiresAt          *string "json:\"expiresAt\""
+	RevokedAt          *string "json:\"revokedAt\""
+	IPWhitelistEnabled bool    "json:\"ipWhitelistEnabled\""
 }
 
 type Detail struct {
 	Metadata
-	CollectionIDs []int64 "json:\"collectionIds\""
+	CollectionIDs []int64             "json:\"collectionIds\""
+	IPWhitelist   storage.TokenPolicy "json:\"ipWhitelist\""
 }
 
 type Created struct {
@@ -91,24 +99,25 @@ type Created struct {
 }
 
 type stored struct {
-	id       int64
-	name     string
-	expires  sql.NullInt64
-	revoked  sql.NullInt64
-	created  int64
-	updated  int64
-	revision int64
+	id                 int64
+	name               string
+	expires            sql.NullInt64
+	revoked            sql.NullInt64
+	created            int64
+	updated            int64
+	revision           int64
+	ipWhitelistEnabled bool
 }
 
 type scanner interface {
 	Scan(...any) error
 }
 
-const tokenColumns = "id,name,expires_at,revoked_at,created_at,updated_at,revision"
+const tokenColumns = "id,name,expires_at,revoked_at,created_at,updated_at,revision,ip_whitelist_enabled"
 
 func readStored(row scanner) (stored, error) {
 	var value stored
-	err := row.Scan(&value.id, &value.name, &value.expires, &value.revoked, &value.created, &value.updated, &value.revision)
+	err := row.Scan(&value.id, &value.name, &value.expires, &value.revoked, &value.created, &value.updated, &value.revision, &value.ipWhitelistEnabled)
 	return value, err
 }
 
@@ -144,15 +153,16 @@ func statusAt(value stored, now int64) string {
 
 func metadata(value stored, now int64, grants int64) Metadata {
 	return Metadata{
-		ID:              value.id,
-		Name:            value.name,
-		Status:          statusAt(value, now),
-		Revision:        value.revision,
-		CollectionCount: grants,
-		CreatedAt:       timeText(value.created),
-		UpdatedAt:       timeText(value.updated),
-		ExpiresAt:       optionalTime(value.expires),
-		RevokedAt:       optionalTime(value.revoked),
+		ID:                 value.id,
+		Name:               value.name,
+		Status:             statusAt(value, now),
+		Revision:           value.revision,
+		CollectionCount:    grants,
+		CreatedAt:          timeText(value.created),
+		UpdatedAt:          timeText(value.updated),
+		ExpiresAt:          optionalTime(value.expires),
+		RevokedAt:          optionalTime(value.revoked),
+		IPWhitelistEnabled: value.ipWhitelistEnabled,
 	}
 }
 
@@ -250,12 +260,37 @@ func requireOneRow(result sql.Result) error {
 	return nil
 }
 
-func writeAudit(tx *sql.Tx, actor auth.User, now int64, source netip.Addr, action string, id int64, affected int, revision int64, grants int64) error {
+// normalizePolicy is shared by create and patch. The API accepts host addresses
+// and CIDRs, while stored lists always use canonical sorted prefixes.
+func normalizePolicy(input *storage.TokenPolicy) (storage.TokenPolicy, error) {
+	if input == nil {
+		return storage.TokenPolicy{Entries: []string{}}, nil
+	}
+	if len(input.Entries) > ippolicy.MaxRules {
+		return storage.TokenPolicy{}, ErrLimit
+	}
+	if input.Entries == nil || (input.Enabled && len(input.Entries) == 0) {
+		return storage.TokenPolicy{}, ErrInvalid
+	}
+	rules, err := ippolicy.Parse(input.Entries, ippolicy.MaxRules)
+	if err != nil {
+		return storage.TokenPolicy{}, ErrInvalid
+	}
+	return storage.TokenPolicy{Enabled: input.Enabled, Entries: rules.Entries()}, nil
+}
+
+func writeAudit(tx *sql.Tx, actor auth.User, now int64, source netip.Addr, action string, id int64, affected int, revision int64, grants int64, policy *storage.TokenPolicy) error {
+	change := audit.TokenChange{Revision: revision, Grants: grants}
+	if policy != nil {
+		count := len(policy.Entries)
+		change.IPWhitelistEnabled = &policy.Enabled
+		change.IPWhitelistRuleCount = &count
+	}
 	return (audit.Event{
 		Time: now, Actor: audit.User, ActorID: actor.ID, Name: actor.Username,
 		Action: action, Target: "access_token", TargetID: id, Affected: &affected,
 		Outcome: "success", Source: source,
-		Metadata: audit.TokenChange{Revision: revision, Grants: grants},
+		Metadata: change,
 	}).Write(tx)
 }
 
@@ -276,7 +311,7 @@ func (s *Service) List(ctx context.Context, session string, query Query) ([]Meta
 		for rows.Next() {
 			var value stored
 			var grants int64
-			if err := rows.Scan(&value.id, &value.name, &value.expires, &value.revoked, &value.created, &value.updated, &value.revision, &grants); err != nil {
+			if err := rows.Scan(&value.id, &value.name, &value.expires, &value.revoked, &value.created, &value.updated, &value.revision, &value.ipWhitelistEnabled, &grants); err != nil {
 				return err
 			}
 			result = append(result, metadata(value, now, grants))
@@ -303,7 +338,11 @@ func (s *Service) Get(ctx context.Context, session string, id int64) (Detail, er
 		if err != nil {
 			return err
 		}
-		result = Detail{Metadata: metadata(value, now, int64(len(ids))), CollectionIDs: ids}
+		policy, _, err := storage.ReadTokenPolicy(tx, id)
+		if err != nil {
+			return err
+		}
+		result = Detail{Metadata: metadata(value, now, int64(len(ids))), CollectionIDs: ids, IPWhitelist: policy}
 		return nil
 	})
 	if err != nil {
@@ -317,7 +356,15 @@ func (s *Service) Create(ctx context.Context, session string, input CreateInput,
 	if !validName(input.Name) {
 		return result, ErrInvalid
 	}
-	err := s.auth.AuthorizedContext(ctx, session, func(tx *sql.Tx, actor auth.User, now int64) error {
+	policy, err := normalizePolicy(input.IPWhitelist)
+	if err != nil {
+		return result, err
+	}
+	raw, err := json.Marshal(policy.Entries)
+	if err != nil {
+		return result, err
+	}
+	err = s.auth.AuthorizedContext(ctx, session, func(tx *sql.Tx, actor auth.User, now int64) error {
 		if input.ExpiresAt != nil && *input.ExpiresAt <= now {
 			return ErrInvalid
 		}
@@ -361,7 +408,7 @@ func (s *Service) Create(ctx context.Context, session string, input CreateInput,
 		if credential == "" {
 			return errors.New("credential generation failed")
 		}
-		inserted, err := tx.ExecContext(ctx, "INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at,revision) VALUES(?,?,?,NULL,?,?,1)", input.Name, hash, expiry(input.ExpiresAt), now, now)
+		inserted, err := tx.ExecContext(ctx, "INSERT INTO access_tokens(name,token_hash,expires_at,revoked_at,created_at,updated_at,revision,ip_whitelist_enabled,ip_whitelist_entries) VALUES(?,?,?,NULL,?,?,1,?,?)", input.Name, hash, expiry(input.ExpiresAt), now, now, policy.Enabled, string(raw))
 		if err != nil {
 			taken, checkErr := nameTaken(ctx, tx, input.Name, 0)
 			if checkErr == nil && taken {
@@ -385,13 +432,13 @@ func (s *Service) Create(ctx context.Context, session string, input CreateInput,
 				return err
 			}
 		}
-		if err := writeAudit(tx, actor, now, source, "access_token.create", id, len(ids), 1, int64(len(ids))); err != nil {
+		if err := writeAudit(tx, actor, now, source, "access_token.create", id, len(ids), 1, int64(len(ids)), &policy); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
 			return err
 		}
-		value := stored{id: id, name: input.Name, created: now, updated: now, revision: 1}
+		value := stored{id: id, name: input.Name, created: now, updated: now, revision: 1, ipWhitelistEnabled: policy.Enabled}
 		if input.ExpiresAt != nil {
 			value.expires = sql.NullInt64{Int64: *input.ExpiresAt, Valid: true}
 		}
@@ -438,7 +485,7 @@ func replaceGrants(ctx context.Context, tx *sql.Tx, tokenID int64, before, after
 
 func (s *Service) Patch(ctx context.Context, session string, id int64, input PatchInput, source netip.Addr) (Metadata, error) {
 	var result Metadata
-	if id < 1 || input.Revision < 1 || (input.Name == nil && !input.ExpiresAtSet && !input.CollectionIDsSet) {
+	if id < 1 || input.Revision < 1 || (input.Name == nil && !input.ExpiresAtSet && !input.CollectionIDsSet && input.IPWhitelist == nil) {
 		return result, ErrInvalid
 	}
 	err := s.auth.AuthorizedContext(ctx, session, func(tx *sql.Tx, actor auth.User, now int64) error {
@@ -449,7 +496,7 @@ func (s *Service) Patch(ctx context.Context, session string, id int64, input Pat
 		if input.Revision != value.revision {
 			return ErrConflict
 		}
-		if statusAt(value, now) != "active" && (input.ExpiresAtSet || input.CollectionIDsSet) {
+		if statusAt(value, now) != "active" && (input.ExpiresAtSet || input.CollectionIDsSet || input.IPWhitelist != nil) {
 			return ErrInactive
 		}
 		nextName := value.name
@@ -487,7 +534,19 @@ func (s *Service) Patch(ctx context.Context, session string, id int64, input Pat
 				return err
 			}
 		}
-		changed := nextName != value.name || !sameExpiry(nextExpiry, value.expires) || !sameIDs(before, after)
+		policy, _, err := storage.ReadTokenPolicy(tx, id)
+		if err != nil {
+			return err
+		}
+		nextPolicy := policy
+		if input.IPWhitelist != nil {
+			nextPolicy, err = normalizePolicy(input.IPWhitelist)
+			if err != nil {
+				return err
+			}
+		}
+		policyChanged := policy.Enabled != nextPolicy.Enabled || !slices.Equal(policy.Entries, nextPolicy.Entries)
+		changed := nextName != value.name || !sameExpiry(nextExpiry, value.expires) || !sameIDs(before, after) || policyChanged
 		if !changed {
 			result = metadata(value, now, int64(len(before)))
 			return nil
@@ -502,7 +561,11 @@ func (s *Service) Patch(ctx context.Context, session string, id int64, input Pat
 		if nextExpiry.Valid {
 			nextExpiryValue = nextExpiry.Int64
 		}
-		updated, err := tx.ExecContext(ctx, "UPDATE access_tokens SET name=?,expires_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?", nextName, nextExpiryValue, now, id, input.Revision)
+		raw, err := json.Marshal(nextPolicy.Entries)
+		if err != nil {
+			return err
+		}
+		updated, err := tx.ExecContext(ctx, "UPDATE access_tokens SET name=?,expires_at=?,updated_at=?,revision=revision+1,ip_whitelist_enabled=?,ip_whitelist_entries=? WHERE id=? AND revision=?", nextName, nextExpiryValue, now, nextPolicy.Enabled, string(raw), id, input.Revision)
 		if err != nil {
 			return err
 		}
@@ -514,12 +577,13 @@ func (s *Service) Patch(ctx context.Context, session string, id int64, input Pat
 			return ErrConflict
 		}
 		nextRevision := value.revision + 1
-		if err := writeAudit(tx, actor, now, source, "access_token.update", id, len(after), nextRevision, int64(len(after))); err != nil {
+		if err := writeAudit(tx, actor, now, source, "access_token.update", id, len(after), nextRevision, int64(len(after)), &nextPolicy); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+		value.ipWhitelistEnabled = nextPolicy.Enabled
 		value.name = nextName
 		value.expires = nextExpiry
 		value.updated = now
@@ -564,7 +628,7 @@ func (s *Service) Revoke(ctx context.Context, session string, id, revision int64
 			return err
 		}
 		nextRevision := value.revision + 1
-		if err := writeAudit(tx, actor, now, source, "access_token.revoke", id, int(grants), nextRevision, grants); err != nil {
+		if err := writeAudit(tx, actor, now, source, "access_token.revoke", id, int(grants), nextRevision, grants, nil); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
@@ -608,7 +672,7 @@ func (s *Service) Delete(ctx context.Context, session string, id, revision int64
 		if err := requireOneRow(deleted); err != nil {
 			return err
 		}
-		if err := writeAudit(tx, actor, now, source, "access_token.delete", id, int(grants), value.revision, grants); err != nil {
+		if err := writeAudit(tx, actor, now, source, "access_token.delete", id, int(grants), value.revision, grants, nil); err != nil {
 			return err
 		}
 		return tx.Commit()
