@@ -1,5 +1,7 @@
 # Project progress
 
+**Trial follow-up candidate:** UI-001 token detail sticky title/status/close, SAFE-001 confirm plaintext Web export before request and retain mandatory deletion confirmation. Machine export unchanged. Browser regression added; hosted CI pending. No acceptance or release.
+
 **Trial P0 candidate:** Project/environment navigation and read-only comparison implementation submitted; new same-project bounded session API, no schema migration or export/token contract change. Added API and Chrome regression cases. Full CI and visual review pending. No owner acceptance or release.
 
 **Internal trial feedback (2026-12-18):** P06.05 PR #19 merged, [main CI](https://github.com/valuetodays/envshelf/actions/runs/50220714906) PASS 4/4 (12/12 across push/PR/main). Owner authorized Project/Environment and multi-environment diff first; [feedback and scope](docs/tasks/internal-trial-feedback.md). Token IP policy pending clarification; token detail polish queued. AC04/06 remain open, no production release.

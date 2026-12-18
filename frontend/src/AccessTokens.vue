@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTag } from 'naive-ui'
+import { X } from '@lucide/vue'
 import { request } from './api'
 import { writeClipboard } from './clipboard'
 
@@ -584,11 +585,14 @@ onBeforeUnmount(() => {
     </form>
   </dialog>
 
-  <dialog ref="detailDialog" data-testid="token-detail-dialog" class="token-dialog" @cancel.prevent="clearDetail()">
+  <dialog ref="detailDialog" data-testid="token-detail-dialog" class="token-dialog" aria-labelledby="token-detail-title" @cancel.prevent="!busy && clearDetail()">
     <template v-if="detail">
-      <div class="row">
-        <h2>{{ detail.name }}</h2>
-        <NTag :type="statusType(detail.status)">{{ t('tokens.' + detail.status) }}</NTag>
+      <div class="token-detail-header">
+        <div class="token-detail-title">
+          <h2 id="token-detail-title">{{ detail.name }}</h2>
+          <NTag :type="statusType(detail.status)">{{ t('tokens.' + detail.status) }}</NTag>
+        </div>
+        <NButton quaternary circle :disabled="busy" :aria-label="t('tokens.closeDetail')" :title="t('tokens.closeDetail')" @click="clearDetail"><X /></NButton>
       </div>
       <dl class="token-metadata">
         <dt>{{ t('tokens.id') }}</dt><dd>{{ detail.id }}</dd>

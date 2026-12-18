@@ -15,7 +15,7 @@ interface Variable { id: number; key: string; remark: string }
 interface Secret { id: number; value: string }
 interface ComparisonRow { key: string; ids: number[]; missing: boolean; different: boolean }
 type Mode = 'folder' | 'collection' | 'renameFolder' | 'move' | 'duplicate' | 'deleteFolder'
-  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk'
+  | 'deleteCollection' | 'add' | 'edit' | 'editValue' | 'bulk' | 'exportDownload' | 'exportCopy'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, te } = useI18n()
@@ -63,6 +63,7 @@ const pending = ref(false)
 const error = ref('')
 const exportProblems = ref<ExportProblem[]>([])
 const message = ref('')
+const confirmingExport = computed(() => mode.value === 'exportDownload' || mode.value === 'exportCopy')
 const destructive = computed(() => ['bulk', 'deleteCollection', 'deleteFolder'].includes(mode.value ?? ''))
 let original = ''
 let epoch = 0
@@ -234,6 +235,12 @@ function rejectLines(e: ClipboardEvent) {
 
 function save() {
   if (pending.value) {
+    return
+  }
+  if (mode.value === 'exportDownload' || mode.value === 'exportCopy') {
+    const action = mode.value === 'exportDownload' ? 'download' : 'copy'
+    close()
+    exportAll(action)
     return
   }
   run(async current => {
@@ -491,8 +498,8 @@ function revealAll() {
         </div>
         <div class="actions">
           <div class="transfer-actions" role="group" :aria-label="t('ws.exportActions')">
-            <button class="transfer-action" :disabled="pending" @click="exportAll('download')"><Download />{{ t('ws.download') }}</button>
-            <button class="transfer-action" :disabled="pending" @click="exportAll('copy')"><Copy />{{ t('ws.copyAll') }}</button>
+            <button class="transfer-action" :disabled="pending" @click="open('exportDownload')"><Download />{{ t('ws.download') }}</button>
+            <button class="transfer-action" :disabled="pending" @click="open('exportCopy')"><Copy />{{ t('ws.copyAll') }}</button>
           </div>
           <button :disabled="!rows.length" @click="revealAll">{{ t('ws.revealAll') }}</button>
           <button @click="clear">{{ t('ws.hideAll') }}</button>
@@ -544,7 +551,8 @@ function revealAll() {
     <dialog ref="dialog" aria-labelledby="workspace-title" @cancel.prevent="close">
       <form v-if="mode" autocomplete="off" @submit.prevent="save">
         <h2 id="workspace-title">{{ t('ws.' + mode) }}</h2>
-        <template v-if="mode === 'bulk'">
+        <p v-if="confirmingExport">{{ t(mode === 'exportDownload' ? 'ws.confirmDownload' : 'ws.confirmCopy', { project: activeFolder?.name, environment: activeCollection?.name }) }}</p>
+        <template v-else-if="mode === 'bulk'">
           <p>{{ t('ws.confirmRows', { n: selected.length, name: activeCollection?.name }) }}</p>
           <p>{{ rows.filter(v => selected.includes(v.id)).map(v => v.key).join(', ') }}</p>
         </template>
@@ -575,7 +583,7 @@ function revealAll() {
         <div class="actions">
           <NButton attr-type="button" @click="close">{{ t('cancel') }}</NButton>
           <NButton attr-type="submit" :loading="pending" :type="destructive ? 'error' : 'primary'">
-            {{ t(destructive ? 'remove' : 'ws.save') }}
+            {{ t(destructive ? 'remove' : confirmingExport ? 'ws.confirmExport' : 'ws.save') }}
           </NButton>
         </div>
       </form>

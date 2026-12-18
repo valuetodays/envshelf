@@ -4,10 +4,11 @@ Baseline: PR #19 merged into main, push and PR CI 8/8, [main CI](https://github.
 
 | ID | Owner feedback | Priority | Disposition |
 | --- | --- | --- | --- |
-| UI-001 | Token detail status beside the name; top-right close, visible while scrolling. | P2 | Queued |
+| UI-001 | Token detail status beside the name; top-right close, visible while scrolling. | P2 | Authorized in follow-up |
 | SEC-001 | Owner expected IP restrictions per Access Token rather than only global. | P1 | Clarify policy before implementation; retain existing global policy. |
 | FEAT-001 | Compare exact Key/Value differences across environments. | P0 | Authorized with UI-002 |
 | UI-002 | Projects on left, environments on right; multiple environments side by side. | P0 | Authorized with FEAT-001 |
+| SAFE-001 | Explicit confirmation before plaintext Web export and destructive deletion. | P1 | Authorized in follow-up |
 
 ## First increment: Project and environment comparison
 
@@ -15,4 +16,8 @@ Keep physical Folder -> Collection -> Variable, single level, schema 004, stable
 
 Regression: distinct/missing/empty/equal keys and exact comparison; unauthorized, invalid or cross-project requests; ciphertext integrity failure; audit without plaintext; existing CRUD, token grants, dotenv, security tests; both themes and narrow viewport. No production release or resource gate closure.
 
-Next: Token IP whitelist design (requires explicit scope/combination confirmation); token detail UI polish. No change of existing global IP policy in this increment.
+Next: Token IP whitelist design (requires explicit scope/combination confirmation); token detail UI polish and export confirmation in the follow-up below. No change of existing global IP policy in this increment.
+
+## Follow-up: UI-001 and SAFE-001
+
+Sticky Token detail header: status next to name, accessible top-right close button; preserve existing bottom actions, one-time secret behavior and keyboard close. Require confirmation after choosing Download dotenv or Copy All, before any export request; name the target and warn that output is plaintext. Cancel performs no export. Existing destructive user/project/environment/variable and token deletion confirmation stays mandatory; do not stack duplicate prompts. Existing import replacement and revoke confirmation remain intact. Machine curl/API export stays noninteractive, and copying a token or command (not actual dotenv export) is unchanged. Tests cover cancellation, actual download/copy, and sticky close. No backend or schema change.
