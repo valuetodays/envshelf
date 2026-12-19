@@ -185,7 +185,9 @@ jobs:
           go test -count=1 ./...
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
-        run: go test -race -count=1 ./...
+        # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
+        timeout-minutes: 20
+        run: go test -race -count=1 -timeout=15m ./...
       - name: Build embedded executable
         if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         id: embedded

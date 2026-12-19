@@ -47,3 +47,8 @@ Revisit the password KDF and threat model if EnvShelf becomes a public-facing/mu
 ## CI regression correction
 
 Foundation run [50516127869](https://github.com/valuetodays/envshelf/actions/runs/50516127869) failed in `TestPhaseTwoUpgrade` and `TestUpgradedCLI`. Both seeded Argon2id credentials but expected successful authentication/recovery, conflicting with the approved no-legacy-password-compatibility decision. The revised tests retain original historical Argon2id schema fixtures and explicitly verify rejection by startup, recovery, snapshot validation and password authentication, while still testing unchanged schema-migration data/session preservation. A separate compatible bcrypt fixture on schema 002 verifies successful migration, login and real terminal CLI recovery. No application compatibility policy or test gate is relaxed. Hosted rerun pending.
+
+
+## Post-merge race test time budget
+
+Main CI [50519538837](https://github.com/valuetodays/envshelf/actions/runs/50519538837) timed out in the HTTP API package at 600.035 seconds during bcrypt cost-12 verification under race instrumentation. PR CI [50517135409](https://github.com/valuetodays/envshelf/actions/runs/50517135409) passed the same race package in 581.337 seconds. No race report was observed; the timed-out run is not evidence of a successful race check. Set a 15-minute per-package Go race timeout and a 20-minute Actions step limit; retain every package/test, the race detector, normal Go test timeout, authentication cost and CI Gate. This is a bounded test-runner budget adjustment, not a runtime security or performance change. Full hosted revalidation pending.
