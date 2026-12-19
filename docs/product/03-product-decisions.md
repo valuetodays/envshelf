@@ -101,3 +101,8 @@ Owner confirmed no new trial tag solely for CI/documentation changes; verify CI-
 ## 2026-12-19 — Configurable real IP header
 
 Owner authorized [SEC-002](../tasks/sec-002-real-ip-header.md) to simplify reverse proxy deployment. Both settings remain optional: ENVSHELF_REAL_IP_HEADER_NAME selects an explicit single-IP header; with no trusted proxy list, explicit header-only mode delegates trust to the deployment and emits a startup warning. Neither configured retains TCP peer behavior; existing trusted proxy configuration retains strict X-Real-IP unless the new header is specified. Preserve one shared resolver and all other security contracts, with clear README instructions about spoofing and network isolation. No new tag or Phase 07 execution authorized.
+
+
+## 2026-12-20 — Low-memory trial password hashing
+
+Owner authorized a narrow password-hashing change for the internal-tool trial: bcrypt cost 12, at least 12 Unicode code points and at most 72 UTF-8 bytes, no Argon2id historical-account compatibility or migration, no new config or dependency. Keep the existing value encryption, master key, token/session hashes, rate limits and all other security and data contracts. Use a separate fresh data directory for testing; never delete existing data. Full CI and owner RSS observation required; no tag or acceptance closure. This explicitly supersedes the prior Argon2id profile and password byte limit for new trial databases. Security tradeoff: reduced resistance to parallel hardware guessing compared with Argon2id; retain strong password requirements and bounded authentication attempts. D01–D10 otherwise unchanged.

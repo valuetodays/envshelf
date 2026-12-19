@@ -13,7 +13,7 @@ import (
 	"golang.org/x/term"
 )
 
-const passwordRules = "New password: 12–128 Unicode code points, at most 256 UTF-8 bytes. Include at least one uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). No control characters or whitespace-only passwords. Special characters are recommended but optional. Spaces are preserved."
+const passwordRules = "New password: 12–72 Unicode code points, at most 72 UTF-8 bytes. Include at least one uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). No control characters or whitespace-only passwords. Special characters are recommended but optional. Spaces are preserved."
 
 var (
 	errCancelled = errors.New("Recovery cancelled.")
@@ -22,8 +22,8 @@ var (
 )
 
 var passwordHints = map[error]string{
-	auth.ErrPasswordLength:   "Use 12–128 Unicode code points.",
-	auth.ErrPasswordBytes:    "Use at most 256 UTF-8 bytes.",
+	auth.ErrPasswordLength:   "Use 12–72 Unicode code points.",
+	auth.ErrPasswordBytes:    "Use at most 72 UTF-8 bytes.",
 	auth.ErrPasswordEncoding: "Use valid UTF-8.",
 	auth.ErrPasswordControl:  "Remove control characters.",
 	auth.ErrPasswordBlank:    "The password cannot contain only whitespace.",

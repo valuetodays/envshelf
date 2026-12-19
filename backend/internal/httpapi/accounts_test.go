@@ -76,7 +76,7 @@ func (c client) call(method, path, body string, cookie *http.Cookie, want int, m
 	if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Access-Control-Allow-Origin") != "" {
 		c.t.Fatalf("%s %s got %d want %d or unsafe headers", method, path, w.Code, want)
 	}
-	for _, secret := range []string{"synthetic-", "password_hash", "argon2id", "digest"} {
+	for _, secret := range []string{"synthetic-", "password_hash", "argon2id", "$2a$12$", "digest"} {
 		if strings.Contains(w.Body.String(), secret) {
 			c.t.Fatal("credential leak")
 		}
@@ -232,8 +232,8 @@ func TestPasswordErrors(t *testing.T) {
 	expect("PATCH", "users/2", "{\"username\":\"!\"}", owner, 400, "invalid_username")
 	for _, tc := range []struct{ password, code string }{
 		{"short", "password_length"},
-		{"Aa1" + strings.Repeat("x", 126), "password_length"},
-		{"Aa1xy" + strings.Repeat("🔐", 63), "password_bytes"},
+		{"Aa1" + strings.Repeat("x", 70), "password_bytes"},
+		{"Aa1xy" + strings.Repeat("🔐", 17), "password_bytes"},
 		{"synthetic-123", "password_upper"},
 		{"SYNTHETIC-123", "password_lower"},
 		{"synthetic-Abc", "password_digit"},

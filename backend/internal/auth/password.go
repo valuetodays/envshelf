@@ -1,16 +1,13 @@
 package auth
 
 import (
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var usernamePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$")
@@ -27,17 +24,17 @@ var (
 	ErrPasswordDigit    = errors.New("password_digit")
 )
 
-// Preserve the original input bounds for login and current-password checks.
+// Enforce bcrypt input bounds for both login and current-password checks.
 func credentialBounds(p string) error {
 	switch {
-	case len(p) > 256:
+	case len(p) > 72:
 		return ErrPasswordBytes
 	case !utf8.ValidString(p):
 		return ErrPasswordEncoding
 	case strings.IndexFunc(p, unicode.IsControl) >= 0:
 		return ErrPasswordControl
 	}
-	if n := utf8.RuneCountInString(p); n < 12 || n > 128 {
+	if n := utf8.RuneCountInString(p); n < 12 || n > 72 {
 		return ErrPasswordLength
 	}
 	if strings.TrimSpace(p) == "" {
@@ -67,37 +64,35 @@ func ValidateNewPassword(p string) error {
 	return nil
 }
 
-const profile = "$argon2id$v=19$m=65536,t=3,p=4$"
+const passwordCost = 12
+const profile = "$2a$12$"
 
-func derive(password string, salt []byte) []byte {
-	return argon2.IDKey([]byte(password), salt, 3, 64*1024, 4, 32)
-}
+// Require the exact generated bcrypt profile, including canonical salt and
+// checksum encoding. Never allow a stored record to select arbitrary work.
+var hashPattern = regexp.MustCompile(`^\$2a\$12\$[./A-Za-z0-9]{21}[.Oeu][./A-Za-z0-9]{30}[.CGKOSWaeimquy26]$`)
 
-func hashPassword(password string) string {
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	enc := base64.RawStdEncoding
-	return profile + enc.EncodeToString(salt) + "$" + enc.EncodeToString(derive(password, salt))
-}
+// A synthetic, canonical bcrypt record used only to charge the same cost for
+// unknown accounts and malformed stored hashes. Its result is never accepted.
+const dummyHash = profile + "....................................................."
 
-func parseHash(hash string) (salt, tag []byte, ok bool) {
-	rest, ok := strings.CutPrefix(hash, profile)
-	if !ok || len(rest) != 66 {
-		return nil, nil, false
+func hashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
+	if err != nil {
+		return "", err
 	}
-	enc := base64.RawStdEncoding.Strict()
-	a, b, found := strings.Cut(rest, "$")
-	salt, e1 := enc.DecodeString(a)
-	tag, e2 := enc.DecodeString(b)
-	return salt, tag, found && e1 == nil && e2 == nil && len(salt) == 16 && len(tag) == 32
+	return string(hash), nil
+}
+
+func validHash(hash string) bool {
+	return hashPattern.MatchString(hash)
 }
 
 func matches(hash, password string) bool {
-	salt, tag, ok := parseHash(hash)
+	ok := validHash(hash) && credentialBounds(password) == nil
 	if !ok {
-		// Charge the same KDF cost for an unknown account.
-		salt = make([]byte, 16)
-		tag = make([]byte, 32)
+		hash = dummyHash
+		password = "synthetic-dummy1"
 	}
-	return subtle.ConstantTimeCompare(derive(password, salt), tag) == 1 && ok
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	return ok && err == nil
 }

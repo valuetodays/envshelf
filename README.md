@@ -46,7 +46,7 @@ Supply both on first startup, including an upgrade from Phase 01. Use your origi
 
 Usernames are case-sensitive, 3–32 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit.
 
-New passwords must contain 12–128 Unicode code points and fit within 256 UTF-8 bytes. Include at least one ASCII uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). Control characters and whitespace-only passwords are invalid. Special characters are recommended but optional. EnvShelf preserves spaces, case and Unicode spelling. Existing passwords still work for sign-in and account changes without a forced reset.
+New passwords must contain 12–72 Unicode code points and fit within 72 UTF-8 bytes. Include at least one ASCII uppercase letter (A–Z), one lowercase letter (a–z) and one digit (0–9). Control characters and whitespace-only passwords are invalid. Special characters are recommended but optional. EnvShelf preserves spaces, case and Unicode spelling. Passwords are stored as bcrypt hashes with cost 12. Sign-in and current-password checks enforce the same length and byte bounds. This trial change requires a newly initialized data directory; Argon2id-era account databases are not supported. Never delete existing data to upgrade; use a separate directory or volume.
 
 All users can change their own credentials in **Settings → My account** with their current password. **Settings → Users** lets everyone manage other ordinary accounts. ID 1 is protected. If its password is lost, stop the service and use [offline recovery](docs/design/07-configuration.md#offline-password-recovery) with `envshelf user reset-password --id 1`.
 
@@ -103,7 +103,7 @@ services:
 
     environment:
       # First startup only. Remove these settings after successful login if desired.
-      # Username: 3–32 ASCII characters; password: 12–128 characters with upper/lowercase and digit.
+      # Username: 3–32 ASCII characters; password: 12–72 Unicode code points, at most 72 UTF-8 bytes, with upper/lowercase and digit.
       ENVSHELF_USERNAME: ${ENVSHELF_USERNAME:-}
       ENVSHELF_PASSWORD: ${ENVSHELF_PASSWORD:-}
 
@@ -255,7 +255,7 @@ Sign in to Projects. Create a project, select it, and create an environment. The
 
 Select an environment for editing/import/export, or select Compare to compare two environments within a project. The comparison is read-only, returns exact equality and missing indicators without plaintext, and supports explicit per-cell reveal/copy and a Diff only filter. Search filters projects and keys locally. Project and environment IDs (not names or values) are remembered for the signed-in user in browser tab session storage; sign-out clears them. Resize the desktop sidebar by dragging the divider or using arrow keys on it. Environments named dev, test and prod (case-insensitive) appear first in that order, followed by other names alphabetically. The header offers six browser-local accent choices separately from Light/Dark mode. Token and activity timestamps display UTC; custom token expiry input remains local time. Select visible rows and use Delete selected for one or many. Move or rename keeps the collection ID. Copy collection creates independent variables with new IDs. Deleting a folder removes all its collections and variables. Confirm the displayed counts carefully. There is no undo.
 
-For an existing installation upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to the current schema (005, including the additive token IP whitelist migration). Databases containing unsupported schema layouts (including the withdrawn build e52eedb) must not be used; startup refuses missing or invalid token policy columns. There is no automatic downgrade. Existing credentials and unexpired sessions are preserved. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
+For an existing compatible bcrypt-era installation upgrade, stop the service and keep a safe copy of the volume and the original key separately. Test on a disposable copy. Start the new server with that key and the same data directory. Startup upgrades the database to the current schema (005, including the additive token IP whitelist migration). Databases containing unsupported schema layouts (including the withdrawn build e52eedb) must not be used; startup refuses missing or invalid token policy columns. There is no automatic downgrade. For compatible bcrypt-era databases, credentials and unexpired sessions are preserved. Do not start this build on an Argon2id-era database or restore an Argon2id-era backup into it. Keep old data and its master key with the previous image. Offline password recovery only opens the current schema. Never point an older binary at an upgraded database.
 
 ### Import dotenv
 

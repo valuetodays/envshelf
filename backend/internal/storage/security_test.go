@@ -9,17 +9,33 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 	"net/netip"
 	"testing"
 	"time"
 )
 
-// Seed the published 002 layout without calling the current audit writer.
+// Seed the published 002 layout with its original Argon2id credential.
 func legacyAccount(t *testing.T, db *sql.DB) (auth.User, string) {
 	salt := make([]byte, 16)
 	enc := base64.RawStdEncoding
 	hash := "$argon2id$v=19$m=65536,t=3,p=4$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(argon2.IDKey([]byte("synthetic-A1secret"), salt, 3, 65536, 4, 32))
-	token := enc.EncodeToString(make([]byte, 32))
+	return seedAccount002(t, db, hash)
+}
+
+// Seed the same historical schema with a compatible credential for schema and
+// recovery tests, independently of the retired password hashing algorithm.
+func bcryptAccount002(t *testing.T, db *sql.DB) (auth.User, string) {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte("synthetic-A1secret"), 12)
+	check(t, err)
+	return seedAccount002(t, db, string(hash))
+}
+
+// Seed 002 without calling the current audit writer.
+func seedAccount002(t *testing.T, db *sql.DB, hash string) (auth.User, string) {
+	t.Helper()
+	token := base64.RawStdEncoding.EncodeToString(make([]byte, 32))
 	digest := sha256.Sum256([]byte(token))
 	tx, err := db.Begin()
 	check(t, err)

@@ -37,7 +37,7 @@ func initialized(tx *sql.Tx) (bool, error) {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	_, _, valid := parseHash(hash)
+	valid := validHash(hash)
 	if value[0] != 1 || err != nil || !usernamePattern.MatchString(name) || !valid || created <= 0 || updated <= 0 {
 		return false, ErrState
 	}
@@ -60,7 +60,11 @@ func Initialize(db *sql.DB) error {
 		return ErrInvalid
 	}
 	now := time.Now().UnixMilli()
-	if _, err = tx.Exec("INSERT INTO users(id,username,password_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?)", 1, name, hashPassword(password), true, now, now); err != nil {
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO users(id,username,password_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?)", 1, name, hash, true, now, now); err != nil {
 		return err
 	}
 	if _, err = tx.Exec("UPDATE system_metadata SET value=? WHERE key=?", []byte{1}, marker); err != nil {
@@ -128,7 +132,7 @@ func ValidateSnapshot(tx *sql.Tx) error {
 		if err := rows.Scan(&name, &hash); err != nil {
 			return err
 		}
-		_, _, valid := parseHash(hash)
+		valid := validHash(hash)
 		if !valid || !usernamePattern.MatchString(name) {
 			return ErrState
 		}

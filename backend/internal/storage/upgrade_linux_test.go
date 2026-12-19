@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Exercise the actual command with a private terminal and an upgraded database.
+// Exercise the actual command with a private terminal and a compatible upgraded database.
 func TestUpgradedCLI(t *testing.T) {
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "envshelf")
@@ -24,7 +24,7 @@ func TestUpgradedCLI(t *testing.T) {
 	t.Setenv("ENVSHELF_PASSWORD", "synthetic-A1secret")
 	db, err := open(dir, key, []string{foundation, accounts})
 	check(t, err)
-	_, session := legacyAccount(t, db)
+	_, session := bcryptAccount002(t, db)
 	check(t, db.Close())
 	db, err = Open(dir, key)
 	check(t, err)

@@ -28,7 +28,11 @@ func setPassword(tx *sql.Tx, id int64, password string, now int64) error {
 	if err := ValidateNewPassword(password); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("UPDATE users SET password_hash=?,updated_at=? WHERE id=?", hashPassword(password), now, id); err != nil {
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE users SET password_hash=?,updated_at=? WHERE id=?", hash, now, id); err != nil {
 		return err
 	}
 	return revoke(tx, id)
@@ -83,7 +87,11 @@ func (s *Service) Create(token, name, password string, source ...netip.Addr) (Us
 		if err := available(tx, name, 0); err != nil {
 			return err
 		}
-		res, err := tx.Exec("INSERT INTO users(username,password_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,?)", name, hashPassword(password), true, now, now)
+		hash, err := hashPassword(password)
+		if err != nil {
+			return err
+		}
+		res, err := tx.Exec("INSERT INTO users(username,password_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,?)", name, hash, true, now, now)
 		if err != nil {
 			return err
 		}
