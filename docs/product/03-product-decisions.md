@@ -69,3 +69,8 @@ The owner already operates Prometheus and confirmed that it should scrape EnvShe
 ## 2026-12-19 — Docker Hub publication policy
 
 The owner confirmed tag-triggered Docker Hub publication modeled on cert-checker, using `193002818/envshelf`. Trial Git tags are `v-trial-YYYYMMDD-NN`; formal versions are `vMAJOR.MINOR.PATCH` (e.g. `v0.0.1`). Each successful publication creates the exact fixed tag, a second fixed tag suffixed with the UTC build timestamp in cert-checker format, and updates only its channel alias (`trial` or `latest`). Full CI must pass first; both fixed tags are immutable. Web and CLI must display the exact Git tag. See [publication standard](../design/docker-hub-release.md). Approval is for workflow implementation; no actual publication or Phase 08 release approval is implied.
+
+
+## 2026-12-19 — Prometheus direct scrape correction
+
+The owner confirmed that the Web domain and Prometheus's private IP/port must be independent, regardless of Docker network topology. The corrected opt-in `GET /metrics` on the existing listener supports explicit `ENVSHELF_METRICS_ENABLED`, optional metrics-specific IP rules and backward-compatible legacy allowlist enablement. No Web Host/Origin check on this read-only metrics endpoint; all existing global IP and trusted-proxy policies and business route checks remain. Empty optional rules require restricted private network reachability and public reverse proxy blocking. See the scoped [P07-M01 correction](../tasks/p07-m01-prometheus-metrics.md#owner-confirmed-correction-2026-12-19).

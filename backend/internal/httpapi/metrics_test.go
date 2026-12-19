@@ -61,14 +61,15 @@ func TestMetricsAdmission(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "envshelf.db"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c.handler, err = HandlerWithMetrics(c.db, auth.New(c.db), lan, cipher, trusted, MetricsConfig{AllowedIPs: rules, DataDir: dir})
+	c.handler, err = HandlerWithMetrics(c.db, auth.New(c.db), lan, cipher, trusted, MetricsConfig{Enabled: true, AllowedIPs: rules, DataDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
 	call("GET", url, denied, "192.0.2.1", 403)
 	call("GET", url, proxy, "", 403)
 	call("GET", url, proxy, "192.0.2.1", 200)
-	call("GET", "http://other.test/metrics", allowed, "", 403)
+	call("GET", "http://other.test/metrics", allowed, "", 200)
+	call("GET", "http://192.0.2.20:18085/metrics", allowed, "", 200)
 	call("HEAD", url, allowed, "", 405)
 	call("GET", url+"?secret=synthetic-secret", allowed, "", 400)
 	call("GET", url+"/other", allowed, "", 404)
@@ -139,4 +140,56 @@ func TestMetricsConcurrentCollection(t *testing.T) {
 	close(release)
 	wg.Wait()
 	check(8, 0)
+}
+
+func TestMetricsDirectScrapeWithOptionalAllowlist(t *testing.T) {
+	c, session := setupCore(t)
+	cipher, err := crypto.New([32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := ippolicy.Parse([]string{"192.0.2.1"}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const browserOrigin = "https://env.example.test"
+	const direct = "http://192.0.2.20:18085"
+	const scraper = "192.0.2.1:1234"
+	const other = "198.51.100.1:1234"
+	c.url = browserOrigin
+	configure := func(cfg MetricsConfig) {
+		t.Helper()
+		c.handler, err = HandlerWithMetrics(c.db, auth.New(c.db), browserOrigin, cipher, ippolicy.Rules{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(method, url, remote string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(method, url, nil)
+		r.RemoteAddr = remote
+		w := httptest.NewRecorder()
+		c.handler.ServeHTTP(w, r)
+		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %s: got %d want %d", method, url, w.Code, want)
+		}
+		if want == 200 && !strings.Contains(w.Body.String(), "go_goroutines ") {
+			t.Fatal("missing metric exposition")
+		}
+	}
+	configure(MetricsConfig{Enabled: false, AllowedIPs: rules, DataDir: t.TempDir()})
+	check("GET", direct+"/metrics", scraper, 404)
+	configure(MetricsConfig{Enabled: true, DataDir: t.TempDir()})
+	check("GET", direct+"/metrics", scraper, 200)
+	check("GET", direct+"/metrics", other, 200)
+	check("GET", browserOrigin+"/metrics", scraper, 200)
+	check("POST", direct+"/metrics", scraper, 405)
+	check("GET", direct+"/metrics?unexpected=1", scraper, 400)
+	check("GET", direct+"/metrics/", scraper, 404)
+	// A different Host is permitted only for the scrape, not the account API.
+	check("GET", direct+"/api/v1/auth/me", scraper, 403)
+	// Global policy is still enforced even without a metrics-specific allowlist.
+	policyRequest(c, session, true, []string{"192.0.2.1"}, 1, 200, peer(scraper))
+	check("GET", direct+"/metrics", other, 403)
+	check("GET", direct+"/metrics", scraper, 200)
 }

@@ -24,6 +24,7 @@ type Config struct {
 	TrustedProxies ippolicy.Rules
 	RetentionDays  int
 	MetricsAllowed ippolicy.Rules
+	MetricsEnabled bool
 }
 
 func Load() (Config, error) {
@@ -71,6 +72,17 @@ func Load() (Config, error) {
 			return Config{}, errors.New("invalid metrics IP setting")
 		}
 		c.MetricsAllowed = rules
+	}
+	// Preserve opt-in for existing deployments with a configured metrics allowlist.
+	c.MetricsEnabled = len(c.MetricsAllowed.Entries()) > 0
+	switch os.Getenv("ENVSHELF_METRICS_ENABLED") {
+	case "":
+	case "true":
+		c.MetricsEnabled = true
+	case "false":
+		c.MetricsEnabled = false
+	default:
+		return Config{}, errors.New("invalid metrics enabled setting")
 	}
 	raw, envSet := os.LookupEnv("ENVSHELF_MASTER_KEY")
 	path, fileSet := os.LookupEnv("ENVSHELF_MASTER_KEY_FILE")

@@ -16,8 +16,10 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 )
 
-// MetricsConfig is startup-only. An empty allowlist disables collection and scraping.
+// MetricsConfig is startup-only. Enabled controls collection and scraping.
+// An empty allowlist leaves access to the global IP policy and network controls.
 type MetricsConfig struct {
+	Enabled    bool
 	AllowedIPs ippolicy.Rules
 	DataDir    string
 }
@@ -104,12 +106,14 @@ func (m *httpMetrics) instrument(next http.Handler) http.Handler {
 	})
 }
 
-func (m *httpMetrics) serve(w http.ResponseWriter, r *http.Request, origin string) {
+func (m *httpMetrics) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.EscapedPath() != "/metrics" {
 		http.NotFound(w, r)
 		return
 	}
-	if !m.cfg.AllowedIPs.Contains(sourceIP(r)) || !sameOrigin(r, origin) {
+	// Machine scrapes are independent of the browser origin. Global admission
+	// has already run; an optional metrics-specific allowlist further restricts it.
+	if len(m.cfg.AllowedIPs.Entries()) > 0 && !m.cfg.AllowedIPs.Contains(sourceIP(r)) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

@@ -143,7 +143,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 
 func HandlerWithMetrics(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules, cfg MetricsConfig) (http.Handler, error) {
 	var metrics *httpMetrics
-	if len(cfg.AllowedIPs.Entries()) > 0 {
+	if cfg.Enabled {
 		metrics = &httpMetrics{cfg: cfg}
 	}
 	policy, err := newIPWhitelist(db, s, trusted)
@@ -288,7 +288,7 @@ func HandlerWithMetrics(db *sql.DB, s *auth.Service, origin string, cipher *cryp
 				http.NotFound(w, r)
 				return
 			}
-			metrics.serve(w, r, origin)
+			metrics.serve(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {

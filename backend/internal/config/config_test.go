@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS", "ENVSHELF_METRICS_ALLOWED_IPS"} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS", "ENVSHELF_METRICS_ALLOWED_IPS", "ENVSHELF_METRICS_ENABLED"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -183,5 +183,40 @@ func TestMetricsAllowedIPs(t *testing.T) {
 		if _, err := Load(); err == nil || err.Error() != "invalid metrics IP setting" {
 			t.Fatal("expected sanitized error")
 		}
+	}
+}
+
+func TestMetricsEnabled(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	for _, tc := range []struct {
+		raw, ips string
+		enabled  bool
+	}{
+		{"", "", false},
+		{"", "192.0.2.1", true},
+		{"true", "", true},
+		{"true", "192.0.2.1", true},
+		{"false", "", false},
+		{"false", "192.0.2.1", false},
+	} {
+		t.Setenv("ENVSHELF_METRICS_ENABLED", tc.raw)
+		t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", tc.ips)
+		cfg, err := Load()
+		if err != nil || cfg.MetricsEnabled != tc.enabled {
+			t.Errorf("unexpected enablement for %q with %q: %v", tc.raw, tc.ips, err)
+		}
+	}
+	t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", "")
+	for _, raw := range []string{"TRUE", "1", "0", " true", "true ", "yes"} {
+		t.Setenv("ENVSHELF_METRICS_ENABLED", raw)
+		if _, err := Load(); err == nil || err.Error() != "invalid metrics enabled setting" {
+			t.Fatal("expected sanitized metrics enablement error")
+		}
+	}
+	t.Setenv("ENVSHELF_METRICS_ENABLED", "false")
+	t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", "invalid")
+	if _, err := Load(); err == nil || err.Error() != "invalid metrics IP setting" {
+		t.Fatal("expected invalid IP setting to fail even when disabled")
 	}
 }
