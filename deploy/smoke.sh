@@ -13,12 +13,32 @@ chmod 0444 "$ENVSHELF_MASTER_KEY_FILE"
 compose=(docker compose -p "envshelf-smoke-$(basename "$scratch" | tr '[:upper:].' '[:lower:]-')" -f deploy/compose.yaml)
 cleanup() {
   "${compose[@]}" down -v
-  rm -f "$ENVSHELF_MASTER_KEY_FILE"
+  rm -f "$ENVSHELF_MASTER_KEY_FILE" "$scratch/image.yaml"
   rmdir "$scratch"
 }
 trap cleanup EXIT
-"${compose[@]}" up -d --build --wait --wait-timeout 90
+build_args=(--build)
+recreate_args=()
+if [[ -n "${ENVSHELF_SMOKE_IMAGE:-}" ]]; then
+  # Test the already-built image, not a second Dockerfile build or registry pull.
+  cat > "$scratch/image.yaml" <<'YAML'
+services:
+  envshelf:
+    image: ${ENVSHELF_SMOKE_IMAGE:?Set the prebuilt smoke image}
+    pull_policy: never
+YAML
+  docker image inspect "$ENVSHELF_SMOKE_IMAGE" >/dev/null
+  compose+=(-f "$scratch/image.yaml")
+  build_args=(--no-build)
+  recreate_args=(--no-build)
+  expected_image=$(docker image inspect -f '{{.Id}}' "$ENVSHELF_SMOKE_IMAGE")
+fi
+"${compose[@]}" up -d "${build_args[@]}" --wait --wait-timeout 90
 verify() {
+  if [[ -n "${ENVSHELF_SMOKE_IMAGE:-}" ]]; then
+    container_id=$("${compose[@]}" ps -q envshelf)
+    test "$(docker inspect -f '{{.Image}}' "$container_id")" = "$expected_image"
+  fi
   test "$(curl -fsS http://127.0.0.1:8080/healthz)" = '{"status":"ok"}'
   test "$("${compose[@]}" exec -T envshelf id -u)" = 10001
   "${compose[@]}" exec -T envshelf test -s /data/envshelf.db
@@ -30,7 +50,7 @@ first=$("${compose[@]}" ps -q envshelf)
 test "$(docker inspect -f '{{.State.ExitCode}}' "$first")" = 0
 export ENVSHELF_USERNAME=''
 export ENVSHELF_PASSWORD=''
-"${compose[@]}" up -d --force-recreate --wait --wait-timeout 90
+"${compose[@]}" up -d "${recreate_args[@]}" --force-recreate --wait --wait-timeout 90
 test "$first" != "$("${compose[@]}" ps -q envshelf)"
 verify
 test "$before" = "$("${compose[@]}" exec -T envshelf sha256sum /data/envshelf.db)"
@@ -78,7 +98,7 @@ test "$status" = 204
 test "$(curl -sS -b <(printf '%s\n' "$cookies") "$api/auth/me" -o /dev/null -w '%{http_code}')" = 401
 export ENVSHELF_USERNAME=smoke
 export ENVSHELF_PASSWORD="$initial_password"
-"${compose[@]}" up -d --force-recreate --wait --wait-timeout 90
+"${compose[@]}" up -d "${recreate_args[@]}" --force-recreate --wait --wait-timeout 90
 verify
 test "$(login "$initial_password" -o /dev/null -w '%{http_code}')" = 401
 login "$changed_password" -f | grep -q '"id":1,'
@@ -96,7 +116,7 @@ if "${compose[@]}" exec -T envshelf envshelf restore --input /data/smoke-backup.
 fi
 "${compose[@]}" stop
 "${compose[@]}" run --rm --no-deps envshelf restore --input /data/smoke-backup.db --replace
-"${compose[@]}" up -d --wait --wait-timeout 90
+"${compose[@]}" up -d "${recreate_args[@]}" --wait --wait-timeout 90
 verify
 test "$(curl -sS -b <(printf '%s\n' "$cookies") "$api/auth/me" -o /dev/null -w '%{http_code}')" = 401
 cookies=$(login "$changed_password" -f -c - -o /dev/null)

@@ -1,0 +1,112 @@
+"""Fail-closed CI selection. No third-party dependencies."""
+import json
+import os
+import re
+import subprocess
+
+
+FLAGS = (
+    "linux", "windows", "browser", "race", "native", "phase05",
+    "docker", "consumers", "import", "grafana", "release_policy",
+)
+METRICS = {
+    "backend/internal/httpapi/metrics.go",
+    "backend/internal/httpapi/metrics_linux.go",
+    "backend/internal/httpapi/metrics_other.go",
+    "backend/internal/httpapi/metrics_test.go",
+}
+PRESENTATION = {
+    "frontend/src/style.css", "frontend/src/theme.ts", "frontend/src/time.ts",
+}
+GROUPS = {
+    "docs": set(),
+    "grafana": {"grafana"},
+    "metrics": {"linux", "windows", "grafana"},
+    "presentation": {"linux", "windows", "browser"},
+    "deploy": {"linux", "native", "docker"},
+}
+BASELINE = {"linux", "native", "grafana", "release_policy"}
+
+
+def classify(path):
+    if path in ("README.md", "PROGRESS.md"):
+        return "docs"
+    if re.fullmatch(r"docs/.+\.md", path):
+        return "docs"
+    if path in ("deploy/grafana/envshelf-dashboard.json", "tools/grafana/check-dashboard.py"):
+        return "grafana"
+    if path in METRICS:
+        return "metrics"
+    if path in PRESENTATION:
+        return "presentation"
+    if path == "deploy/compose.yaml":
+        return "deploy"
+    return "full"
+
+
+def from_paths(paths):
+    if not paths:
+        return set(FLAGS), "empty comparison"
+    groups = {classify(path) for path in paths}
+    if "full" in groups:
+        return set(FLAGS), "unknown or high-risk path"
+    return set().union(*(GROUPS[g] for g in groups)), ", ".join(sorted(groups))
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
+
+
+def diff_paths(base, head, three_dot):
+    for commit in (base, head):
+        if not re.fullmatch(r"[0-9a-f]{40}", commit) or set(commit) == {"0"}:
+            raise ValueError("missing or invalid commit")
+        git("cat-file", "-e", commit + "^{commit}")
+    if three_dot:
+        base = git("merge-base", base, head).decode("ascii").strip()
+    # --no-renames reports both former and new paths, so moving a risky file
+    # into docs cannot downgrade the selected checks.
+    raw = git("diff", "--name-only", "-z", "--no-renames", base, head, "--")
+    paths = raw.decode("utf-8").split("\x00")
+    if paths[-1] != "":
+        raise ValueError("incomplete diff")
+    return [path for path in paths[:-1] if path]
+
+
+def select(env, diff=diff_paths):
+    mode = env.get("CI_PROFILE") or "auto"
+    event = env.get("CI_EVENT")
+    ref = env.get("CI_REF")
+    if mode == "full":
+        return set(FLAGS), "explicit full"
+    if mode == "trial":
+        if event == "push" and ref and ref.startswith("refs/tags/v-trial-"):
+            return set(BASELINE), "trial exact tagged commit baseline"
+        return set(FLAGS), "invalid trial context"
+    if mode == "quick":
+        if event == "workflow_dispatch" and ref == "refs/heads/main":
+            return set(BASELINE), "manual main baseline"
+        return set(FLAGS), "quick not allowed in this context"
+    if mode != "auto":
+        return set(FLAGS), "unknown profile"
+    try:
+        if event == "pull_request":
+            return from_paths(diff(env.get("CI_BASE", ""), env.get("CI_HEAD", ""), True))
+        if event == "push" and ref == "refs/heads/main":
+            return from_paths(diff(env.get("CI_BEFORE", ""), env.get("CI_SHA", ""), False))
+    except (ValueError, OSError, subprocess.SubprocessError, UnicodeError):
+        return set(FLAGS), "unavailable comparison"
+    return set(FLAGS), "no trusted comparison"
+
+
+def main():
+    flags, reason = select(os.environ)
+    print(json.dumps({"reason": reason, "checks": sorted(flags)}, sort_keys=True))
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        for key in FLAGS:
+            output.write(f"{key}={'true' if key in flags else 'false'}\n")
+        output.write(f"reason={reason}\n")
+
+
+if __name__ == "__main__":
+    main()

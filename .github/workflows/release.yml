@@ -6,12 +6,14 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   validate:
     runs-on: ubuntu-24.04
     outputs:
       channel: ${{ steps.tag.outputs.channel }}
+      profile: ${{ steps.profile.outputs.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,9 +34,19 @@ jobs:
           fi
           printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
 
+      - name: Select validation profile for exact tagged commit
+        id: profile
+        env:
+          CHANNEL: ${{ steps.tag.outputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/ci/release-profile.sh
+
   foundation:
     needs: validate
     uses: ./.github/workflows/ci.yml
+    with:
+      profile: ${{ needs.validate.outputs.profile }}
 
   publish:
     needs: [validate, foundation]
@@ -75,6 +87,8 @@ jobs:
           test "$(docker run --rm "$IMAGE:$tag" version)" = "EnvShelf $tag"
           docker tag "$IMAGE:$tag" "$IMAGE:$dated"
           docker tag "$IMAGE:$tag" "$IMAGE:$CHANNEL"
+      - name: Smoke test the exact versioned image before registry access
+        run: ENVSHELF_SMOKE_IMAGE="$IMAGE:$GITHUB_REF_NAME" bash deploy/smoke.sh
       - name: Check fixed tags
         run: |
           set -euo pipefail

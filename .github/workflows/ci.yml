@@ -2,14 +2,66 @@ name: Foundation
 on:
   push:
     branches:
-      - '**'
+      - main
   pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Validation profile (quick is main-only)
+        type: choice
+        options: [auto, quick, full]
+        default: auto
   workflow_call:
+    inputs:
+      profile:
+        type: string
+        default: full
 permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      linux: ${{ steps.scope.outputs.linux }}
+      windows: ${{ steps.scope.outputs.windows }}
+      browser: ${{ steps.scope.outputs.browser }}
+      race: ${{ steps.scope.outputs.race }}
+      native: ${{ steps.scope.outputs.native }}
+      phase05: ${{ steps.scope.outputs.phase05 }}
+      docker: ${{ steps.scope.outputs.docker }}
+      consumers: ${{ steps.scope.outputs.consumers }}
+      import: ${{ steps.scope.outputs.import }}
+      grafana: ${{ steps.scope.outputs.grafana }}
+      release_policy: ${{ steps.scope.outputs.release_policy }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test validation policy
+        run: |
+          python3 tools/ci/test_detect_changes.py
+          bash tools/ci/test-release-profile.sh
+          bash tools/ci/test-gate.sh
+      - name: Detect change scope
+        id: scope
+        env:
+          CI_PROFILE: ${{ inputs.profile || 'auto' }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD: ${{ github.event.pull_request.head.sha }}
+          CI_BEFORE: ${{ github.event.before }}
+          CI_SHA: ${{ github.sha }}
+        run: python3 tools/ci/detect-changes.py
+      - name: Check documentation encoding
+        run: python3 tools/ci/check-docs.py
+
   consumers:
+    needs: plan
+    if: needs.plan.outputs.consumers == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -65,6 +117,8 @@ jobs:
           if-no-files-found: error
 
   import:
+    needs: plan
+    if: needs.plan.outputs.import == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -80,6 +134,7 @@ jobs:
           if-no-files-found: error
 
   verify:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
@@ -93,23 +148,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
           go-version-file: go.mod
       - name: Test Docker publication tag policy
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.plan.outputs.release_policy == 'true'
         run: |
           bash tools/release/test-resolve-image.sh
           bash tools/release/test-tag-policy.sh
           bash tools/release/test-fixed-tags.sh
       - name: Check Grafana dashboard metric contract
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.plan.outputs.grafana == 'true'
         run: python3 tools/grafana/check-dashboard.py
       - name: Install and build UI
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         working-directory: frontend
         run: |
           test "$(npm --version)" = "11.21.3"
@@ -117,6 +175,7 @@ jobs:
           npm run typecheck
           npm run build
       - name: Check Go
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         run: |
           go mod verify
           go mod tidy -diff
@@ -125,33 +184,59 @@ jobs:
           go vet ./...
           go test -count=1 ./...
       - name: Race detection
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         run: go test -race -count=1 ./...
       - name: Build embedded executable
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         id: embedded
         run: go build -mod=readonly -trimpath -o "bin/envshelf$(go env GOEXE)" ./backend/cmd/envshelf
       - name: Native smoke
+        if: needs.plan.outputs.native == 'true' && steps.embedded.outcome == 'success'
         shell: pwsh
         run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
       - name: Chrome account flows
-        if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}
+        if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        if: ${{ always() && runner.os == 'Linux' }}
+        if: ${{ always() && runner.os == 'Linux' && needs.plan.outputs.browser == 'true' }}
         with:
           name: phase06-shell
           path: local-reports/phase06-shell/
           if-no-files-found: warn
       - name: Phase 05 native integration
-        if: ${{ !cancelled() && steps.embedded.outcome == 'success' }}
+        if: ${{ !cancelled() && needs.plan.outputs.phase05 == 'true' && steps.embedded.outcome == 'success' }}
         run: bash tools/exp-05/run.sh --built
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        if: always()
+        if: ${{ always() && needs.plan.outputs.phase05 == 'true' }}
         with:
           name: exp-05-${{ runner.os }}
           path: local-reports/exp05-*.tar.gz
           if-no-files-found: warn
       - name: Docker build and recreation
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.embedded.outcome == 'success' }}
-        run: bash deploy/smoke.sh
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.docker == 'true' && steps.embedded.outcome == 'success' }}
+        run: |
+          image="envshelf-ci-smoke:$GITHUB_SHA"
+          docker build --platform linux/amd64 -f deploy/Dockerfile -t "$image" .
+          ENVSHELF_SMOKE_IMAGE="$image" bash deploy/smoke.sh
+
+  gate:
+    name: CI Gate
+    runs-on: ubuntu-24.04
+    if: ${{ always() }}
+    needs: [plan, verify, consumers, import]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require every selected check to succeed
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          CONSUMERS_REQUIRED: ${{ needs.plan.outputs.consumers }}
+          CONSUMERS_RESULT: ${{ needs.consumers.result }}
+          IMPORT_REQUIRED: ${{ needs.plan.outputs.import }}
+          IMPORT_RESULT: ${{ needs.import.result }}
+          SCOPE_REASON: ${{ needs.plan.outputs.reason }}
+        run: |
+          bash tools/ci/check-gate.sh

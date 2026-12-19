@@ -324,3 +324,8 @@ Use the [EnvShelf Overview dashboard JSON](deploy/grafana/envshelf-dashboard.jso
 The dashboard has 19 panels for scrape health, uptime, CPU/RSS, heap, goroutines, HTTP request rate/status/latency/concurrency/error metrics, SQLite file sizes and Go GC. CPU 100% represents one logical core, RSS is process memory (not container memory), and P95 is a server-side histogram estimate with a first bucket of 5 ms. No traffic or no GC may leave rate-based ratios without values; process CPU/RSS are Linux-only. The Uptime panel requires a build containing the `envshelf_uptime_seconds` gauge (not trial-03); older builds show No data for that panel. It measures process elapsed time, resets at process restart and is independent of Prometheus scrape history. No data is not reported as zero. Metrics are for observation, not evidence of resource targets under load.
 
 Validate the dashboard structure and metric-name/type contract locally with `python3 tools/grafana/check-dashboard.py`. Actual import and live display depend on the Grafana version and data source; see the [monitoring configuration](docs/design/07-configuration.md#prometheus-monitoring).
+
+
+### CI validation
+
+See [CI-002 change-aware CI strategy](docs/design/ci-strategy.md). Pull requests and main pushes classify the actual changes; documentation and narrowly scoped monitoring changes avoid unrelated experiments, while unknown or high-risk changes run full validation. Trial publishing uses the exact-commit main gate or falls back to full; formal releases always run full. Configure branch protection to require CI Gate after the migration is verified.
