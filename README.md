@@ -119,8 +119,12 @@ services:
       # Optional: actual trusted reverse proxy peer IP/CIDR, not the client or arbitrary networks.
       # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
 
-      # Optional: comma-separated Prometheus source IP/CIDRs; empty disables /metrics.
-      # Example only: replace with your actual scraper IP.
+      # Optional: enable /metrics on the existing listener in corrected builds after trial-02.
+      # The pinned trial-02 uses the legacy nonempty IP allowlist to enable metrics.
+      # Upgrade to the corrected image before enabling direct, origin-independent scrapes.
+      # ENVSHELF_METRICS_ENABLED: "true"
+      # Optional: comma-separated actual Prometheus source IP/CIDRs.
+      # Empty with explicit enablement relies on global policy and network controls.
       ENVSHELF_METRICS_ALLOWED_IPS: ""
       # Audit retention in days (1–3650; default 90).
       ENVSHELF_ACTIVITY_RETENTION_DAYS: 90
@@ -181,7 +185,7 @@ docker compose up -d --wait
 docker compose logs --tail=50
 ```
 
-Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener and its allowed IP must also satisfy any enabled global whitelist.
+Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener. In corrected builds direct scrapes are independent of the browser origin, with optional metrics IP restrictions; any enabled global whitelist still applies. Restrict private listener access and block public /metrics.
 
 If startup reports that the data directory cannot be locked, stop this instance, check that no other instance uses the same directory, and verify the directory and existing files are accessible to UID/GID 10001. Do not delete the lock file. If the first account is rejected, correct the credentials and restart with the same data and master key. Keep the original master key and data between upgrades; never use `docker compose down -v` for a persistent installation. To update a pinned image, change its tag, then run `docker compose pull && docker compose up -d --wait`.
 
@@ -309,4 +313,4 @@ MIT. See [LICENSE](LICENSE).
 
 ### Optional Prometheus metrics
 
-EnvShelf can expose `GET /metrics` on its existing HTTP listener for an external Prometheus server. Set `ENVSHELF_METRICS_ALLOWED_IPS` to the authorized scraper IP/CIDR; empty disables metrics. Existing global IP policy and Host validation still apply. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring).
+Enable `GET /metrics` on the existing HTTP listener with `ENVSHELF_METRICS_ENABLED=true` in a corrected build. Prometheus can target the private IP or service name and existing port directly, independent of the Web domain. `ENVSHELF_METRICS_ALLOWED_IPS` is optional; existing global IP policy still applies. Unset/empty switch preserves legacy auto-enablement with a nonempty allowlist; explicit false disables. Restrict monitoring to trusted networks, block public /metrics and keep normal Web origin checks. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring). The earlier pinned trial-02 does not yet support this switch or origin-independent scraping.

@@ -8,7 +8,8 @@
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
 | `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
 | `ENVSHELF_TRUSTED_PROXIES` | Optional comma-separated trusted TCP peer IP/CIDR list, startup-only, maximum 100 entries. Empty means none. |
-| `ENVSHELF_METRICS_ALLOWED_IPS` | Opt-in comma-separated IP/CIDR allowlist (maximum 100 entries). Empty disables GET /metrics on the existing listener; invalid rules fail startup. |
+| `ENVSHELF_METRICS_ENABLED` | Explicit `true` or `false`, startup-only. Unset/empty preserves legacy behavior: enabled only if a valid nonempty metrics allowlist is configured. Other values fail startup. |
+| `ENVSHELF_METRICS_ALLOWED_IPS` | Optional comma-separated IP/CIDR allowlist (maximum 100 entries) on the existing listener. Empty leaves admission to the global IP policy and network access controls when explicitly enabled; invalid rules fail startup. |
 | `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
 | `ENVSHELF_ACTIVITY_RETENTION_DAYS` | Default 90; canonical integer 1–3650, startup-only, passed through by Compose. Explicit empty values are invalid. |
 
@@ -137,15 +138,21 @@ If publication is interrupted, keep the service stopped. Preserve envshelf.db, a
 
 ## Prometheus monitoring
 
-EnvShelf exposes Prometheus text-format metrics on the same HTTP listener, without another port or service. Configure the actual Prometheus source IP (not its destination address) before restarting:
+EnvShelf exposes Prometheus text-format metrics on the existing HTTP listener without another port or service. The monitoring endpoint is independent of the Web application's browser origin, so the service can expose a Web domain through HTTPS while Prometheus pulls directly from its private IP and existing published port.
+
+Enable monitoring before restarting:
 
 ```ini
+ENVSHELF_METRICS_ENABLED=true
+# Optional defense in depth: the actual scraper source IP, not its target address.
 ENVSHELF_METRICS_ALLOWED_IPS=192.0.2.10
 ```
 
-Use a specific private monitoring IP or tightly scoped CIDR, not a universal CIDR. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a trusted reverse proxy, use the configured effective client-IP mechanism; never trust arbitrary forwarded headers. The request Host must match ENVSHELF_ORIGIN (or the loopback default). Restrict network access to the monitoring service; use HTTPS through a trusted reverse proxy where appropriate. No session or access token is required for admitted scrapes. Empty/unset disables the route and request instrumentation.
+Omit the metrics allowlist for a trusted private network where access is already restricted. With an empty list and monitoring explicitly enabled, any client admitted by the global IP policy can scrape. A startup warning indicates this mode. Keep the internal listener restricted to trusted networks and **block the public reverse proxy path /metrics** when exposing the Web application publicly. For example, a public Nginx virtual host can contain `location = /metrics { return 404; }` alongside the normal Web proxy location. No session or access token is required; the metrics contain operational metadata but not variable values. HTTPS may be used for metrics over untrusted networks.
 
-Sample external Prometheus scrape configuration (replace example host/port with the actual EnvShelf origin):
+If an IP allowlist is set, a specific private monitoring IP or tightly scoped CIDR is preferred. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a trusted reverse proxy, use the existing effective client-IP mechanism; never trust arbitrary forwarded headers. Direct scrapes do not need a reverse proxy, a special Host header, DNS or browser authentication. Business routes retain all existing Host/Origin checks. Existing deployments with a nonempty metrics allowlist remain enabled if the explicit switch is unset/empty; explicit `false` disables collection and scraping even with a list present.
+
+Sample external Prometheus configuration, using the actual private destination address and port (independent of ENVSHELF_ORIGIN):
 
 ```yaml
 scrape_configs:
@@ -156,7 +163,7 @@ scrape_configs:
       - targets: ['192.0.2.20:8080']
 ```
 
-The example uses IPs reserved for documentation, not real service addresses. Use the existing HTTPS origin and `scheme: https` when applicable.
+The example IP is reserved for documentation; use your reachable private service IP or internal service name. From the monitoring network, `curl -fsS http://192.0.2.20:8080/metrics` should return text exposition when enabled and admitted. This direct-scrape behavior requires a build containing the P07-M01 correction, not initial trial `v-trial-20261219-02`.
 
 | Metric | Interpretation |
 | --- | --- |

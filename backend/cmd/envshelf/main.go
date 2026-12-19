@@ -82,7 +82,7 @@ func run(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			return 1
 		}
-		handler, err := httpapi.HandlerWithMetrics(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies, httpapi.MetricsConfig{AllowedIPs: cfg.MetricsAllowed, DataDir: cfg.DataDir})
+		handler, err := httpapi.HandlerWithMetrics(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies, httpapi.MetricsConfig{Enabled: cfg.MetricsEnabled, AllowedIPs: cfg.MetricsAllowed, DataDir: cfg.DataDir})
 		if err != nil {
 			fmt.Fprintln(errOut, "Cannot initialize IP whitelist policy.")
 			return 1
@@ -96,6 +96,9 @@ func run(args []string, out, errOut io.Writer) int {
 		}
 		if strings.HasPrefix(cfg.Origin, "http://") {
 			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
+		}
+		if cfg.MetricsEnabled && len(cfg.MetricsAllowed.Entries()) == 0 {
+			fmt.Fprintln(errOut, "Warning: metrics are enabled without a metrics-specific IP allowlist. Restrict access to trusted networks and block public scrapes.")
 		}
 		maintenanceDone := make(chan struct{})
 		go func() {
