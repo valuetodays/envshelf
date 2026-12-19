@@ -74,3 +74,8 @@ The owner confirmed tag-triggered Docker Hub publication modeled on cert-checker
 ## 2026-12-19 — Prometheus direct scrape correction
 
 The owner confirmed that the Web domain and Prometheus's private IP/port must be independent, regardless of Docker network topology. The corrected opt-in `GET /metrics` on the existing listener supports explicit `ENVSHELF_METRICS_ENABLED`, optional metrics-specific IP rules and backward-compatible legacy allowlist enablement. No Web Host/Origin check on this read-only metrics endpoint; all existing global IP and trusted-proxy policies and business route checks remain. Empty optional rules require restricted private network reachability and public reverse proxy blocking. See the scoped [P07-M01 correction](../tasks/p07-m01-prometheus-metrics.md#owner-confirmed-correction-2026-12-19).
+
+
+## 2026-12-19 — Optional Grafana dashboard
+
+The owner confirmed Prometheus direct scraping and Grafana RSS display, then approved an optional importable EnvShelf Overview dashboard using the existing Prometheus data source. English panels, native Grafana theme, selectable data source/job/multiple instances, default six-hour range and 30-second refresh. No new runtime services, fixed IP/port, metrics contract change, other Phase 07 work or release. The owner will verify the actual dashboard import.

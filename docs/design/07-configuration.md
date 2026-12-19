@@ -163,7 +163,7 @@ scrape_configs:
       - targets: ['192.0.2.20:8080']
 ```
 
-The example IP is reserved for documentation; use your reachable private service IP or internal service name. From the monitoring network, `curl -fsS http://192.0.2.20:8080/metrics` should return text exposition when enabled and admitted. This direct-scrape behavior requires a build containing the P07-M01 correction, not initial trial `v-trial-20261219-02`.
+The example IP is reserved for documentation; use your reachable private service IP or internal service name. From the monitoring network, `curl -fsS http://192.0.2.20:8080/metrics` should return text exposition when enabled and admitted. This direct-scrape behavior is available in `v-trial-20261219-03` and later builds containing the P07-M01 correction, not initial trial `v-trial-20261219-02`.
 
 | Metric | Interpretation |
 | --- | --- |
@@ -178,3 +178,6 @@ The example IP is reserved for documentation; use your reachable private service
 | `envshelf_db_size_bytes`, `envshelf_db_wal_size_bytes` | SQLite file sizes, not row counts; absent WAL is zero; other stat errors omit the sample. |
 
 No per-project, per-user, raw path, credential, or IP labels. Linux process metrics are omitted on non-Linux platforms. Runtime memory collection and file stat happen only when scraped; no database queries. Scraping is not a substitute for independent container memory, image size, cold startup, or boundary workload measurement.
+
+
+The optional [EnvShelf Overview Grafana dashboard](../../deploy/grafana/envshelf-dashboard.json) uses exactly these metric families plus Prometheus-generated `up`. See [import instructions](../../README.md#grafana-dashboard). It does not configure a scrape target or change any service/network settings.

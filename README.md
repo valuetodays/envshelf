@@ -89,7 +89,7 @@ For development, run `go run ./backend/cmd/envshelf serve` with the same environ
 
 ### Run a published image with Docker Compose
 
-For personal evaluation or a trusted test environment, use the published Linux AMD64 image without cloning the repository or building locally. This example pins the verified trial version `v-trial-20261219-02`. It is not a formal production release.
+For personal evaluation or a trusted test environment, use the published Linux AMD64 image without cloning the repository or building locally. This example pins the verified trial version `v-trial-20261219-03`. It is not a formal production release.
 
 Save as `docker-compose.yml` in a private deployment directory:
 
@@ -97,7 +97,7 @@ Save as `docker-compose.yml` in a private deployment directory:
 services:
   envshelf:
     # Pin a published version; trial is a moving test-only alias.
-    image: 193002818/envshelf:v-trial-20261219-02
+    image: 193002818/envshelf:v-trial-20261219-03
     container_name: envshelf-personal
     restart: unless-stopped
 
@@ -119,9 +119,7 @@ services:
       # Optional: actual trusted reverse proxy peer IP/CIDR, not the client or arbitrary networks.
       # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
 
-      # Optional: enable /metrics on the existing listener in corrected builds after trial-02.
-      # The pinned trial-02 uses the legacy nonempty IP allowlist to enable metrics.
-      # Upgrade to the corrected image before enabling direct, origin-independent scrapes.
+      # Optional: enable /metrics on the existing listener, independent of browser origin.
       # ENVSHELF_METRICS_ENABLED: "true"
       # Optional: comma-separated actual Prometheus source IP/CIDRs.
       # Empty with explicit enablement relies on global policy and network controls.
@@ -185,7 +183,7 @@ docker compose up -d --wait
 docker compose logs --tail=50
 ```
 
-Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener. In corrected builds direct scrapes are independent of the browser origin, with optional metrics IP restrictions; any enabled global whitelist still applies. Restrict private listener access and block public /metrics.
+Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener. In trial-03 and later builds direct scrapes are independent of the browser origin, with optional metrics IP restrictions; any enabled global whitelist still applies. Restrict private listener access and block public /metrics.
 
 If startup reports that the data directory cannot be locked, stop this instance, check that no other instance uses the same directory, and verify the directory and existing files are accessible to UID/GID 10001. Do not delete the lock file. If the first account is rejected, correct the credentials and restart with the same data and master key. Keep the original master key and data between upgrades; never use `docker compose down -v` for a persistent installation. To update a pinned image, change its tag, then run `docker compose pull && docker compose up -d --wait`.
 
@@ -313,4 +311,16 @@ MIT. See [LICENSE](LICENSE).
 
 ### Optional Prometheus metrics
 
-Enable `GET /metrics` on the existing HTTP listener with `ENVSHELF_METRICS_ENABLED=true` in a corrected build. Prometheus can target the private IP or service name and existing port directly, independent of the Web domain. `ENVSHELF_METRICS_ALLOWED_IPS` is optional; existing global IP policy still applies. Unset/empty switch preserves legacy auto-enablement with a nonempty allowlist; explicit false disables. Restrict monitoring to trusted networks, block public /metrics and keep normal Web origin checks. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring). The earlier pinned trial-02 does not yet support this switch or origin-independent scraping.
+Enable `GET /metrics` on the existing HTTP listener with `ENVSHELF_METRICS_ENABLED=true` in trial-03 or a later build containing the fix. Prometheus can target the private IP or service name and existing port directly, independent of the Web domain. `ENVSHELF_METRICS_ALLOWED_IPS` is optional; existing global IP policy still applies. Unset/empty switch preserves legacy auto-enablement with a nonempty allowlist; explicit false disables. Restrict monitoring to trusted networks, block public /metrics and keep normal Web origin checks. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring). Trial-03 supports this switch and origin-independent scraping; trial-02 does not.
+
+#### Grafana dashboard
+
+Use the [EnvShelf Overview dashboard JSON](deploy/grafana/envshelf-dashboard.json) with an existing Grafana and Prometheus installation. No exporter or additional EnvShelf configuration beyond the metrics settings is required.
+
+1. Verify `up{job="envshelf"}` returns 1 in Prometheus or Grafana Explore. Reload Prometheus after editing its scrape configuration (e.g. send SIGHUP to its container).
+2. In Grafana, open **Dashboards → New → Import**, upload the JSON, select your existing Prometheus data source, and import.
+3. Select the job (default `envshelf`) and one or more instances (default All). The default range is six hours, refreshing every 30 seconds. The dashboard follows the Grafana theme. Set the Prometheus data source scrape interval to the real scrape interval so Grafana's rate window is appropriate.
+
+The dashboard has 18 panels for scrape health, CPU/RSS, heap, goroutines, HTTP request rate/status/latency/concurrency/error metrics, SQLite file sizes and Go GC. CPU 100% represents one logical core, RSS is process memory (not container memory), and P95 is a server-side histogram estimate with a first bucket of 5 ms. No traffic or no GC may leave rate-based ratios without values; process CPU/RSS are Linux-only. No data is not reported as zero. Metrics are for observation, not evidence of resource targets under load.
+
+Validate the dashboard structure and metric-name/type contract locally with `python3 tools/grafana/check-dashboard.py`. Actual import and live display depend on the Grafana version and data source; see the [monitoring configuration](docs/design/07-configuration.md#prometheus-monitoring).

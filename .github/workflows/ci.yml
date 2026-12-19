@@ -106,6 +106,9 @@ jobs:
           bash tools/release/test-resolve-image.sh
           bash tools/release/test-tag-policy.sh
           bash tools/release/test-fixed-tags.sh
+      - name: Check Grafana dashboard metric contract
+        if: runner.os == 'Linux'
+        run: python3 tools/grafana/check-dashboard.py
       - name: Install and build UI
         working-directory: frontend
         run: |
