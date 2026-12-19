@@ -10,3 +10,35 @@ The owner observed 79.21 MiB login RSS returning to 14.58 MiB; the former KDF al
 - No schema change, no value encryption or token/session digest changes. No legacy Argon2id login or migration; existing Argon2id protected account fails startup, old snapshots are incompatible. Preserve old volumes and key separately.
 - Verify canonical profile, salt randomness, wrong/malformed/oversize passwords, startup and account operations, CLI recovery, UI validation, Docker smoke and existing cumulative full CI. Historical schema migration fixtures remain unchanged to test preservation of historical data, not login compatibility.
 - Observe RSS in an independently initialized deployment; no measured improvement or formal performance acceptance is implied by this change.
+
+
+## Engineering decision record
+
+### Context and priority
+
+EnvShelf is primarily a lightweight internal tool for a small number of trusted users, commonly deployed alongside other services on resource-constrained hosts. Authentication is relatively infrequent, but the service should remain lightweight even when an operator signs in. Trial-04 observations reproduced a transient RSS increase from about 15 MiB to about 79 MiB during login; the allocated Go heap was consistent with the configured 64 MiB Argon2id working memory. These observations are not a controlled benchmark or evidence of a memory leak.
+
+The owner explicitly prioritizes reducing authentication memory overhead and does not require compatibility with existing trial account databases. The decision is to change the password KDF only, not the protection of stored environment variables.
+
+### Alternatives considered
+
+| Option | Algorithm working memory per verification | Engineering tradeoff |
+| --- | ---: | --- |
+| Keep Argon2id (64 MiB, t=3, p=4) | 64 MiB | Retains the existing memory-hard profile and compatibility, but leaves the observed transient allocation unchanged. |
+| Tune Argon2id (19 MiB/t=2/p=1 or 7 MiB/t=5/p=1) | 19 MiB or 7 MiB | Retains memory-hard password hashing and reduces the allocation; still intentionally uses MiB of memory. Lower memory profiles require a CPU/security tradeoff, not an assertion of identical defense to the original profile. |
+| bcrypt, cost 12 (selected) | About 4 KiB of core algorithm state | Removes the deliberate multi-MiB memory allocation; CPU cost remains adjustable, but bcrypt has weaker resistance to offline parallel hardware guessing and a 72-byte password limit. No claim of equivalent security or measured service RSS. |
+
+See [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html), and [Go bcrypt package](https://pkg.go.dev/golang.org/x/crypto/bcrypt). OWASP prefers Argon2id for new systems and recommends a work factor of at least 10 for legacy bcrypt use; the selected fixed cost 12 is an explicit project decision, not a general recommendation for new secret-management applications.
+
+### Accepted costs and retained safeguards
+
+- Lower memory consumption is gained by giving up Argon2id's memory hardness, which raises the risk of offline guessing if a database containing password hashes is stolen. Internal deployment alone does not eliminate this risk.
+- Keep strong, unique passwords, random salts, fixed bounded work factor, existing online rate limiting, generic failure behavior, session revocation, audit and access restrictions. Online rate limits do not protect against offline guessing. Restrict application and database/backup access; use HTTPS for networked deployments and keep the master key separately protected.
+- Accept the narrower password size contract (minimum 12 Unicode code points, maximum 72 UTF-8 bytes); never silently truncate. No compatibility mechanism for prior trial password hashes is implemented. Preserve the prior image/data/key and use a fresh, separately initialized database. Do not delete data as part of an upgrade.
+- No new configuration option, runtime dependency, schema change, or changes to AES-256-GCM value encryption, master-key semantics, Access Token or session digest algorithms. Account password hashing is irreversible; environment variable values remain reversibly encrypted for authorized retrieval.
+
+### Validation and reconsideration
+
+Verify account, CLI, API, UI, backup/restore and cumulative security regressions through the existing full CI. Follow with owner observation of successful/failed logins in an isolated deployment while tracking RSS, Go heap, CPU and latency. Algorithm working memory is not process RSS; do not promise a particular RSS or authentication latency without measurements.
+
+Revisit the password KDF and threat model if EnvShelf becomes a public-facing/multi-tenant service, its authentication or data exposure risk changes, or measured bcrypt latency/CPU is unacceptable. Prefer review of a memory-hard profile if the resource budget permits; changes to stored credentials or migration policy require a separate explicit decision. No broader Phase 07 acceptance or production-release authorization follows from this record.
