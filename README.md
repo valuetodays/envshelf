@@ -319,7 +319,7 @@ Use the [EnvShelf Overview dashboard JSON](deploy/grafana/envshelf-dashboard.jso
 
 1. Verify `up{job="envshelf"}` returns 1 in Prometheus or Grafana Explore. Reload Prometheus after editing its scrape configuration (e.g. send SIGHUP to its container).
 2. In Grafana, open **Dashboards → New → Import**, upload the JSON, select your existing Prometheus data source, and import.
-3. Select the job (default `envshelf`) and one or more instances (default All). The default range is six hours, refreshing every 30 seconds. The dashboard follows the Grafana theme. Set the Prometheus data source scrape interval to the real scrape interval so Grafana's rate window is appropriate.
+3. Select the job (default `envshelf`) and one or more instances (default All). The default range is six hours, refreshing every 30 seconds. The dashboard follows the Grafana theme. If an earlier dashboard fails when selecting a specific instance, re-import the updated JSON; it uses Prometheus-native variable interpolation and concise per-instance legends. Set the Prometheus data source scrape interval to the real scrape interval so Grafana's rate window is appropriate.
 
 The dashboard has 18 panels for scrape health, CPU/RSS, heap, goroutines, HTTP request rate/status/latency/concurrency/error metrics, SQLite file sizes and Go GC. CPU 100% represents one logical core, RSS is process memory (not container memory), and P95 is a server-side histogram estimate with a first bucket of 5 ms. No traffic or no GC may leave rate-based ratios without values; process CPU/RSS are Linux-only. No data is not reported as zero. Metrics are for observation, not evidence of resource targets under load.
 

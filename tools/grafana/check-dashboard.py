@@ -35,7 +35,8 @@ assert [v["name"] for v in variables] == ["datasource", "job", "instance"]
 assert variables[0]["query"] == "prometheus"
 assert variables[0]["current"]["value"] == "${DS_PROMETHEUS}"
 assert variables[1]["query"] == "label_values(envshelf_http_requests_total, job)"
-assert variables[2]["query"] == 'label_values(up{job=~"${job:regex}"}, instance)'
+assert variables[2]["query"] == 'label_values(up{job="$job"}, instance)'
+assert not variables[1]["multi"] and not variables[1]["includeAll"]
 assert variables[2]["multi"] and variables[2]["includeAll"]
 assert variables[2]["allValue"] == ".+"
 assert variables[2]["current"]["value"] == "$__all"
@@ -63,16 +64,39 @@ for panel in dashboard["panels"]:
         assert target["instant"] == (panel["type"] == "stat")
         expr = target["expr"]
         queries.append(expr)
-        # Replace Grafana interpolation before checking selector structure.
-        concrete = expr.replace("${job:regex}", "envshelf").replace(
-            "${instance:regex}", "node-a:8080|node-b:8080"
+        # The Prometheus datasource must own interpolation/escaping. An explicit
+        # :regex modifier bypasses it and can emit invalid PromQL \. escapes.
+        assert ":regex" not in expr
+        assert 'job="$job"' in expr and 'instance=~"$instance"' in expr
+        assert target["legendFormat"].startswith("{{instance}}")
+        if panel["title"] == "HTTP Status Classes":
+            assert "{{status_class}}" in target["legendFormat"]
+        if panel["title"] == "Average / P95 Latency":
+            assert target["legendFormat"].endswith("Mean" if target["refId"] == "A" else "P95")
+        # Model Prometheus datasource interpolation for one/many/All values
+        # with synthetic IP and DNS labels; this is not a live Grafana test.
+        endpoints = ["192.0.2.20:8080", "node.example.test:8080", "192.0.2.21:8080"]
+        for selected in (endpoints[:1], endpoints[1:2], endpoints[:2], endpoints):
+            regex = "|".join(re.escape(value) for value in selected)
+            encoded = json.dumps(regex)[1:-1]
+            rendered = expr.replace("$job", "envshelf").replace("$instance", encoded)
+            for literal in re.findall(r'instance=~("(?:\\.|[^"\\])*")', rendered):
+                actual = json.loads(literal)
+                for value in endpoints:
+                    assert bool(re.fullmatch(actual, value)) == (value in selected)
+                assert not re.fullmatch(actual, "192x0x2x20:8080")
+        rendered_all = expr.replace("$job", "envshelf").replace("$instance", ".+")
+        assert 'instance=~".+"' in rendered_all
+        # Plain hostnames suffice for the metric contract check below.
+        concrete = expr.replace("$job", "envshelf").replace(
+            "$instance", "node-a:8080|node-b:8080"
         ).replace("$__rate_interval", "2m")
         selectors = re.findall(r"([a-z_0-9]+)\{([^{}]+)\}", concrete)
         assert selectors, expr
         for metric, labels in selectors:
             assert metric in types, (metric, expr)
             used.add(metric)
-            assert 'job=~"envshelf"' in labels and 'instance=~"node-a:8080|node-b:8080"' in labels
+            assert 'job="envshelf"' in labels and 'instance=~"node-a:8080|node-b:8080"' in labels
             for label in re.findall(r'([a-z_]+)\s*(?:=~|=)', labels):
                 assert label in ("job", "instance", "status_class"), (label, expr)
                 if label == "status_class":
@@ -92,4 +116,4 @@ assert used == set(types), (used, types)
 assert len(queries) == 19
 assert len([p for p in dashboard["panels"] if p["type"] != "row"]) == 18
 assert not re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", DASH.read_text())
-print(f"PASS: {len(queries)} queries, {len(used)} metric series, 18 panels, no grid overlap")
+print(f"PASS: {len(queries)} queries, {len(used)} metric series, 18 panels, no grid overlap; simulated IP/DNS/multi/All interpolation")

@@ -47,7 +47,7 @@
   "graphTooltip": 1,
   "timezone": "browser",
   "schemaVersion": 38,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -112,8 +112,8 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "query": "label_values(up{job=~\"${job:regex}\"}, instance)",
-        "definition": "label_values(up{job=~\"${job:regex}\"}, instance)",
+        "query": "label_values(up{job=\"$job\"}, instance)",
+        "definition": "label_values(up{job=\"$job\"}, instance)",
         "refresh": 1,
         "sort": 1,
         "hide": 0,
@@ -211,11 +211,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "up{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "up{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": true,
-          "range": false
+          "range": false,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -264,11 +265,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "process_resident_memory_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "process_resident_memory_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": true,
-          "range": false
+          "range": false,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -316,11 +318,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "go_goroutines{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "go_goroutines{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": true,
-          "range": false
+          "range": false,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -369,11 +372,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "envshelf_db_size_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "envshelf_db_size_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": true,
-          "range": false
+          "range": false,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -447,11 +451,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * rate(process_cpu_seconds_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])",
+          "expr": "100 * rate(process_cpu_seconds_total{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -513,11 +518,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "process_resident_memory_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "process_resident_memory_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -579,11 +585,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "go_memstats_heap_alloc_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "go_memstats_heap_alloc_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -644,11 +651,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "go_goroutines{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "go_goroutines{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -722,11 +730,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (instance) (rate(envshelf_http_requests_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval]))",
+          "expr": "sum by (instance) (rate(envshelf_http_requests_total{job=\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -787,11 +796,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (instance, status_class) (rate(envshelf_http_requests_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval]))",
+          "expr": "sum by (instance, status_class) (rate(envshelf_http_requests_total{job=\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}} / {{status_class}}"
         }
       ]
     },
@@ -852,11 +862,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (instance) (rate(envshelf_http_request_duration_seconds_sum{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])) / (sum by (instance) (rate(envshelf_http_request_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])) > 0)",
+          "expr": "sum by (instance) (rate(envshelf_http_request_duration_seconds_sum{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])) / (sum by (instance) (rate(envshelf_http_request_duration_seconds_count{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])) > 0)",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}} / Mean"
         },
         {
           "refId": "B",
@@ -864,11 +875,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (instance, le) (rate(envshelf_http_request_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (instance, le) (rate(envshelf_http_request_duration_seconds_bucket{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])))",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}} / P95"
         }
       ]
     },
@@ -929,11 +941,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "envshelf_http_requests_in_flight{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "envshelf_http_requests_in_flight{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -994,11 +1007,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum by (instance) (rate(envshelf_http_requests_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\",status_class=\"5xx\"}[$__rate_interval])) / (sum by (instance) (rate(envshelf_http_requests_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])) > 0)",
+          "expr": "100 * sum by (instance) (rate(envshelf_http_requests_total{job=\"$job\",instance=~\"$instance\",status_class=\"5xx\"}[$__rate_interval])) / (sum by (instance) (rate(envshelf_http_requests_total{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])) > 0)",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -1059,11 +1073,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (instance) (rate(envshelf_http_requests_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\",status_class=\"4xx\"}[$__rate_interval]))",
+          "expr": "sum by (instance) (rate(envshelf_http_requests_total{job=\"$job\",instance=~\"$instance\",status_class=\"4xx\"}[$__rate_interval]))",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -1138,11 +1153,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "envshelf_db_size_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "envshelf_db_size_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -1204,11 +1220,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "envshelf_db_wal_size_bytes{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
+          "expr": "envshelf_db_wal_size_bytes{job=\"$job\",instance=~\"$instance\"}",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -1269,11 +1286,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(go_gc_duration_seconds_sum{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval]) / (rate(go_gc_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval]) > 0)",
+          "expr": "rate(go_gc_duration_seconds_sum{job=\"$job\",instance=~\"$instance\"}[$__rate_interval]) / (rate(go_gc_duration_seconds_count{job=\"$job\",instance=~\"$instance\"}[$__rate_interval]) > 0)",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     },
@@ -1334,11 +1352,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "60 * rate(go_gc_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])",
+          "expr": "60 * rate(go_gc_duration_seconds_count{job=\"$job\",instance=~\"$instance\"}[$__rate_interval])",
           "editorMode": "code",
           "format": "time_series",
           "instant": false,
-          "range": true
+          "range": true,
+          "legendFormat": "{{instance}}"
         }
       ]
     }
