@@ -48,3 +48,7 @@ Approve or adjust the proposed measurement definitions, normal fixture/concurren
 ## Owner-directed pause (2026-12-18)
 
 The owner opted to use the accepted application in a test environment before continuing. This proposal remains recorded for later discussion. P07.01–P07.07 are not started; no measurement, optimization or production release is authorized until explicit resumption. See [decision](../product/03-product-decisions.md#2026-12-18--test-environment-usage-pause).
+
+## Scoped monitoring exception (2026-12-19)
+
+The owner approved only [P07-M01](p07-m01-prometheus-metrics.md), a pull-based Prometheus endpoint on the existing listener. This permits observation in the test environment, not execution of the proposed benchmark sequence or acceptance of its methodology. All other work remains paused.

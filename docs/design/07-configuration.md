@@ -8,6 +8,7 @@
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
 | `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
 | `ENVSHELF_TRUSTED_PROXIES` | Optional comma-separated trusted TCP peer IP/CIDR list, startup-only, maximum 100 entries. Empty means none. |
+| `ENVSHELF_METRICS_ALLOWED_IPS` | Opt-in comma-separated IP/CIDR allowlist (maximum 100 entries). Empty disables GET /metrics on the existing listener; invalid rules fail startup. |
 | `ENVSHELF_USERNAME`, `ENVSHELF_PASSWORD` | Required only on first account initialization. |
 | `ENVSHELF_ACTIVITY_RETENTION_DAYS` | Default 90; canonical integer 1–3650, startup-only, passed through by Compose. Explicit empty values are invalid. |
 
@@ -132,3 +133,41 @@ docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml up -d --wait
 Use the same project, mounts, original key and origin; never run down -v on a real data volume. The input must be a completed standalone backup, not a live database copied by another tool.
 
 If publication is interrupted, keep the service stopped. Preserve envshelf.db, all sidecars, any envshelf-before-restore-* directories, and the original backup/key. Do not delete unexplained WAL/SHM/journal files or promote a temporary file. Check which complete database is present before choosing a recovery action. A publication failure before replacement leaves the original target intact; a reported failure after publication or during directory flush may mean the new target already exists. The preserved original can be recovered through the normal offline restore procedure after inspecting its integrity and key. That procedure invalidates sessions and revokes tokens by default; it is not a bit-for-bit rollback of authentication state. Do not automatically retry an uncertain publication. Physical power-loss behavior and unsupported network/virtual filesystems are not certified; Windows directory fsync is not claimed. Never remove the persistent lock file while any process may hold it.
+
+
+## Prometheus monitoring
+
+EnvShelf exposes Prometheus text-format metrics on the same HTTP listener, without another port or service. Configure the actual Prometheus source IP (not its destination address) before restarting:
+
+```ini
+ENVSHELF_METRICS_ALLOWED_IPS=192.0.2.10
+```
+
+Use a specific private monitoring IP or tightly scoped CIDR, not a universal CIDR. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a trusted reverse proxy, use the configured effective client-IP mechanism; never trust arbitrary forwarded headers. The request Host must match ENVSHELF_ORIGIN (or the loopback default). Restrict network access to the monitoring service; use HTTPS through a trusted reverse proxy where appropriate. No session or access token is required for admitted scrapes. Empty/unset disables the route and request instrumentation.
+
+Sample external Prometheus scrape configuration (replace example host/port with the actual EnvShelf origin):
+
+```yaml
+scrape_configs:
+  - job_name: envshelf
+    metrics_path: /metrics
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['192.0.2.20:8080']
+```
+
+The example uses IPs reserved for documentation, not real service addresses. Use the existing HTTPS origin and `scheme: https` when applicable.
+
+| Metric | Interpretation |
+| --- | --- |
+| `process_resident_memory_bytes` | Linux app RSS, not Go heap size or container memory; omitted if unavailable. |
+| `process_cpu_seconds_total` | Linux cumulative process user + system CPU seconds; `rate(process_cpu_seconds_total[5m]) * 100` gives percent of one logical core. |
+| `go_goroutines` | Current Go goroutine count. |
+| `go_memstats_heap_alloc_bytes` | Allocated Go heap bytes. |
+| `go_gc_duration_seconds` | Summary sum/count of GC stop-the-world pauses, no quantiles. |
+| `envshelf_http_requests_total` | Completed requests by bounded status class, including UI/API/health and rejected traffic; excludes metrics scrapes. |
+| `envshelf_http_request_duration_seconds` | Aggregate handler latency histogram (seconds), excluding scrapes. Not end-to-end network latency. |
+| `envshelf_http_requests_in_flight` | In-flight non-metrics HTTP handlers. |
+| `envshelf_db_size_bytes`, `envshelf_db_wal_size_bytes` | SQLite file sizes, not row counts; absent WAL is zero; other stat errors omit the sample. |
+
+No per-project, per-user, raw path, credential, or IP labels. Linux process metrics are omitted on non-Linux platforms. Runtime memory collection and file stat happen only when scraped; no database queries. Scraping is not a substitute for independent container memory, image size, cold startup, or boundary workload measurement.

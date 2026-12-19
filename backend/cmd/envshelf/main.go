@@ -82,7 +82,7 @@ func run(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			return 1
 		}
-		handler, err := httpapi.Handler(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies)
+		handler, err := httpapi.HandlerWithMetrics(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies, httpapi.MetricsConfig{AllowedIPs: cfg.MetricsAllowed, DataDir: cfg.DataDir})
 		if err != nil {
 			fmt.Fprintln(errOut, "Cannot initialize IP whitelist policy.")
 			return 1

@@ -36,7 +36,7 @@ func (in *input) read(w http.ResponseWriter, r *http.Request, fields string) err
 	if err != nil || typ != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return auth.ErrInvalid
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(metricsBaseWriter(w), r.Body, 1<<20))
 	if err != nil || !utf8.Valid(body) || !validSurrogates(body) {
 		return auth.ErrInvalid
 	}
