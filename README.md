@@ -6,6 +6,10 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on all three new tables. See the [P04.01 engineering report](docs/testing/phase-04-p04.01-report.md), [P04.03 serializer report](docs/testing/phase-04-p04.03-report.md), [P04.04 import report](docs/testing/phase-04-p04.04-report.md), and [P04.05 token report](docs/testing/phase-04-p04.05-report.md).
 
+## Docker Hub publication
+
+Tagged Docker images are managed by [the publication standard](docs/design/docker-hub-release.md). Once a trial or release tag has been successfully published, use the matching image tag instead of rebuilding from source. The `trial` alias is reserved for test environments and production should pin an exact accepted release. Publishing automation does not itself indicate that a registry image exists or that a formal release is approved.
+
 ## Build from a clean checkout
 
 Use Go 1.26.12, Node.js 24.24.0 and npm 11.21.3. Run from the repository root. Install from the lockfile and build the UI **first**. Vite replaces `backend/internal/webui/dist`. Generated assets, binaries and node_modules stay out of Git. Rebuild the UI after changing frontend sources or version.txt. A missing HTML, JS or CSS bundle fails Go compilation.

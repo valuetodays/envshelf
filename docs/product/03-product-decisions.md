@@ -65,3 +65,7 @@ Next: await owner feedback or explicit resumption. No duration, deployment host 
 ## 2026-12-19 — External Prometheus metrics
 
 The owner already operates Prometheus and confirmed that it should scrape EnvShelf's existing HTTP listener rather than require a new port or monitoring service. The scoped [P07-M01 task](../tasks/p07-m01-prometheus-metrics.md) implements opt-in metrics with independent source IP admission, in addition to existing global IP policy. No business feature or data contract change. Remaining Phase 06 evidence, the deferred Phase 07 experiment sequence, AC04 and release stay paused.
+
+## 2026-12-19 — Docker Hub publication policy
+
+The owner confirmed tag-triggered Docker Hub publication modeled on cert-checker, using `193002818/envshelf`. Trial Git tags are `v-trial-YYYYMMDD-NN`; formal versions are `vMAJOR.MINOR.PATCH` (e.g. `v0.0.1`). Each successful publication creates the exact fixed tag, a second fixed tag suffixed with the UTC build timestamp in cert-checker format, and updates only its channel alias (`trial` or `latest`). Full CI must pass first; both fixed tags are immutable. Web and CLI must display the exact Git tag. See [publication standard](../design/docker-hub-release.md). Approval is for workflow implementation; no actual publication or Phase 08 release approval is implied.
