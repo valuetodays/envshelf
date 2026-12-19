@@ -17,7 +17,8 @@ Trial format: `v-trial-YYYYMMDD-NN`; calendar date chosen by the publisher, sequ
 
 1. Create public Docker Hub repository `193002818/envshelf`.
 2. In Docker Hub repository Settings / General, choose **Specific tags are immutable**, regex `^v.*$`; leave `trial` and `latest` mutable. See [Docker Hub immutable tags](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/). This is required for server-side enforcement; workflow preflight alone does not prevent a concurrent external writer.
-3. In GitHub repository Settings / Secrets and variables / Actions, create `DOCKER_HUB_USERNAME` (193002818) and `DOCKER_HUB_TOKEN` (a repository-authorized write token). Do not commit the token or reuse it in plain text. Use the least privileges available; the workflow does not require registry delete permissions.
+3. In GitHub repository Settings / Secrets and variables / Actions, create `DOCKER_HUB_USERNAME` (your lowercase Docker Hub login/namespace) and `DOCKER_HUB_TOKEN` (a repository-authorized write token). Do not commit the token or reuse it in plain text. Use the least privileges available; the workflow does not require registry delete permissions.
+   The workflow derives the image as `$DOCKER_HUB_USERNAME/envshelf`; for this project the configured target remains `193002818/envshelf`. The account is not hardcoded in scripts. Missing or malformed values produce named diagnostics without displaying credentials. Docker login, registry preflight, and pushes are separately identifiable.
 4. Formal release is disabled by default. Only after the owner explicitly approves the Phase 08 release gate, set repository Actions variable `ENVSHELF_ENABLE_RELEASE` to `true`. Trial publication does not require this variable. This workflow does not itself certify any acceptance gate.
 
 ## Publish
@@ -38,6 +39,8 @@ git push origin v0.0.1
 ```
 
 The independent [publication workflow](../../.github/workflows/release.yml) validates the tag and requires its commit to be on main, then calls the existing full Foundation CI (Ubuntu, Windows, consumers, imports, race/browser/Docker coverage). All jobs must succeed before publication. It writes the exact Git tag into the build workspace's version.txt (without modifying Git), builds the same pinned multi-stage Dockerfile once, checks the resulting CLI version, and applies the three tags. Both Web and CLI use the source version file. OCI version, source and revision labels identify the image. Registry preflight requires both fixed tags to be absent, rejects ambiguous registry errors, and pushes both fixed tags before updating the rolling channel. Credentials are passed via stdin and are not available to earlier test/build jobs. No actual tag or image is produced by a PR.
+
+The initial trial `v-trial-20261219-01` passed the full Foundation CI and built the versioned image, but failed before authentication or push ([run 50430111229](https://github.com/valuetodays/envshelf/actions/runs/50430111229)). The exact failed command was not identified. Keep the Git tag unchanged as failure evidence. A changed workflow requires a new trial tag after main CI succeeds.
 
 Publish one tag at a time and wait for it to finish. Channel publishing jobs are serialized, but GitHub concurrency does not guarantee queued order. Never publish an older tag simply to roll back a rolling alias. If a partial push succeeds before a later failure, do not delete or overwrite a fixed tag or blindly rerun: inspect the registry, then either repair the remaining alias from the verified published image with explicit owner approval or create a new publication tag. Different channels are independent.
 

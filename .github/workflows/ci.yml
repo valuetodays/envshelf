@@ -103,6 +103,7 @@ jobs:
       - name: Test Docker publication tag policy
         if: runner.os == 'Linux'
         run: |
+          bash tools/release/test-resolve-image.sh
           bash tools/release/test-tag-policy.sh
           bash tools/release/test-fixed-tags.sh
       - name: Install and build UI

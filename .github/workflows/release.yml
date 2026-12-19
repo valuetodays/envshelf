@@ -44,12 +44,20 @@ jobs:
       group: envshelf-dockerhub-${{ needs.validate.outputs.channel }}
       cancel-in-progress: false
     env:
-      IMAGE: 193002818/envshelf
       CHANNEL: ${{ needs.validate.outputs.channel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Resolve Docker Hub target and validate secret configuration
+        env:
+          DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image=$(bash tools/release/resolve-image.sh)
+          printf 'IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+          echo "Docker Hub username format and token presence validated; authentication pending."
       - name: Embed publication version and build once
         run: |
           set -euo pipefail
@@ -67,21 +75,29 @@ jobs:
           test "$(docker run --rm "$IMAGE:$tag" version)" = "EnvShelf $tag"
           docker tag "$IMAGE:$tag" "$IMAGE:$dated"
           docker tag "$IMAGE:$tag" "$IMAGE:$CHANNEL"
-      - name: Check fixed tags and push tested image
+      - name: Check fixed tags
+        run: |
+          set -euo pipefail
+          bash tools/release/check-fixed-tags.sh "$IMAGE" "$GITHUB_REF_NAME" "$DATED_TAG"
+          echo "Fixed registry tags are absent."
+      - name: Authenticate and push tested image
         env:
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
           DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
         run: |
           set -euo pipefail
-          test "$DOCKER_HUB_USERNAME" = 193002818
-          test -n "$DOCKER_HUB_TOKEN"
+          resolved=$(bash tools/release/resolve-image.sh)
+          if [[ "$resolved" != "$IMAGE" ]]; then
+            echo "Docker Hub target changed during publication; refusing to push." >&2
+            exit 1
+          fi
           tag="$GITHUB_REF_NAME"
-          bash tools/release/check-fixed-tags.sh "$tag" "$DATED_TAG"
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d)
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           printf '%s' "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
           unset DOCKER_HUB_TOKEN
+          echo "Docker Hub authentication succeeded; pushing fixed tags before channel alias."
           docker push "$IMAGE:$tag"
           docker push "$IMAGE:$DATED_TAG"
           docker push "$IMAGE:$CHANNEL"
