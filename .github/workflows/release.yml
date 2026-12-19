@@ -1,0 +1,87 @@
+name: Docker Hub publication
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate publication tag and main ancestry
+        id: tag
+        env:
+          PRODUCTION_ENABLED: ${{ vars.ENVSHELF_ENABLE_RELEASE }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          channel=$(bash tools/release/tag-policy.sh "$GITHUB_REF_NAME")
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          if [[ "$channel" == latest && "$PRODUCTION_ENABLED" != true ]]; then
+            echo "Production release is disabled until the owner enables ENVSHELF_ENABLE_RELEASE." >&2
+            exit 1
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+
+  foundation:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [validate, foundation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: envshelf-dockerhub-${{ needs.validate.outputs.channel }}
+      cancel-in-progress: false
+    env:
+      IMAGE: 193002818/envshelf
+      CHANNEL: ${{ needs.validate.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Embed publication version and build once
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          test "$(bash tools/release/tag-policy.sh "$tag")" = "$CHANNEL"
+          timestamp=$(date -u '+%Y-%m-%dT%H_%M_%S')
+          dated="$tag-$timestamp"
+          printf 'DATED_TAG=%s\n' "$dated" >> "$GITHUB_ENV"
+          printf '%s\n' "$tag" > backend/internal/webui/version.txt
+          docker build --platform linux/amd64 -f deploy/Dockerfile \
+            --label "org.opencontainers.image.version=$tag" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.source=https://github.com/valuetodays/envshelf" \
+            -t "$IMAGE:$tag" .
+          test "$(docker run --rm "$IMAGE:$tag" version)" = "EnvShelf $tag"
+          docker tag "$IMAGE:$tag" "$IMAGE:$dated"
+          docker tag "$IMAGE:$tag" "$IMAGE:$CHANNEL"
+      - name: Check fixed tags and push tested image
+        env:
+          DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$DOCKER_HUB_USERNAME" = 193002818
+          test -n "$DOCKER_HUB_TOKEN"
+          tag="$GITHUB_REF_NAME"
+          bash tools/release/check-fixed-tags.sh "$tag" "$DATED_TAG"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
+          unset DOCKER_HUB_TOKEN
+          docker push "$IMAGE:$tag"
+          docker push "$IMAGE:$DATED_TAG"
+          docker push "$IMAGE:$CHANNEL"

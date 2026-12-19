@@ -1,5 +1,10 @@
 name: Foundation
-on: [push, pull_request]
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_call:
 permissions:
   contents: read
 
@@ -95,6 +100,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Test Docker publication tag policy
+        if: runner.os == 'Linux'
+        run: |
+          bash tools/release/test-tag-policy.sh
+          bash tools/release/test-fixed-tags.sh
       - name: Install and build UI
         working-directory: frontend
         run: |

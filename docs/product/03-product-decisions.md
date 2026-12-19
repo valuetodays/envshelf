@@ -61,3 +61,8 @@ Owner decision: use the current accepted functional build in a test environment 
 - Record test-environment defects or feedback when supplied. Do not infer performance, production readiness, uptime or completed deployment from this decision. No new features or application code changes are authorized. Keep real test-environment data and key separate from the disposable trial instances; preserve them across recreation and follow the existing deployment, backup and security guidance.
 
 Next: await owner feedback or explicit resumption. No duration, deployment host or acceptance threshold was specified.
+
+
+## 2026-12-19 — Docker Hub publication policy
+
+The owner confirmed tag-triggered Docker Hub publication modeled on cert-checker, using `193002818/envshelf`. Trial Git tags are `v-trial-YYYYMMDD-NN`; formal versions are `vMAJOR.MINOR.PATCH` (e.g. `v0.0.1`). Each successful publication creates the exact fixed tag, a second fixed tag suffixed with the UTC build timestamp in cert-checker format, and updates only its channel alias (`trial` or `latest`). Full CI must pass first; both fixed tags are immutable. Web and CLI must display the exact Git tag. See [publication standard](../design/docker-hub-release.md). Approval is for workflow implementation; no actual publication or Phase 08 release approval is implied.
