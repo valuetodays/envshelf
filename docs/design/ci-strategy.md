@@ -36,3 +36,10 @@ The release validator checks main ancestry and the existing tag policy. For Tria
 ## Verification
 
 Run `python3 tools/ci/test_detect_changes.py`, `bash tools/ci/test-release-profile.sh`, and `bash tools/ci/test-gate.sh`. Synthetic tests include mixed changes, unknown paths, real Git rename/deletion and diverged branch diffs, unknown profiles, exact-commit publication fallback, and unexpected gate outcomes. Hosted full path validation is required on the migration PR. A subsequent real documentation-only PR and scoped code PR or equivalent controlled workflow runs are needed to verify GitHub job skipping and gate behavior; a new authorized Trial tag verifies actual publication. Do not claim those tests passed until observed. Historical Phase 06 handoff is [archived](../history/phase-06-handoff-20261218.md); main AGENTS and PROGRESS are authoritative.
+
+
+## Hosted validation and disposition (2026-12-19)
+
+- [PR #31 full CI](https://github.com/valuetodays/envshelf/actions/runs/50490878171) and [main full CI](https://github.com/valuetodays/envshelf/actions/runs/50492236301) passed all six jobs.
+- [PR #32 documentation CI](https://github.com/valuetodays/envshelf/actions/runs/50492382785) and [merged main documentation CI](https://github.com/valuetodays/envshelf/actions/runs/50493770107) passed; consumers/import and expensive verify steps were skipped as expected. CI Gate passed. The live main ruleset was verified active with PR-only merges, zero required approvals, CI Gate from GitHub Actions, no deletion/force push and no bypass actors. PR #32 merged under that configuration. Historical PR #17 closed and remote branch retired.
+- Owner declined a new Trial-only publication for CI/documentation changes. Exact-tag publication validation remains pending the next authorized feature tag; scoped code hosted selection also remains to be observed. Do not claim formal release or acceptance closure.
