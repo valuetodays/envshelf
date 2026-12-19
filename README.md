@@ -205,3 +205,8 @@ Go, net/http, database/sql, modernc.org/sqlite, Vue 3, TypeScript, Vite, Naive U
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+### Optional Prometheus metrics
+
+EnvShelf can expose `GET /metrics` on its existing HTTP listener for an external Prometheus server. Set `ENVSHELF_METRICS_ALLOWED_IPS` to the authorized scraper IP/CIDR; empty disables metrics. Existing global IP policy and Host validation still apply. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring).

@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS"} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS", "ENVSHELF_METRICS_ALLOWED_IPS"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -161,6 +161,27 @@ func TestActivityRetentionConfig(t *testing.T) {
 		t.Setenv("ENVSHELF_ACTIVITY_RETENTION_DAYS", invalid)
 		if _, err := Load(); err == nil {
 			t.Fatal("invalid retention configuration accepted")
+		}
+	}
+}
+
+func TestMetricsAllowedIPs(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	for _, raw := range []string{"", "192.0.2.1,2001:db8::/64"} {
+		t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", raw)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (raw == "") != (len(cfg.MetricsAllowed.Entries()) == 0) {
+			t.Fatal("unexpected metrics rule count")
+		}
+	}
+	for _, raw := range []string{"invalid", "192.0.2.1,", "192.0.2.1,192.0.2.1/32", strings.Repeat("x", 12900)} {
+		t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", raw)
+		if _, err := Load(); err == nil || err.Error() != "invalid metrics IP setting" {
+			t.Fatal("expected sanitized error")
 		}
 	}
 }

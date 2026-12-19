@@ -23,6 +23,7 @@ type Config struct {
 	Origin         string
 	TrustedProxies ippolicy.Rules
 	RetentionDays  int
+	MetricsAllowed ippolicy.Rules
 }
 
 func Load() (Config, error) {
@@ -61,6 +62,16 @@ func Load() (Config, error) {
 		return Config{}, errors.New("invalid trusted proxy setting")
 	}
 	c.TrustedProxies = proxies
+	if raw := os.Getenv("ENVSHELF_METRICS_ALLOWED_IPS"); raw != "" {
+		if len(raw) > ippolicy.MaxProxies*(ippolicy.MaxRuleBytes+1)-1 {
+			return Config{}, errors.New("invalid metrics IP setting")
+		}
+		rules, err := ippolicy.Parse(strings.Split(raw, ","), ippolicy.MaxProxies)
+		if err != nil {
+			return Config{}, errors.New("invalid metrics IP setting")
+		}
+		c.MetricsAllowed = rules
+	}
 	raw, envSet := os.LookupEnv("ENVSHELF_MASTER_KEY")
 	path, fileSet := os.LookupEnv("ENVSHELF_MASTER_KEY_FILE")
 	if envSet == fileSet {

@@ -31,6 +31,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 **Scoped exception (2026-12-19):** Owner approved [CI-001 Docker Hub publishing automation](docs/tasks/ci-001-dockerhub-release.md), following the [publication standard](docs/design/docker-hub-release.md). This allows implementing and testing the workflow only, not creating a tag, publishing an image, approving Phase 08, or waiving any acceptance evidence.
 
+**Scoped exception (2026-12-19):** Owner approved only [P07-M01 Prometheus monitoring integration](docs/tasks/p07-m01-prometheus-metrics.md) on the existing listener for an external scraper. All other work stays paused; no benchmark execution, performance claims, AC04/AC06 closure or release.
+
 **Latest owner instruction (2026-12-18): test-environment usage pause.** Keep the current accepted build for owner-led test-environment observation. Do not start remaining AC06 work, Phase 07 experiments/implementation or Phase 08 release until explicit resumption. Record feedback if supplied. [Decision](docs/product/03-product-decisions.md#2026-12-18--test-environment-usage-pause). All unclosed gates and requirements remain open.
 
 **Evidence consolidation (2026-12-18):** [AC06 report](docs/testing/phase-06-report.md) records seven scoped PASS and six partial evidence rows. Owner-accepted trial remains accepted. Complete targeted remaining checks or obtain explicit disposition of limitations; no blanket AC06 PASS. [Phase 07 resource proposal](docs/tasks/phase-07-resource-proposal.md) is planning only, not authorization to execute. Preserve AC04/P04.08 obligations and no release.

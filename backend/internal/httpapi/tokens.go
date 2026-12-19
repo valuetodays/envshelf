@@ -67,7 +67,7 @@ func tokenObject(w http.ResponseWriter, r *http.Request, allowed, required []str
 	if err != nil || mediaType != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return nil, auth.ErrInvalid
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(metricsBaseWriter(w), r.Body, 1<<20))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {

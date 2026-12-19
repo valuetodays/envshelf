@@ -62,6 +62,9 @@ Owner decision: use the current accepted functional build in a test environment 
 
 Next: await owner feedback or explicit resumption. No duration, deployment host or acceptance threshold was specified.
 
+## 2026-12-19 — External Prometheus metrics
+
+The owner already operates Prometheus and confirmed that it should scrape EnvShelf's existing HTTP listener rather than require a new port or monitoring service. The scoped [P07-M01 task](../tasks/p07-m01-prometheus-metrics.md) implements opt-in metrics with independent source IP admission, in addition to existing global IP policy. No business feature or data contract change. Remaining Phase 06 evidence, the deferred Phase 07 experiment sequence, AC04 and release stay paused.
 
 ## 2026-12-19 — Docker Hub publication policy
 
