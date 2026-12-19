@@ -8,3 +8,7 @@ Owner approved release automation only, modeled on cert-checker. No tag creation
 - Run complete existing Foundation CI against tagged commit before registry publishing. Build from exact tagged source and embed the tag in both CLI and Web version. Never package real credentials or data.
 - Validate tag syntax, main ancestry, version, fixed-tag absence and registry credentials. Configure Docker Hub immutable tags for `^v.*$` to enforce immutability server-side. Explicit owner enablement is required before production release, respecting the existing Phase 08 gate.
 - Add reproducible automated tag-policy tests and CI coverage; actual publishing remains a separately authorized owner action after repository setup.
+
+## Follow-up — owner instruction (2026-12-19)
+
+Do not hardcode the Docker Hub account in scripts or the workflow. Derive the image namespace from `DOCKER_HUB_USERNAME`, validate credentials without logging their values, and retain immutable fixed-tag preflight and the existing release gate. First trial publication failed before login/push; the precise cause was not determined. Keep the failed Git tag intact and use a new tag for the corrected workflow.

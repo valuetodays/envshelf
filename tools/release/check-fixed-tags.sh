@@ -2,9 +2,13 @@
 # Fail closed if the public registry cannot prove both fixed tags absent.
 # This is a preflight, not an atomic lock. Enable Docker Hub immutable tags.
 set -euo pipefail
-repository=193002818/envshelf
-tag=${1:?Git tag required}
-dated=${2:?Timestamp tag required}
+repository=${1:?Registry repository required}
+tag=${2:?Git tag required}
+dated=${3:?Timestamp tag required}
+if [[ ! "$repository" =~ ^[a-z0-9]+([_-][a-z0-9]+)*/envshelf$ ]]; then
+  printf 'Invalid EnvShelf registry repository.\n' >&2
+  exit 1
+fi
 bash "$(dirname "$0")/tag-policy.sh" "$tag" >/dev/null
 if [[ "$dated" != "$tag"-* ]]; then
   printf 'Invalid timestamp tag.\n' >&2

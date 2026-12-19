@@ -15,11 +15,11 @@ for arg in "$@"; do
       printf '{"token":"synthetic"}\n'
       exit 0
       ;;
-    */manifests/v0.0.1)
+    */exampleuser/envshelf/manifests/v0.0.1)
       printf '%s' "${TEST_FIRST:-404}"
       exit 0
       ;;
-    */manifests/v0.0.1-2026-12-19T01_00_00)
+    */exampleuser/envshelf/manifests/v0.0.1-2026-12-19T01_00_00)
       printf '%s' "${TEST_SECOND:-404}"
       exit 0
       ;;
@@ -29,9 +29,10 @@ exit 99
 MOCK
 chmod 700 "$scratch/curl"
 export PATH="$scratch:$PATH"
+repository=exampleuser/envshelf
 tag=v0.0.1
 dated="$tag-2026-12-19T01_00_00"
-bash "$script" "$tag" "$dated"
+bash "$script" "$repository" "$tag" "$dated"
 expect_failure() {
   if "$@" >/dev/null 2>&1; then
     printf 'Unexpected success for registry rejection case.\n' >&2
@@ -39,9 +40,10 @@ expect_failure() {
   fi
 }
 for status in 200 401 403 429 500; do
-  expect_failure env TEST_FIRST="$status" bash "$script" "$tag" "$dated"
-  expect_failure env TEST_SECOND="$status" bash "$script" "$tag" "$dated"
+  expect_failure env TEST_FIRST="$status" bash "$script" "$repository" "$tag" "$dated"
+  expect_failure env TEST_SECOND="$status" bash "$script" "$repository" "$tag" "$dated"
 done
-expect_failure env TEST_AUTH_FAIL=1 bash "$script" "$tag" "$dated"
-expect_failure bash "$script" "$tag" invalid
+expect_failure env TEST_AUTH_FAIL=1 bash "$script" "$repository" "$tag" "$dated"
+expect_failure bash "$script" "$repository" "$tag" invalid
+expect_failure bash "$script" 'invalid/other' "$tag" "$dated"
 printf 'Fixed-tag preflight tests passed (mocked registry).\n'
