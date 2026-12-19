@@ -61,22 +61,25 @@ func TestPolicy(t *testing.T) {
 			t.Fatal("invalid name accepted")
 		}
 	}
-	for _, p := range []string{"", "short", strings.Repeat(" ", 12), fixture + "\n", fixture + "\x00", strings.Repeat("x", 129), strings.Repeat("字", 86), fixture + "\xff"} {
+	for _, p := range []string{"", "short", strings.Repeat(" ", 12), fixture + "\n", fixture + "\x00", strings.Repeat("x", 73), strings.Repeat("字", 25), fixture + "\xff"} {
 		if credentialBounds(p) == nil {
 			t.Fatal("invalid password accepted")
 		}
 	}
-	for _, p := range []string{" 0123456789 ", strings.Repeat("x", 128), strings.Repeat("é", 128)} {
+	for _, p := range []string{" 0123456789 ", strings.Repeat("x", 72), strings.Repeat("é", 36)} {
 		if credentialBounds(p) != nil {
 			t.Fatal("valid password rejected")
 		}
 	}
-	a, b := hashPassword(fixture), hashPassword(fixture)
+	a, err := hashPassword(fixture)
+	check(t, err)
+	b, err := hashPassword(fixture)
+	check(t, err)
 	if a == b || !strings.HasPrefix(a, profile) || !matches(a, fixture) || matches(a, updated) {
 		t.Fatal("bad password hashing")
 	}
-	for _, broken := range []string{"", a[:len(a)-1], strings.Replace(a, "65536", "999999999", 1), a + "!"} {
-		if _, _, ok := parseHash(broken); ok {
+	for _, broken := range []string{"", a[:len(a)-1], strings.Replace(a, "$12$", "$31$", 1), strings.Replace(a, "$12$", "$04$", 1), a + "!", a[:59] + "B", "$argon2id$v=19$m=65536,t=3,p=4$"} {
+		if validHash(broken) {
 			t.Fatal("corrupt profile accepted")
 		}
 	}
@@ -89,12 +92,12 @@ func TestNewPasswordPolicy(t *testing.T) {
 	}{
 		{"Aa1" + strings.Repeat("a", 8), ErrPasswordLength},
 		{"Aa1" + strings.Repeat("a", 9), nil},
-		{"Aa1" + strings.Repeat("a", 125), nil},
-		{"Aa1" + strings.Repeat("a", 126), ErrPasswordLength},
+		{"Aa1" + strings.Repeat("a", 69), nil},
+		{"Aa1" + strings.Repeat("a", 70), ErrPasswordBytes},
 		{"Aa1" + strings.Repeat("🔐", 8), ErrPasswordLength},
 		{"Aa1" + strings.Repeat("🔐", 9), nil},
-		{"Aa1x" + strings.Repeat("🔐", 63), nil},
-		{"Aa1xy" + strings.Repeat("🔐", 63), ErrPasswordBytes},
+		{"Aa1x" + strings.Repeat("🔐", 17), nil},
+		{"Aa1xy" + strings.Repeat("🔐", 17), ErrPasswordBytes},
 		{"abcdefghi12Ä", ErrPasswordUpper},
 		{"ABCDEFGHI12ä", ErrPasswordLower},
 		{"Abcdefghijk１", ErrPasswordDigit},
@@ -115,7 +118,8 @@ func TestLegacyCredential(t *testing.T) {
 	s := setup(t)
 	const legacy = "legacy password"
 	// Simulate a stored hash created before the class requirements.
-	hash := hashPassword(legacy)
+	hash, err := hashPassword(legacy)
+	check(t, err)
 	exec(t, s.db, "UPDATE users SET password_hash=? WHERE id=?", hash, 1)
 	t.Setenv("ENVSHELF_PASSWORD", legacy)
 	check(t, Initialize(s.db))
@@ -159,7 +163,9 @@ func TestRecoveryRechecksState(t *testing.T) {
 
 func BenchmarkPassword(b *testing.B) {
 	for b.Loop() {
-		hashPassword(fixture)
+		if _, err := hashPassword(fixture); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -313,4 +319,27 @@ func TestSessionAndLimits(t *testing.T) {
 	now = now.Add(time.Minute)
 	_, _, err = s.Login("", "first", fixture)
 	check(t, err)
+}
+
+func TestBcryptBoundary(t *testing.T) {
+	password := "Aa1" + strings.Repeat("x", 69)
+	hash, err := hashPassword(password)
+	check(t, err)
+	if !validHash(dummyHash) || !validHash(hash) || !matches(hash, password) {
+		t.Fatal("72-byte bcrypt profile or verification failed")
+	}
+	if matches(hash, password+"x") || matches("", password) || matches(dummyHash, password) {
+		t.Fatal("overlong or dummy credential accepted")
+	}
+	if _, err := hashPassword(password + "x"); err == nil {
+		t.Fatal("overlong password hashed")
+	}
+}
+
+func TestPreviousHashRejected(t *testing.T) {
+	s := setup(t)
+	exec(t, s.db, "UPDATE users SET password_hash=? WHERE id=1", "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	if Initialize(s.db) != ErrState || Recover(s.db, nil) != ErrState {
+		t.Fatal("previous hash profile accepted")
+	}
 }

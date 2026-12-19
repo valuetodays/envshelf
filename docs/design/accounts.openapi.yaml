@@ -237,8 +237,8 @@ components:
       format: password
       writeOnly: true
       minLength: 12
-      maxLength: 128
-      description: 12–128 Unicode code points, at most 256 UTF-8 bytes, no control characters or all-whitespace values. Spaces and case are preserved.
+      maxLength: 72
+      description: 12–72 Unicode code points, at most 72 UTF-8 bytes, no control characters or all-whitespace values. Spaces and case are preserved.
     NewPassword:
       allOf:
         - $ref: '#/components/schemas/Password'

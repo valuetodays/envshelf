@@ -63,8 +63,8 @@ const rules = computed(() => {
   const value = password.value
   const length = [...value].length
   return {
-    password_length: length >= 12 && length <= 128,
-    password_bytes: encoder.encode(value).length <= 256,
+    password_length: length >= 12 && length <= 72,
+    password_bytes: encoder.encode(value).length <= 72,
     password_upper: /[A-Z]/.test(value),
     password_lower: /[a-z]/.test(value),
     password_digit: /[0-9]/.test(value),

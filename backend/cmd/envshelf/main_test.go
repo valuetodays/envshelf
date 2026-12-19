@@ -50,7 +50,7 @@ func TestStartupErrors(t *testing.T) {
 		if run([]string{"serve"}, &buf, &buf) != 1 || strings.Contains(buf.String(), "synthetic") {
 			t.Fatal("unsafe first-start failure")
 		}
-		for _, hint := range []string{"ENVSHELF_USERNAME", "ENVSHELF_PASSWORD", "3–32", "12–128", "256 UTF-8", "A–Z", "a–z", "0–9", "control", "optional"} {
+		for _, hint := range []string{"ENVSHELF_USERNAME", "ENVSHELF_PASSWORD", "3–32", "12–72", "72 UTF-8", "A–Z", "a–z", "0–9", "control", "optional"} {
 			if !strings.Contains(buf.String(), hint) {
 				t.Fatalf("missing first-start guidance for %s", hint)
 			}

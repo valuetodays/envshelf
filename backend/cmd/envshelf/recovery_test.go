@@ -161,7 +161,7 @@ func TestRecoveryPrompts(t *testing.T) {
 				!strings.Contains(output, tc.hint) || strings.Contains(output, "synthetic-") {
 				t.Fatal("unsafe or incorrect prompts")
 			}
-			if tc.name == "retry" && !strings.Contains(output, "Use 12–128") {
+			if tc.name == "retry" && !strings.Contains(output, "Use 12–72") {
 				t.Fatal("missing length rejection")
 			}
 		})

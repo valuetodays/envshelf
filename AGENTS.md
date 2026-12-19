@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Scoped exception (2026-12-20):** [SEC-003 bcrypt password hashing](docs/tasks/sec-003-bcrypt-password-hashing.md). Owner authorized a narrow password-hashing change for the internal-tool trial: bcrypt cost 12, at least 12 Unicode code points and at most 72 UTF-8 bytes, no Argon2id historical-account compatibility or migration, no new config or dependency. Keep the existing value encryption, master key, token/session hashes, rate limits and all other security and data contracts. Use a separate fresh data directory for testing; never delete existing data. Full CI and owner RSS observation required; no tag or acceptance closure.
+
 **Scoped exception (2026-12-19):** Owner authorized [SEC-002 configurable real IP header](docs/tasks/sec-002-real-ip-header.md). Preserve default and legacy strict behavior; explicit header-only mode trusts deployment boundary, validates IPs and warns once. Existing global/token/metrics IP restrictions use the same resolver; direct headerless probes remain supported in header-only mode. No new tag, Phase 07 execution or acceptance closure.
 
 **Scoped exception (2026-12-19):** Owner approved [CI-002 scoped validation](docs/tasks/ci-002-scoped-validation.md) and historical Phase 06 handoff retirement. Follow [CI strategy](docs/design/ci-strategy.md): exact change comparison, positive allowlist, full on unknown or high risk, CI Gate before merge, exact-commit Trial baseline only after main gate, full for formal release. Preserve every full-suite test and all acceptance obligations; no tag creation or formal release authorized by this task. Main AGENTS and PROGRESS supersede archived handoffs.

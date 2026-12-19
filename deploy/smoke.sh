@@ -84,8 +84,8 @@ reject_password() {
   test "$result" = "$(printf '{"code":"%s"}\n400' "$2")"
 }
 reject_password 'Aa1short' password_length
-reject_password "Aa1$(printf '%0126d' 0)" password_length
-reject_password "Aa1xy$(printf '🔐%.0s' {1..63})" password_bytes
+reject_password "Aa1$(printf '%070d' 0)" password_bytes
+reject_password "Aa1xy$(printf '🔐%.0s' {1..17})" password_bytes
 reject_password 'synthetic-123' password_upper
 reject_password 'SYNTHETIC-123' password_lower
 reject_password 'synthetic-Abc' password_digit

@@ -114,9 +114,9 @@ try {
     const optional = dialog.locator('#password-rules > div')
     assert.equal(await mandatory.count(), 7)
     for (const [value, reason] of [
-      ['Aa1' + 'a'.repeat(8), '12–128'],
-      ['Aa1' + 'a'.repeat(126), '12–128'],
-      ['Aa1x' + '🔐'.repeat(63) + 'x', '256 UTF-8'],
+      ['Aa1' + 'a'.repeat(8), '12–72'],
+      ['Aa1' + 'a'.repeat(70), '12–72'],
+      ['Aa1x' + '🔐'.repeat(17) + 'x', '72 UTF-8'],
       ['abcdefghi12Ä', 'uppercase'],
       ['ABCDEFGHI12ä', 'lowercase'],
       ['Abcdefghijk１', 'digit'],
@@ -127,10 +127,10 @@ try {
       const failing = mandatory.filter({ hasText: reason })
       assert.equal(await failing.locator('[aria-label=Unmet]').count(), 1, reason)
     }
-    await newPassword.fill('Aa1' + 'x'.repeat(125))
+    await newPassword.fill('Aa1' + 'x'.repeat(69))
     assert.equal(await mandatory.locator('[aria-label=Met]').count(), 7)
     assert.equal(await optional.locator('[aria-label=Unmet]').count(), 1)
-    await paste(newPassword, 'Aa1x' + '🔐'.repeat(63))
+    await paste(newPassword, 'Aa1x' + '🔐'.repeat(17))
     assert.equal(await mandatory.locator('[aria-label=Met]').count(), 7)
     assert.equal(await optional.locator('[aria-label=Met]').count(), 1)
     await newPassword.fill('')
