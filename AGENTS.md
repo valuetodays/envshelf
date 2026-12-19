@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Scoped exception (2026-12-19):** Owner approved [CI-002 scoped validation](docs/tasks/ci-002-scoped-validation.md) and historical Phase 06 handoff retirement. Follow [CI strategy](docs/design/ci-strategy.md): exact change comparison, positive allowlist, full on unknown or high risk, CI Gate before merge, exact-commit Trial baseline only after main gate, full for formal release. Preserve every full-suite test and all acceptance obligations; no tag creation or formal release authorized by this task. Main AGENTS and PROGRESS supersede archived handoffs.
+
 **Scoped exception (2026-12-19):** Owner approved [CI-001 Docker Hub publishing automation](docs/tasks/ci-001-dockerhub-release.md), following the [publication standard](docs/design/docker-hub-release.md). This allows implementing and testing the workflow only, not creating a tag, publishing an image, approving Phase 08, or waiving any acceptance evidence.
 
 **Scoped exception (2026-12-19):** Owner approved only [P07-M01 Prometheus monitoring integration](docs/tasks/p07-m01-prometheus-metrics.md) on the existing listener for an external scraper. All other work stays paused; no benchmark execution, performance claims, AC04/AC06 closure or release.

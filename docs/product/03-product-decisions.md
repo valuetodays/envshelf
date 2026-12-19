@@ -84,3 +84,8 @@ The owner confirmed Prometheus direct scraping and Grafana RSS display, then app
 ## 2026-12-19 — Process uptime
 
 Owner confirmed the corrected dashboard works and approved a small uptime addition. Expose one monotonic elapsed-time gauge since process initialization and show a human-readable duration per instance in Grafana. A process restart resets it; Prometheus reloads and dashboard filters do not. No other scope change.
+
+
+## 2026-12-19 — Scope-aware CI and handoff retirement
+
+Owner approved CI-002: PR/main change-aware validation, no redundant topic push CI, full fallback for unknown/risky changes, explicit full/manual baseline and CI Gate, Trial baseline only with exact successful main evidence, full formal releases. Preserve complete suite and exact image smoke before publication. Archive previous Phase 06 handoff and retire old branch only after the archive enters main. Main AGENTS and PROGRESS are authoritative. No release or remaining acceptance gate closure.

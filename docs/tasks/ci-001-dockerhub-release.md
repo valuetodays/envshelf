@@ -12,3 +12,8 @@ Owner approved release automation only, modeled on cert-checker. No tag creation
 ## Follow-up — owner instruction (2026-12-19)
 
 Do not hardcode the Docker Hub account in scripts or the workflow. Derive the image namespace from `DOCKER_HUB_USERNAME`, validate credentials without logging their values, and retain immutable fixed-tag preflight and the existing release gate. First trial publication failed before login/push; the precise cause was not determined. Keep the failed Git tag intact and use a new tag for the corrected workflow.
+
+
+## Owner-approved CI-002 scheduling amendment (2026-12-19)
+
+The owner approved [CI-002](ci-002-scoped-validation.md), superseding only the requirement that every Trial tag rerun the full Foundation suite. Trial baseline is allowed only when the exact tagged commit has a successful scoped main CI Gate; otherwise full is mandatory. Formal release still requires full validation and explicit owner authorization. Both channels smoke-test the exact versioned image before registry push. All other publication constraints and immutable-tag rules remain.

@@ -1,0 +1,38 @@
+# Change-aware CI strategy (CI-002)
+
+Owner-approved 2026-12-19. [Task](../tasks/ci-002-scoped-validation.md). This is a test scheduling change, not an acceptance or security policy relaxation.
+
+## Triggers and gate
+
+| Trigger | Validation |
+| --- | --- |
+| Topic branch push | None until PR is created/updated |
+| Pull request | Classify complete PR diff from merge base to head; tests run on GitHub's merge checkout |
+| Main push | Classify exact before/after diff; verify merged code |
+| Manual auto/full | Full when there is no trusted comparison |
+| Manual quick | Main-only baseline; topic branch falls back to full |
+| Trial tag | Baseline on exact tag only if its successful main CI Gate exists; otherwise full |
+| Formal release tag | Full, still requires explicit owner release authorization |
+
+No workflow-level path filtering. The plan job always tests the classifier and policy scripts and checks Markdown encoding. The two legacy verify matrix names remain stable even when their expensive steps are skipped; the legacy consumers/import jobs are conditional. CI Gate always evaluates plan, both verify matrix jobs, and expected consumers/import outcomes, and fails on unexpected skips, failures or cancellation. After the migration PR is verified, configure branch protection to require **CI Gate** from GitHub Actions; retain PR-only updates, no deletion or force push. Old required checks may be removed only after the new gate is active. No change to manual release authorization.
+
+## Positive allowlist
+
+| Paths | Selected work (union for mixed changes) |
+| --- | --- |
+| README.md, PROGRESS.md, docs/**/*.md | Documentation and CI policy checks |
+| deploy/grafana/envshelf-dashboard.json, tools/grafana/check-dashboard.py | Grafana contract + documentation checks |
+| Exact existing metrics Go source and test files listed in classifier | Ubuntu + Windows Go checks, embedded UI build, Grafana contract |
+| frontend/src/style.css, theme.ts, time.ts | Ubuntu + Windows Go/UI build and browser regression |
+| deploy/compose.yaml | Linux basic checks, native smoke, Docker image/recreation smoke |
+| All other paths, including account/auth/security/store, dependencies, migrations, Dockerfile, test/tool/CI changes, AGENTS.md, unknowns | Full existing Foundation suite |
+
+Classification intentionally recognizes only narrow proven-safe paths initially, not an entire frontend/backend tree. Use `git diff --no-renames` with NUL-delimited names; a rename is both deletion and addition. Empty, invalid or unavailable comparison is full. A missing job output is never considered success. The embedded Go executable needs the built Vue application, so even a narrow Go check builds the frontend before compilation. A documentation-only run still starts legacy matrix runners during transition but skips Node/Go setup and application tests.
+
+## Publication
+
+The release validator checks main ancestry and the existing tag policy. For Trial, GitHub Actions read-only API verifies the latest main push run for the exact tagged SHA completed successfully and its CI Gate succeeded. Missing, failed, pending, inaccessible or unmatched evidence falls back to full. The baseline reruns tag-policy/registry mocks, Grafana contract, Linux UI build, Go format/vet/unit checks, embedded executable and native smoke on the tagged commit. Release always uses full. Both channels build the versioned image once in the publication job, verify CLI version, then execute the existing Docker integration smoke against that exact image (local pull disabled, image identity checked), before registry authentication or push. Full validation also exercises Docker integration in Foundation. No registry credentials are exposed to CI checks.
+
+## Verification
+
+Run `python3 tools/ci/test_detect_changes.py`, `bash tools/ci/test-release-profile.sh`, and `bash tools/ci/test-gate.sh`. Synthetic tests include mixed changes, unknown paths, real Git rename/deletion and diverged branch diffs, unknown profiles, exact-commit publication fallback, and unexpected gate outcomes. Hosted full path validation is required on the migration PR. A subsequent real documentation-only PR and scoped code PR or equivalent controlled workflow runs are needed to verify GitHub job skipping and gate behavior; a new authorized Trial tag verifies actual publication. Do not claim those tests passed until observed. Historical Phase 06 handoff is [archived](../history/phase-06-handoff-20261218.md); main AGENTS and PROGRESS are authoritative.
