@@ -1,0 +1,9 @@
+# CI-002 — Scoped continuous integration (2026-12-19)
+
+Owner approved replacing duplicated complete CI with change-aware, fail-closed validation. This is a CI-only increment; preserve existing automated tests and all open functional/acceptance gates. No formal release, performance experiments, or automatic tag creation.
+
+- Run automatic CI on PR updates and main pushes, not every topic-branch push. Allow manual full and baseline-only main checks; unknown inputs or missing diff cause full checks.
+- Classify exact file paths using a positive allowlist; union all selected test groups. Security, database, dependency/lockfile, build and CI changes, unknown paths or empty/invalid comparisons require full validation. Documentation, dashboard, narrowly scoped metrics and presentation changes may use focused checks. Check actual PR merge-base diff and main before/after diff with full history, including old/new paths for renames.
+- Preserve existing consumer/import experiments, native verification, browser/race, Docker smoke and backup tests in full mode. Stable legacy job names remain during transition. Always run a CI Gate that fails if any expected job failed, was cancelled or unexpectedly skipped. Do not use workflow path filters that leave required checks pending.
+- Trial publication runs baseline checks on the exact tagged commit; test the versioned built image before any registry push. Formal release still requires the explicit existing release flag and full Foundation validation. Keep tag naming, credentials and immutable-tag checks unchanged.
+- Add automated classification including empty/unknown, mixed, renamed/deleted paths, dispatch/call profiles and diff failures. Keep old handoff evidence as a historical archive, never overwrite current progress with a stale snapshot. Update AGENTS, progress, publication and CI design docs. Owner must update required checks to CI Gate after hosted validation, then retire obsolete branch.
