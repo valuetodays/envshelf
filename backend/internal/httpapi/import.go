@@ -155,7 +155,7 @@ func (a *imports) handler(origin string, apply bool) http.HandlerFunc {
 		}
 		// net/http resets connection deadlines before the next request.
 		var buf bytes.Buffer
-		bounded := http.MaxBytesReader(w, r.Body, wireLimit)
+		bounded := http.MaxBytesReader(metricsBaseWriter(w), r.Body, wireLimit)
 		// Use Write instead of Buffer.ReadFrom, which doubles a full buffer
 		// before probing EOF. MaxBytesReader checks even the last chunk.
 		buf.Grow(32 << 10)

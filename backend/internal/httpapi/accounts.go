@@ -74,7 +74,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	if err != nil || typ != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return auth.ErrInvalid
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	body, err := io.ReadAll(http.MaxBytesReader(metricsBaseWriter(w), r.Body, 4096))
 	if err != nil || !utf8.Valid(body) || !validSurrogates(body) || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
 		return auth.ErrInvalid
 	}
@@ -138,6 +138,14 @@ func sendError(w http.ResponseWriter, err error) {
 type endpoint func(http.ResponseWriter, *http.Request, string) (any, error)
 
 func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules) (http.Handler, error) {
+	return HandlerWithMetrics(db, s, origin, cipher, trusted, MetricsConfig{})
+}
+
+func HandlerWithMetrics(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules, cfg MetricsConfig) (http.Handler, error) {
+	var metrics *httpMetrics
+	if len(cfg.AllowedIPs.Entries()) > 0 {
+		metrics = &httpMetrics{cfg: cfg}
+	}
 	policy, err := newIPWhitelist(db, s, trusted)
 	if err != nil {
 		return nil, err
@@ -263,7 +271,7 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 		}
 		return nil, s.Reset(token, userID(r), in.Password, sourceIP(r))
 	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -275,6 +283,14 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), effectiveIPKey{}, ip))
+		if metricsPath(r.URL.Path) {
+			if metrics == nil {
+				http.NotFound(w, r)
+				return
+			}
+			metrics.serve(w, r, origin)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			// Prevent ServeMux from redirecting noncanonical import POSTs.
 			clean := path.Clean(r.URL.Path)
@@ -292,7 +308,11 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 			return
 		}
 		handle(w, r)
-	}), nil
+	})
+	if metrics != nil {
+		return metrics.instrument(handler), nil
+	}
+	return handler, nil
 }
 
 func userID(r *http.Request) int64 {
