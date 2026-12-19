@@ -169,6 +169,7 @@ The example IP is reserved for documentation; use your reachable private service
 | --- | --- |
 | `process_resident_memory_bytes` | Linux app RSS, not Go heap size or container memory; omitted if unavailable. |
 | `process_cpu_seconds_total` | Linux cumulative process user + system CPU seconds; `rate(process_cpu_seconds_total[5m]) * 100` gives percent of one logical core. |
+| `envshelf_uptime_seconds` | Cross-platform elapsed seconds since process initialization, monotonic within the process, resets on restart; available only in builds containing the uptime addition. |
 | `go_goroutines` | Current Go goroutine count. |
 | `go_memstats_heap_alloc_bytes` | Allocated Go heap bytes. |
 | `go_gc_duration_seconds` | Summary sum/count of GC stop-the-world pauses, no quantiles. |

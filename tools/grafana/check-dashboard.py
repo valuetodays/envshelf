@@ -24,7 +24,7 @@ for name, kind in re.findall(r'# TYPE ([a-z_0-9]+) ([a-z]+)', sources):
     else:
         types[name] = kind
 types["up"] = "gauge"  # Prometheus-generated scrape health
-assert len(types) == 14, types
+assert len(types) == 15, types
 
 dashboard = json.loads(DASH.read_text(encoding="utf-8"))
 assert dashboard["refresh"] == "30s"
@@ -112,8 +112,11 @@ for panel in dashboard["panels"]:
             assert "sum by (instance, le)" in concrete
             assert "envshelf_http_request_duration_seconds_bucket" in concrete
 
+uptime = next(p for p in dashboard["panels"] if p["title"] == "Uptime")
+assert uptime["type"] == "stat" and uptime["fieldConfig"]["defaults"]["unit"] == "dtdurations"
+assert uptime["targets"][0]["expr"] == 'envshelf_uptime_seconds{job="$job",instance=~"$instance"}'
 assert used == set(types), (used, types)
-assert len(queries) == 19
-assert len([p for p in dashboard["panels"] if p["type"] != "row"]) == 18
+assert len(queries) == 20
+assert len([p for p in dashboard["panels"] if p["type"] != "row"]) == 19
 assert not re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", DASH.read_text())
-print(f"PASS: {len(queries)} queries, {len(used)} metric series, 18 panels, no grid overlap; simulated IP/DNS/multi/All interpolation")
+print(f"PASS: {len(queries)} queries, {len(used)} metric series, 19 panels, no grid overlap; simulated IP/DNS/multi/All interpolation")

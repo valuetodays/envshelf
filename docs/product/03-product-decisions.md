@@ -79,3 +79,8 @@ The owner confirmed that the Web domain and Prometheus's private IP/port must be
 ## 2026-12-19 — Optional Grafana dashboard
 
 The owner confirmed Prometheus direct scraping and Grafana RSS display, then approved an optional importable EnvShelf Overview dashboard using the existing Prometheus data source. English panels, native Grafana theme, selectable data source/job/multiple instances, default six-hour range and 30-second refresh. No new runtime services, fixed IP/port, metrics contract change, other Phase 07 work or release. The owner will verify the actual dashboard import.
+
+
+## 2026-12-19 — Process uptime
+
+Owner confirmed the corrected dashboard works and approved a small uptime addition. Expose one monotonic elapsed-time gauge since process initialization and show a human-readable duration per instance in Grafana. A process restart resets it; Prometheus reloads and dashboard filters do not. No other scope change.

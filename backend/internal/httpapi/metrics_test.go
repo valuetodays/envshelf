@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/valuetodays/envshelf/backend/internal/auth"
 	"github.com/valuetodays/envshelf/backend/internal/crypto"
@@ -82,7 +84,7 @@ func TestMetricsAdmission(t *testing.T) {
 		"envshelf_http_request_duration_seconds_bucket{le=\"+Inf\"} 2\n",
 		"envshelf_http_request_duration_seconds_count 2\n",
 		"envshelf_http_requests_in_flight 0\n",
-		"go_goroutines ", "go_memstats_heap_alloc_bytes ", "go_gc_duration_seconds_count ",
+		"envshelf_uptime_seconds ", "go_goroutines ", "go_memstats_heap_alloc_bytes ", "go_gc_duration_seconds_count ",
 		"envshelf_db_size_bytes 7\n", "envshelf_db_wal_size_bytes 0\n",
 	} {
 		if !strings.Contains(body, expected) {
@@ -192,4 +194,40 @@ func TestMetricsDirectScrapeWithOptionalAllowlist(t *testing.T) {
 	policyRequest(c, session, true, []string{"192.0.2.1"}, 1, 200, peer(scraper))
 	check("GET", direct+"/metrics", other, 403)
 	check("GET", direct+"/metrics", scraper, 200)
+}
+
+func TestMetricsUptime(t *testing.T) {
+	read := func(m *httpMetrics) float64 {
+		t.Helper()
+		lower := time.Since(metricsProcessStartedAt).Seconds()
+		var b strings.Builder
+		m.write(&b)
+		upper := time.Since(metricsProcessStartedAt).Seconds()
+		if !strings.Contains(b.String(), "# TYPE envshelf_uptime_seconds gauge\n") {
+			t.Fatal("missing uptime gauge")
+		}
+		for _, line := range strings.Split(b.String(), "\n") {
+			raw, ok := strings.CutPrefix(line, "envshelf_uptime_seconds ")
+			if !ok {
+				continue
+			}
+			value, err := strconv.ParseFloat(raw, 64)
+			if err != nil || !(value >= lower && value <= upper) {
+				t.Fatalf("uptime %q outside process elapsed interval [%g, %g]", raw, lower, upper)
+			}
+			return value
+		}
+		t.Fatal("missing uptime sample")
+		return 0
+	}
+	first := &httpMetrics{cfg: MetricsConfig{DataDir: t.TempDir()}}
+	initial := read(first)
+	if next := read(first); next < initial {
+		t.Fatal("uptime decreased between scrapes")
+	}
+	// Recreating the handler/collector must not reset process uptime.
+	second := &httpMetrics{cfg: MetricsConfig{DataDir: t.TempDir()}}
+	if next := read(second); next < initial {
+		t.Fatal("uptime reset on collector recreation")
+	}
 }
