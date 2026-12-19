@@ -22,6 +22,7 @@ type Config struct {
 	ListenAddr     string
 	Origin         string
 	TrustedProxies ippolicy.Rules
+	ClientIP       ippolicy.Resolver
 	RetentionDays  int
 	MetricsAllowed ippolicy.Rules
 	MetricsEnabled bool
@@ -63,6 +64,10 @@ func Load() (Config, error) {
 		return Config{}, errors.New("invalid trusted proxy setting")
 	}
 	c.TrustedProxies = proxies
+	c.ClientIP, err = ippolicy.NewResolver(proxies, os.Getenv("ENVSHELF_REAL_IP_HEADER_NAME"))
+	if err != nil {
+		return Config{}, errors.New("invalid real IP header name")
+	}
 	if raw := os.Getenv("ENVSHELF_METRICS_ALLOWED_IPS"); raw != "" {
 		if len(raw) > ippolicy.MaxProxies*(ippolicy.MaxRuleBytes+1)-1 {
 			return Config{}, errors.New("invalid metrics IP setting")

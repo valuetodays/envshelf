@@ -7,6 +7,7 @@
 | `ENVSHELF_DATA_DIR` | Defaults to `data` under the working directory. Creates missing directories. Database filename is `envshelf.db`. |
 | `ENVSHELF_LISTEN_ADDR` | Defaults to `127.0.0.1:8080`. Use a TCP host and numeric port 1–65535, e.g. `[::1]:8080`. Empty host and wildcard IP expose network interfaces. |
 | `ENVSHELF_ORIGIN` | One exact HTTP or HTTPS browser origin. Empty or absent selects loopback HTTP. See [syntax and network access](#browser-origin-and-network-access). |
+| `ENVSHELF_REAL_IP_HEADER_NAME` | Optional startup-only explicit single-IP HTTP header name (ASCII letters, digits and hyphens, maximum 128 bytes). Empty preserves existing behavior. |
 | `ENVSHELF_TRUSTED_PROXIES` | Optional comma-separated trusted TCP peer IP/CIDR list, startup-only, maximum 100 entries. Empty means none. |
 | `ENVSHELF_METRICS_ENABLED` | Explicit `true` or `false`, startup-only. Unset/empty preserves legacy behavior: enabled only if a valid nonempty metrics allowlist is configured. Other values fail startup. |
 | `ENVSHELF_METRICS_ALLOWED_IPS` | Optional comma-separated IP/CIDR allowlist (maximum 100 entries) on the existing listener. Empty leaves admission to the global IP policy and network access controls when explicitly enabled; invalid rules fail startup. |
@@ -73,7 +74,7 @@ The runtime policy is stored in SQLite, defaults to disabled, and is managed in 
 
 ### Trusted single-hop proxy
 
-By default, EnvShelf uses the TCP peer IP and ignores forwarded client-IP headers. Set ENVSHELF_TRUSTED_PROXIES only for known proxy IPs or tightly bounded CIDRs and restart to apply that trust configuration. A trusted peer must send exactly one valid bare X-Real-IP; missing, repeated, malformed, zoned or list values are rejected with 403 even when the whitelist is disabled. X-Forwarded-For is never used. Restrict the backend network to trusted peers. An example Nginx location, inside an HTTPS virtual host:
+By default, EnvShelf uses the TCP peer IP and ignores forwarded client-IP headers. SEC-002 adds optional ENVSHELF_REAL_IP_HEADER_NAME. Both settings are startup-only. With trusted proxies configured, only known TCP peers may provide the configured header (default X-Real-IP); missing, repeated, malformed, zoned or list values from trusted peers are rejected with 403 even when the whitelist is disabled. With an explicitly configured header and no proxy list, any peer's selected header is trusted: missing header uses TCP peer, present malformed or repeated values fail closed. No automatic forwarding-chain processing. No implicit X-Forwarded-For trust. In header-only mode the deployment MUST prevent spoofing by overwriting the header and restricting backend reachability, including direct port access. HTTPS alone does not establish header trust. A startup warning documents this responsibility. All existing effective-IP checks share the same resolver, including audit, global, token and metrics admission. An example Nginx location, inside an HTTPS virtual host:
 
 ```nginx
 location / {
@@ -84,7 +85,7 @@ location / {
 }
 ```
 
-Use the actual proxy peer address as observed by the backend; do not trust the whole internet or a broadly shared network. Nginx must overwrite, not append or preserve, X-Real-IP. If Nginx rewrites remote_addr using its real_ip module, that separate upstream trust must also be secure. Configure actual health probes to originate from an allowed IP or through the correctly configured proxy; direct probes from a configured trusted peer need the same header protocol. No Host/Origin or cookie policy changes.
+For strict mode, use the actual proxy peer address as observed by the backend; do not trust the whole internet or a broadly shared network. Nginx must overwrite, not append or preserve, X-Real-IP. If Nginx rewrites remote_addr using its real_ip module, that separate upstream trust must also be secure. Configure actual health probes to originate from an allowed IP or through the correctly configured proxy; direct probes from a configured trusted peer need the same header protocol. No Host/Origin or cookie policy changes.
 
 ### Offline whitelist recovery
 
@@ -150,7 +151,7 @@ ENVSHELF_METRICS_ALLOWED_IPS=192.0.2.10
 
 Omit the metrics allowlist for a trusted private network where access is already restricted. With an empty list and monitoring explicitly enabled, any client admitted by the global IP policy can scrape. A startup warning indicates this mode. Keep the internal listener restricted to trusted networks and **block the public reverse proxy path /metrics** when exposing the Web application publicly. For example, a public Nginx virtual host can contain `location = /metrics { return 404; }` alongside the normal Web proxy location. No session or access token is required; the metrics contain operational metadata but not variable values. HTTPS may be used for metrics over untrusted networks.
 
-If an IP allowlist is set, a specific private monitoring IP or tightly scoped CIDR is preferred. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a trusted reverse proxy, use the existing effective client-IP mechanism; never trust arbitrary forwarded headers. Direct scrapes do not need a reverse proxy, a special Host header, DNS or browser authentication. Business routes retain all existing Host/Origin checks. Existing deployments with a nonempty metrics allowlist remain enabled if the explicit switch is unset/empty; explicit `false` disables collection and scraping even with a list present.
+If an IP allowlist is set, a specific private monitoring IP or tightly scoped CIDR is preferred. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a reverse proxy, use the effective client-IP mechanism described above; header-only mode depends on the administrator's network and header controls. Direct scrapes do not need a reverse proxy, a special Host header, DNS or browser authentication. Business routes retain all existing Host/Origin checks. Existing deployments with a nonempty metrics allowlist remain enabled if the explicit switch is unset/empty; explicit `false` disables collection and scraping even with a list present.
 
 Sample external Prometheus configuration, using the actual private destination address and port (independent of ENVSHELF_ORIGIN):
 

@@ -142,11 +142,19 @@ func Handler(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, 
 }
 
 func HandlerWithMetrics(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, trusted ippolicy.Rules, cfg MetricsConfig) (http.Handler, error) {
+	resolver, err := ippolicy.NewResolver(trusted, "")
+	if err != nil {
+		return nil, err
+	}
+	return HandlerWithResolver(db, s, origin, cipher, resolver, cfg)
+}
+
+func HandlerWithResolver(db *sql.DB, s *auth.Service, origin string, cipher *crypto.Cipher, resolver ippolicy.Resolver, cfg MetricsConfig) (http.Handler, error) {
 	var metrics *httpMetrics
 	if cfg.Enabled {
 		metrics = &httpMetrics{cfg: cfg}
 	}
-	policy, err := newIPWhitelist(db, s, trusted)
+	policy, err := newIPWhitelistWithResolver(db, s, resolver)
 	if err != nil {
 		return nil, err
 	}

@@ -116,7 +116,9 @@ services:
       # For a domain behind an HTTPS reverse proxy, use https://envshelf.example.com.
       ENVSHELF_ORIGIN: http://127.0.0.1:18085
 
-      # Optional: actual trusted reverse proxy peer IP/CIDR, not the client or arbitrary networks.
+      # Optional: opt in to a client IP header overwritten by the reverse proxy.
+      # ENVSHELF_REAL_IP_HEADER_NAME: "X-Real-IP"
+      # Optional: restrict header trust to actual trusted proxy peer IP/CIDR, not the client.
       # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
 
       # Optional: enable /metrics on the existing listener, independent of browser origin.
@@ -183,7 +185,7 @@ docker compose up -d --wait
 docker compose logs --tail=50
 ```
 
-Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener. In trial-03 and later builds direct scrapes are independent of the browser origin, with optional metrics IP restrictions; any enabled global whitelist still applies. Restrict private listener access and block public /metrics.
+Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and configure the client IP header if using forwarded client IPs (see below). Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener. In trial-03 and later builds direct scrapes are independent of the browser origin, with optional metrics IP restrictions; any enabled global whitelist still applies. Restrict private listener access and block public /metrics.
 
 If startup reports that the data directory cannot be locked, stop this instance, check that no other instance uses the same directory, and verify the directory and existing files are accessible to UID/GID 10001. Do not delete the lock file. If the first account is rejected, correct the credentials and restart with the same data and master key. Keep the original master key and data between upgrades; never use `docker compose down -v` for a persistent installation. To update a pinned image, change its tag, then run `docker compose pull && docker compose up -d --wait`.
 
@@ -218,6 +220,25 @@ Compose binds loopback and retains the named volume. Keep its project name stabl
 ### Network access
 
 Leaving `ENVSHELF_ORIGIN` unset or empty allows account access only through loopback HTTP hosts. For public access, set `ENVSHELF_ORIGIN=https://env.example.com` to the exact external origin and use a trusted HTTPS reverse proxy that preserves Host and Origin.
+
+### Real client IP behind a reverse proxy
+
+For builds containing SEC-002, both settings are optional. A simple reverse proxy deployment can set:
+
+```yaml
+environment:
+  ENVSHELF_REAL_IP_HEADER_NAME: "X-Real-IP"
+  # Optional: enforce an exact trusted proxy peer or tightly scoped CIDR.
+  # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
+```
+
+In Nginx's HTTPS virtual host, overwrite the header instead of forwarding a client-supplied value:
+
+```nginx
+proxy_set_header X-Real-IP $remote_addr;
+```
+
+**Security:** With only the header configured, EnvShelf trusts the selected header on any connection; the administrator must restrict backend reachability and ensure the proxy overwrites it. Otherwise clients can spoof source IPs and defeat global, token and metrics IP policies. HTTPS alone does not prevent this. Prefer the optional proxy allowlist when peers can be identified; EnvShelf warns once at startup in header-only mode. Both settings empty uses TCP peer only. Existing trusted-proxy-only configuration continues to use strict X-Real-IP. In header-only mode, absent headers use TCP peer (including direct health and Prometheus scrapes); present invalid or multiple IPs are rejected. Do not publish the backend to untrusted clients; keep direct monitoring access restricted. See [full configuration semantics](docs/design/07-configuration.md#trusted-single-hop-proxy). Trial-04 does not support the new header-name setting.
 
 **Trusted LAN or NAT testing only.** Explicit HTTP sends credentials and session cookies without TLS. EnvShelf warns at startup and continues. Restrict the port to trusted clients. For a VM reachable at `192.168.180.200`, keep the existing key, volume and initial account settings. In a private copy of `deploy/compose.yaml` alongside the original, replace `127.0.0.1:8080:8080` with `192.168.180.200:18080:8080` if that address belongs to the Docker host. Then run from the repository root with the same Compose project name.
 

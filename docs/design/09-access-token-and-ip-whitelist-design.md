@@ -40,7 +40,7 @@ The owner requested a whitelist and explicitly required Web configuration to acc
 
 ### Proxy trust boundary
 
-Use TCP peer IP unless that peer is explicitly trusted by deployment configuration ENVSHELF_TRUSTED_PROXIES (optional, startup validated, change requires restart). Trusted proxy must sanitize and set the chosen client-IP header. Never trust arbitrary X-Forwarded-For or X-Real-IP from an untrusted peer. Do not let forwarded headers change existing Host, Origin or Secure-cookie decisions. Protect backend reachability and proxy configuration; use HTTPS for production.
+Use TCP peer IP unless that peer is explicitly trusted by deployment configuration ENVSHELF_TRUSTED_PROXIES (optional, startup validated, change requires restart). Trusted proxy must sanitize and set the chosen client-IP header. By default or in strict mode ignore headers from untrusted peers. SEC-002 explicitly permits a configured header-only mode with deployment-managed trust and a startup warning; see [configuration](07-configuration.md#trusted-single-hop-proxy). Never interpret a forwarded chain. Do not let forwarded headers change existing Host, Origin or Secure-cookie decisions. Protect backend reachability and proxy configuration; use HTTPS for production.
 
 The exact accepted header, single-hop/multi-hop policy, strict parsing, missing/malformed header failure handling, mapped IPv4/IPv6 normalization and canonical duplicate detection remain RES-04.06 details. Do not silently allow proxy IP as a substitute for an unknown client when whitelist enforcement depends on the forwarded address. Validate direct, proxy, spoofing, malformed headers, container/NAT and real health probe scenarios. Bound entry counts/lengths and request sizes in the task.
 

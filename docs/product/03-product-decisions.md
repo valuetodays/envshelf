@@ -96,3 +96,8 @@ Owner approved CI-002: PR/main change-aware validation, no redundant topic push 
 Owner confirmed unattended browser operations against an already deployed domain, rather than manual UI actions or a unit test. Record the [four-layer external workload plan](../tasks/phase-07-external-browser-workload.md) (Playwright, existing monitoring, bounded API classifications, restricted on-demand profiling) for future implementation. Use synthetic isolated/run-owned data, reproducible scenario configuration, UTC-linked action and resource evidence, safe cleanup and one consolidated owner acceptance. No implementation, target access, workload execution or release authorized by this record. Existing AC04/AC06 obligations remain open.
 
 Owner confirmed no new trial tag solely for CI/documentation changes; verify CI-002 publication on the next authorized normal feature tag.
+
+
+## 2026-12-19 — Configurable real IP header
+
+Owner authorized [SEC-002](../tasks/sec-002-real-ip-header.md) to simplify reverse proxy deployment. Both settings remain optional: ENVSHELF_REAL_IP_HEADER_NAME selects an explicit single-IP header; with no trusted proxy list, explicit header-only mode delegates trust to the deployment and emits a startup warning. Neither configured retains TCP peer behavior; existing trusted proxy configuration retains strict X-Real-IP unless the new header is specified. Preserve one shared resolver and all other security contracts, with clear README instructions about spoofing and network isolation. No new tag or Phase 07 execution authorized.

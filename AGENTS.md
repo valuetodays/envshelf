@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Scoped exception (2026-12-19):** Owner authorized [SEC-002 configurable real IP header](docs/tasks/sec-002-real-ip-header.md). Preserve default and legacy strict behavior; explicit header-only mode trusts deployment boundary, validates IPs and warns once. Existing global/token/metrics IP restrictions use the same resolver; direct headerless probes remain supported in header-only mode. No new tag, Phase 07 execution or acceptance closure.
+
 **Scoped exception (2026-12-19):** Owner approved [CI-002 scoped validation](docs/tasks/ci-002-scoped-validation.md) and historical Phase 06 handoff retirement. Follow [CI strategy](docs/design/ci-strategy.md): exact change comparison, positive allowlist, full on unknown or high risk, CI Gate before merge, exact-commit Trial baseline only after main gate, full for formal release. Preserve every full-suite test and all acceptance obligations; no tag creation or formal release authorized by this task. Main AGENTS and PROGRESS supersede archived handoffs.
 
 **Scoped exception (2026-12-19):** Owner approved [CI-001 Docker Hub publishing automation](docs/tasks/ci-001-dockerhub-release.md), following the [publication standard](docs/design/docker-hub-release.md). This allows implementing and testing the workflow only, not creating a tag, publishing an image, approving Phase 08, or waiving any acceptance evidence.

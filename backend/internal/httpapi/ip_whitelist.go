@@ -29,10 +29,10 @@ func (p policySnapshot) admits(ip netip.Addr) bool {
 }
 
 type ipWhitelist struct {
-	mu      sync.RWMutex
-	current policySnapshot
-	trusted ippolicy.Rules
-	auth    *auth.Service
+	mu       sync.RWMutex
+	current  policySnapshot
+	resolver ippolicy.Resolver
+	auth     *auth.Service
 }
 
 type policyResponse struct {
@@ -47,6 +47,14 @@ func (p policySnapshot) response(ip netip.Addr) policyResponse {
 }
 
 func newIPWhitelist(db *sql.DB, s *auth.Service, trusted ippolicy.Rules) (*ipWhitelist, error) {
+	resolver, err := ippolicy.NewResolver(trusted, "")
+	if err != nil {
+		return nil, err
+	}
+	return newIPWhitelistWithResolver(db, s, resolver)
+}
+
+func newIPWhitelistWithResolver(db *sql.DB, s *auth.Service, resolver ippolicy.Resolver) (*ipWhitelist, error) {
 	w, err := storage.LoadWhitelist(db)
 	if err != nil {
 		return nil, err
@@ -55,13 +63,13 @@ func newIPWhitelist(db *sql.DB, s *auth.Service, trusted ippolicy.Rules) (*ipWhi
 	if err != nil {
 		return nil, err
 	}
-	return &ipWhitelist{current: policySnapshot{w, rules}, trusted: trusted, auth: s}, nil
+	return &ipWhitelist{current: policySnapshot{w, rules}, resolver: resolver, auth: s}, nil
 }
 
 // Ordinary admission holds the read lock only for the snapshot check.
 // The handler may finish even if a later policy update excludes its IP.
 func (p *ipWhitelist) admit(r *http.Request) (netip.Addr, bool) {
-	ip, err := ippolicy.Resolve(r, p.trusted)
+	ip, err := p.resolver.Resolve(r)
 	if err != nil {
 		return netip.Addr{}, false
 	}

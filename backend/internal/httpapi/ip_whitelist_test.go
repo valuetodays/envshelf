@@ -356,3 +356,61 @@ func TestIPWhitelistConcurrentRevisions(t *testing.T) {
 	}
 	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='security.ip_whitelist.update'")
 }
+
+func TestHeaderOnlyAuditAndAdmission(t *testing.T) {
+	c := api(t, lan)
+	cipher, err := crypto.New([32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := ippolicy.NewResolver(ippolicy.Rules{}, "X-Client-IP")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metricsIPs, err := ippolicy.Parse([]string{"192.0.2.1"}, ippolicy.MaxProxies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.handler, err = HandlerWithResolver(c.db, auth.New(c.db), lan, cipher, resolver, MetricsConfig{Enabled: true, AllowedIPs: metricsIPs, DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	via := func(r *http.Request) {
+		r.Header.Set("X-Client-IP", "::ffff:198.51.100.2")
+		r.Header.Set("X-Real-IP", "203.0.113.3")
+	}
+	bad := func(r *http.Request) {
+		r.Header.Set("X-Client-IP", "198.51.100.2,203.0.113.3")
+	}
+	policyStatus(c, "GET", "/healthz", "192.0.2.1:1234", 200)
+	policyStatus(c, "GET", "/metrics", "192.0.2.1:1234", 200)
+	policyStatus(c, "GET", "/metrics", "203.0.113.3:1234", 403)
+	c.call("POST", "auth/login", loginBody, nil, 403, bad)
+	session := c.login(loginBody, nil, via)
+	c.call("POST", "folders", `{"name":"Header fixture"}`, session, 200, via)
+	c.call("POST", "folders/1/collections", `{"name":"Header collection"}`, session, 200, via)
+	var issued struct {
+		Token string `json:"token"`
+	}
+	w := c.call("POST", "tokens", `{"name":"header token","expiresAt":null,"collectionIds":[1],"ipWhitelist":{"enabled":true,"entries":["198.51.100.2"]}}`, session, 200, via)
+	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil || issued.Token == "" {
+		t.Fatal("token creation failed", err)
+	}
+	bearer := func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+issued.Token)
+	}
+	c.call("GET", "collections/1/export", "", nil, 403, bearer)
+	c.call("GET", "collections/1/export", "", nil, 200, bearer, via)
+	result := policyRequest(c, session, true, []string{"198.51.100.2", "192.0.2.1"}, 1, 200, via)
+	if result.CurrentClientIP != "198.51.100.2" {
+		t.Fatal("incorrect effective client IP")
+	}
+	c.call("GET", "collections/1/export", "", nil, 403, bearer, func(r *http.Request) {
+		r.Header.Set("X-Client-IP", "203.0.113.3")
+	})
+	c.call("GET", "collections/1/export", "", nil, 200, bearer, via)
+	policyStatus(c, "GET", "/metrics", "192.0.2.1:1234", 200)
+	c.expect(1, "SELECT count(*) FROM activity_events WHERE action='login' AND source_ip='198.51.100.2'")
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='create' AND target_type IN ('folder','collection') AND source_ip='198.51.100.2'")
+	c.expect(2, "SELECT count(*) FROM activity_events WHERE action='collection.export' AND outcome='success' AND source_ip='198.51.100.2'")
+}

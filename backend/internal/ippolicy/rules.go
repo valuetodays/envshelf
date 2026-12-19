@@ -96,18 +96,56 @@ func ParseTrustedProxies(raw string) (Rules, error) {
 	return Parse(strings.Split(raw, ","), MaxProxies)
 }
 
-// Resolve trusts exactly one X-Real-IP field only when the actual TCP peer is
-// explicitly configured as trusted. It never reads X-Forwarded-For.
+// Resolver is an immutable startup policy. Its zero value uses the TCP peer.
+type Resolver struct {
+	trusted    Rules
+	headerName string
+}
+
+// NewResolver selects a single bare-IP header; an empty name preserves legacy
+// behavior. Explicit header-only mode delegates proxy trust to deployment.
+func NewResolver(trusted Rules, headerName string) (Resolver, error) {
+	if len(headerName) > MaxRuleBytes {
+		return Resolver{}, ErrInvalid
+	}
+	for _, ch := range headerName {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-') {
+			return Resolver{}, ErrInvalid
+		}
+	}
+	return Resolver{trusted: trusted, headerName: http.CanonicalHeaderKey(headerName)}, nil
+}
+
+func (p Resolver) HeaderOnly() bool {
+	return p.headerName != "" && len(p.trusted.prefixes) == 0
+}
+
+// Resolve preserves the legacy strict proxy behavior for existing callers.
 func Resolve(r *http.Request, trusted Rules) (netip.Addr, error) {
+	return (Resolver{trusted: trusted}).Resolve(r)
+}
+
+// Resolve uses exactly one configured bare IP, never a forwarded chain.
+func (p Resolver) Resolve(r *http.Request) (netip.Addr, error) {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return netip.Addr{}, ErrInvalid
 	}
 	addr := peer.Addr().WithZone("").Unmap()
-	if !trusted.Contains(addr) {
+	headerOnly := p.HeaderOnly()
+	if !headerOnly && !p.trusted.Contains(addr) {
 		return addr, nil
 	}
-	values := r.Header.Values("X-Real-IP")
+	name := p.headerName
+	if name == "" {
+		name = "X-Real-IP"
+	}
+	values := r.Header.Values(name)
+	// Header-only mode permits direct requests (including health and metrics).
+	// A present but invalid field never falls back to the TCP address.
+	if headerOnly && len(values) == 0 {
+		return addr, nil
+	}
 	if len(values) != 1 || len(values[0]) > MaxRuleBytes {
 		return netip.Addr{}, ErrInvalid
 	}
