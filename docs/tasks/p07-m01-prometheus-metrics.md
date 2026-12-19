@@ -21,3 +21,7 @@ The first published trial was deployed successfully but real metrics scraping th
 - Enable without an allowlist only on trusted private networks; block public /metrics at the reverse proxy and restrict direct listener reachability. Report a startup warning if enabled without a metrics-specific allowlist. Do not weaken global policy.
 - Regress opt-out, legacy opt-in, explicit on without rules, invalid settings, direct IP/Host different from the browser origin, optional allowlist and spoofed forwarding, global restrictions, and unchanged business-origin checks. Owner verification on actual Prometheus is still required.
 - This is a scoped P07-M01 correction only. No other experiments, formal release or acceptance gate closure.
+
+## Owner-approved Grafana dashboard (2026-12-19)
+
+The owner verified direct private-IP metrics access from the Prometheus container and a live RSS time series in Grafana on trial-03, then requested an importable dashboard. This increment is documentation and an optional dashboard artifact only. Provide English panels, a selectable Prometheus source, job and multi-instance selection, no address or port embedded in the artifact, a six-hour default view and 30-second refresh. Use only exposed metrics and Prometheus's scrape-health series; preserve per-instance interpretation, counter rates and histogram labels. Verify the metric contract and grid structure automatically; actual dashboard import remains the owner's acceptance step. No service, dependency, benchmark, optimization, release or AC04/AC06 closure.
