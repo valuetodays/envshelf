@@ -82,7 +82,7 @@ func run(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			return 1
 		}
-		handler, err := httpapi.HandlerWithMetrics(db, auth.New(db), cfg.Origin, cipher, cfg.TrustedProxies, httpapi.MetricsConfig{Enabled: cfg.MetricsEnabled, AllowedIPs: cfg.MetricsAllowed, DataDir: cfg.DataDir})
+		handler, err := httpapi.HandlerWithResolver(db, auth.New(db), cfg.Origin, cipher, cfg.ClientIP, httpapi.MetricsConfig{Enabled: cfg.MetricsEnabled, AllowedIPs: cfg.MetricsAllowed, DataDir: cfg.DataDir})
 		if err != nil {
 			fmt.Fprintln(errOut, "Cannot initialize IP whitelist policy.")
 			return 1
@@ -96,6 +96,9 @@ func run(args []string, out, errOut io.Writer) int {
 		}
 		if strings.HasPrefix(cfg.Origin, "http://") {
 			fmt.Fprintln(errOut, "Warning: explicit HTTP sends credentials and session cookies without TLS. Use HTTPS for public deployments.")
+		}
+		if cfg.ClientIP.HeaderOnly() {
+			fmt.Fprintln(errOut, "Warning: real IP header is trusted without a proxy allowlist. Ensure the proxy overwrites this header and restrict direct access; otherwise audit and IP admission can be spoofed.")
 		}
 		if cfg.MetricsEnabled && len(cfg.MetricsAllowed.Entries()) == 0 {
 			fmt.Fprintln(errOut, "Warning: metrics are enabled without a metrics-specific IP allowlist. Restrict access to trusted networks and block public scrapes.")

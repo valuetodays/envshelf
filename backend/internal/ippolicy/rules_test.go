@@ -152,3 +152,60 @@ func BenchmarkMatch1000Rules(b *testing.B) {
 		})
 	}
 }
+
+func TestConfiguredRealIPResolver(t *testing.T) {
+	strict, err := ParseTrustedProxies("192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		rules  Rules
+		peer   string
+		header string
+		values []string
+		want   string
+	}{
+		{"default", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1"}, "192.0.2.1"},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"::ffff:198.51.100.1"}, "198.51.100.1"},
+		{"x-client-ip", Rules{}, "192.0.2.1:1234", "X-Client-IP", []string{"2001:db8::1"}, "2001:db8::1"},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", nil, "192.0.2.1"},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{""}, ""},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1", "198.51.100.1"}, ""},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1,198.51.100.2"}, ""},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1:80"}, ""},
+		{"x-real-ip", Rules{}, "192.0.2.1:1234", "X-Real-IP", []string{"fe80::1%zone"}, ""},
+		{"x-real-ip", Rules{}, "bad", "X-Real-IP", []string{"198.51.100.1"}, ""},
+		{"x-client-ip", strict, "192.0.2.1:1234", "X-Client-IP", []string{"198.51.100.1"}, "198.51.100.1"},
+		{"x-client-ip", strict, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1"}, ""},
+		{"x-client-ip", strict, "192.0.2.2:1234", "X-Client-IP", []string{"198.51.100.1"}, "192.0.2.2"},
+		{"", strict, "192.0.2.1:1234", "X-Real-IP", []string{"198.51.100.1"}, "198.51.100.1"},
+	} {
+		name := tc.name
+		if name == "default" {
+			name = ""
+		}
+		p, err := NewResolver(tc.rules, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = tc.peer
+		for _, v := range tc.values {
+			r.Header.Add(tc.header, v)
+		}
+		got, err := p.Resolve(r)
+		if tc.want == "" {
+			if err == nil || got.IsValid() {
+				t.Fatalf("accepted invalid input: %+v", tc)
+			}
+		} else if err != nil || got.String() != tc.want {
+			t.Fatalf("unexpected IP for %+v: %v, %v", tc, got, err)
+		}
+	}
+	for _, bad := range []string{" ", "X:IP", "X_IP", "X-\nIP", "中文", strings.Repeat("x", 129)} {
+		if _, err := NewResolver(Rules{}, bad); err == nil {
+			t.Fatal("invalid header name accepted")
+		}
+	}
+}

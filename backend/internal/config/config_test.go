@@ -17,7 +17,7 @@ const (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_ACTIVITY_RETENTION_DAYS", "ENVSHELF_METRICS_ALLOWED_IPS", "ENVSHELF_METRICS_ENABLED"} {
+	for _, name := range []string{keyEnv, fileEnv, dataEnv, addrEnv, "ENVSHELF_ORIGIN", "ENVSHELF_TRUSTED_PROXIES", "ENVSHELF_REAL_IP_HEADER_NAME", "ENVSHELF_ACTIVITY_RETENTION_DAYS", "ENVSHELF_METRICS_ALLOWED_IPS", "ENVSHELF_METRICS_ENABLED"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -218,5 +218,30 @@ func TestMetricsEnabled(t *testing.T) {
 	t.Setenv("ENVSHELF_METRICS_ALLOWED_IPS", "invalid")
 	if _, err := Load(); err == nil || err.Error() != "invalid metrics IP setting" {
 		t.Fatal("expected invalid IP setting to fail even when disabled")
+	}
+}
+
+func TestRealIPHeaderConfig(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(keyEnv, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	cfg, err := Load()
+	if err != nil || cfg.ClientIP.HeaderOnly() {
+		t.Fatal("default must not trust headers", err)
+	}
+	t.Setenv("ENVSHELF_REAL_IP_HEADER_NAME", "x-real-ip")
+	cfg, err = Load()
+	if err != nil || !cfg.ClientIP.HeaderOnly() {
+		t.Fatal("explicit header-only mode not enabled", err)
+	}
+	t.Setenv("ENVSHELF_TRUSTED_PROXIES", "192.0.2.1")
+	cfg, err = Load()
+	if err != nil || cfg.ClientIP.HeaderOnly() {
+		t.Fatal("strict mode must take precedence", err)
+	}
+	for _, name := range []string{" X-Real-IP", "X-Real-IP ", "X:\r\nSynthetic", "X Real IP", strings.Repeat("x", 129)} {
+		t.Setenv("ENVSHELF_REAL_IP_HEADER_NAME", name)
+		if _, err := Load(); err == nil || err.Error() != "invalid real IP header name" {
+			t.Fatal("expected sanitized invalid header rejection")
+		}
 	}
 }
