@@ -10,3 +10,14 @@ Owner confirmed an external Prometheus service pulling metrics from EnvShelf's e
 - Verify valid exposition, disabled/allowed/denied requests, trusted proxy policy, existing global policy, counter/histogram behavior, concurrent collection and full CI. Real Prometheus connectivity is owner-environment verification; no resource-target or AC04 closure.
 
 All remaining work stays paused under the 2026-12-18 decision. The owner will perform consolidated acceptance.
+
+
+## Owner-confirmed correction (2026-12-19)
+
+The first published trial was deployed successfully but real metrics scraping through an HTTPS domain and a separate internal IP/port was blocked by the browser Host restriction. The owner confirmed direct HTTP scraping on EnvShelf's existing internal listener must not depend on browser origin, DNS, external HTTPS or reverse proxy configuration. This supersedes the initial metrics-specific Host and mandatory allowlist requirements only.
+
+- Add an explicit startup setting ENVSHELF_METRICS_ENABLED=true or false (case-sensitive). Unset/empty retains backward compatibility: enabled if a nonempty valid legacy allowlist is configured, otherwise disabled. Explicit false disables routing and instrumentation even with an allowlist. Invalid values or IP rules fail startup.
+- When enabled, ENVSHELF_METRICS_ALLOWED_IPS remains optional; if nonempty, restrict to the effective client IP exactly as before. Global IP admission and existing trusted-proxy policy remain mandatory. GET /metrics only, no credential, no browser Host/Origin requirement, no new listener or dependency. Business routes retain their existing origin checks. No secrets or user-defined labels exposed.
+- Enable without an allowlist only on trusted private networks; block public /metrics at the reverse proxy and restrict direct listener reachability. Report a startup warning if enabled without a metrics-specific allowlist. Do not weaken global policy.
+- Regress opt-out, legacy opt-in, explicit on without rules, invalid settings, direct IP/Host different from the browser origin, optional allowlist and spoofed forwarding, global restrictions, and unchanged business-origin checks. Owner verification on actual Prometheus is still required.
+- This is a scoped P07-M01 correction only. No other experiments, formal release or acceptance gate closure.
