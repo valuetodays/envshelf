@@ -42,3 +42,8 @@ See [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/chea
 Verify account, CLI, API, UI, backup/restore and cumulative security regressions through the existing full CI. Follow with owner observation of successful/failed logins in an isolated deployment while tracking RSS, Go heap, CPU and latency. Algorithm working memory is not process RSS; do not promise a particular RSS or authentication latency without measurements.
 
 Revisit the password KDF and threat model if EnvShelf becomes a public-facing/multi-tenant service, its authentication or data exposure risk changes, or measured bcrypt latency/CPU is unacceptable. Prefer review of a memory-hard profile if the resource budget permits; changes to stored credentials or migration policy require a separate explicit decision. No broader Phase 07 acceptance or production-release authorization follows from this record.
+
+
+## CI regression correction
+
+Foundation run [50516127869](https://github.com/valuetodays/envshelf/actions/runs/50516127869) failed in `TestPhaseTwoUpgrade` and `TestUpgradedCLI`. Both seeded Argon2id credentials but expected successful authentication/recovery, conflicting with the approved no-legacy-password-compatibility decision. The revised tests retain original historical Argon2id schema fixtures and explicitly verify rejection by startup, recovery, snapshot validation and password authentication, while still testing unchanged schema-migration data/session preservation. A separate compatible bcrypt fixture on schema 002 verifies successful migration, login and real terminal CLI recovery. No application compatibility policy or test gate is relaxed. Hosted rerun pending.
