@@ -8,7 +8,7 @@ Phase 03 is owner-accepted (2026-12-15). Schema 004 already enforces STRICT on a
 
 ## Docker Hub publication
 
-Tagged Docker images are managed by [the publication standard](docs/design/docker-hub-release.md). Once a trial or release tag has been successfully published, use the matching image tag instead of rebuilding from source. The `trial` alias is reserved for test environments and production should pin an exact accepted release. Publishing automation does not itself indicate that a registry image exists or that a formal release is approved.
+Tagged Docker images are managed by [the publication standard](docs/design/docker-hub-release.md). Once a trial or release tag has been successfully published, use the matching image tag instead of rebuilding from source. The `trial` alias is reserved for test environments and production should pin an exact accepted release. The first successful trial image is [v-trial-20261219-02](https://hub.docker.com/r/193002818/envshelf/tags) ([publication CI](https://github.com/valuetodays/envshelf/actions/runs/50441012746)). A successful trial publication does not indicate formal release approval.
 
 ## Build from a clean checkout
 
@@ -86,6 +86,106 @@ $env:ENVSHELF_PASSWORD = Read-Host 'Initial password' -MaskInput
 For development, run `go run ./backend/cmd/envshelf serve` with the same environment after building the UI. Open [the sign-in page](http://127.0.0.1:8080/) and run `curl -fsS http://127.0.0.1:8080/healthz` in a second terminal. Expect HTTP 200 and `{"status":"ok"}`. Stop with Ctrl+C. See [configuration and recovery](docs/design/07-configuration.md).
 
 ## Docker
+
+### Run a published image with Docker Compose
+
+For personal evaluation or a trusted test environment, use the published Linux AMD64 image without cloning the repository or building locally. This example pins the verified trial version `v-trial-20261219-02`. It is not a formal production release.
+
+Save as `docker-compose.yml` in a private deployment directory:
+
+```yaml
+services:
+  envshelf:
+    # Pin a published version; trial is a moving test-only alias.
+    image: 193002818/envshelf:v-trial-20261219-02
+    container_name: envshelf-personal
+    restart: unless-stopped
+
+    environment:
+      # First startup only. Remove these settings after successful login if desired.
+      # Username: 3–32 ASCII characters; password: 12–128 characters with upper/lowercase and digit.
+      ENVSHELF_USERNAME: ${ENVSHELF_USERNAME:-}
+      ENVSHELF_PASSWORD: ${ENVSHELF_PASSWORD:-}
+
+      # Master-key option A (recommended): readable file inside the container.
+      ENVSHELF_MASTER_KEY_FILE: /run/secrets/master_key
+      # Master-key option B: uncomment ONLY after removing option A and its file mount.
+      # ENVSHELF_MASTER_KEY: ${ENVSHELF_MASTER_KEY:?Set your master key}
+
+      # Exact browser-facing origin, no trailing slash.
+      # For a domain behind an HTTPS reverse proxy, use https://envshelf.example.com.
+      ENVSHELF_ORIGIN: http://127.0.0.1:18085
+
+      # Optional: actual trusted reverse proxy peer IP/CIDR, not the client or arbitrary networks.
+      # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
+
+      # Optional: comma-separated Prometheus source IP/CIDRs; empty disables /metrics.
+      # Example only: replace with your actual scraper IP.
+      ENVSHELF_METRICS_ALLOWED_IPS: ""
+      # Audit retention in days (1–3650; default 90).
+      ENVSHELF_ACTIVITY_RETENTION_DAYS: 90
+
+      # Optional OS timezone/locale settings; persisted application timestamps remain UTC.
+      # TZ: Asia/Shanghai
+      # LANG: en_US.UTF-8
+
+    ports:
+      # Host port:container port. Bind to loopback for same-host proxy/local access.
+      # Trusted LAN only: bind the host's actual private IP and change ENVSHELF_ORIGIN accordingly.
+      - "127.0.0.1:18085:8080"
+
+    volumes:
+      # SQLite data is persistent. This directory must be writable by container UID/GID 10001.
+      # An absolute private path such as /opt/docker_data/envshelf/data also works.
+      - ./data:/data
+      # Option A only: mount the original master key read-only.
+      - ./master.key:/run/secrets/master_key:ro
+      # Optional timezone mounts on Linux (only if these host paths exist).
+      # - /etc/localtime:/etc/localtime:ro
+      # - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+
+    # Optional: if your reverse proxy is another container on an existing network:
+    # networks:
+    #   - tool
+
+# Optional external network (uncomment both the service and top-level sections).
+# networks:
+#   tool:
+#     external: true
+```
+
+**Choose exactly one master-key setting:** `ENVSHELF_MASTER_KEY_FILE` is a path **inside the container**, whereas `ENVSHELF_MASTER_KEY` is the Base64 key content itself. The content must be canonical standard Base64 encoding of 32 random bytes. Do not set both, even if one is empty. With option B, supply the value through a private environment or .env file; remove the file setting and mount. Environment variables are visible to Docker operators through inspection, so prefer option A. Never commit credentials or key material.
+
+For a new deployment only, prepare a private directory, generate a master key once (the command refuses to overwrite it), and supply the initial credentials. On a rootful Linux Docker host (adjust UID/GID for a different mapping):
+
+```sh
+umask 077
+mkdir -p "$HOME/envshelf-personal"
+chmod 700 "$HOME/envshelf-personal"
+cd "$HOME/envshelf-personal"
+# Save docker-compose.yml here before starting.
+( set -C; openssl rand -base64 32 > master.key )
+sudo chgrp 10001 master.key
+chmod 0440 master.key
+sudo install -d -m 0700 -o 10001 -g 10001 data
+# A synthetic initial username and cryptographically random compliant password.
+( set -C; printf 'ENVSHELF_USERNAME=admin\nENVSHELF_PASSWORD=Aa1%s\n' "$(openssl rand -hex 16)" > .env )
+```
+
+Do not run the key generation again for an existing installation. If using option B, keep the same originally generated key and place its Base64 content in the private environment instead. Obtain the initial password from your private .env file without sharing it.
+
+```sh
+docker compose config --quiet
+docker compose pull
+docker compose up -d --wait
+docker compose logs --tail=50
+```
+
+Open [http://127.0.0.1:18085](http://127.0.0.1:18085) for local use. Explicit HTTP is for trusted local/LAN testing only; use an HTTPS reverse proxy for networked deployments. With an existing Docker network such as `tool`, enable both commented `networks` sections (plural), confirm the network exists with `docker network inspect tool`, and let a reverse proxy on that network reach `http://envshelf:8080`. You can remove `ports` when only that proxy needs access. Configure the public HTTPS domain as the exact origin, preserve Host and Origin, and set the trusted proxy peer address only when using its forwarded client IP. Refer to [browser origin and trusted proxy configuration](docs/design/07-configuration.md#browser-origin-and-network-access). Prometheus uses the existing listener and its allowed IP must also satisfy any enabled global whitelist.
+
+If startup reports that the data directory cannot be locked, stop this instance, check that no other instance uses the same directory, and verify the directory and existing files are accessible to UID/GID 10001. Do not delete the lock file. If the first account is rejected, correct the credentials and restart with the same data and master key. Keep the original master key and data between upgrades; never use `docker compose down -v` for a persistent installation. To update a pinned image, change its tag, then run `docker compose pull && docker compose up -d --wait`.
+
+### Build locally from source
 
 Build from the repository root. Compose needs a readable key file. On first account creation, supply ENVSHELF_USERNAME and ENVSHELF_PASSWORD through the environment as above. Compose passes them through optionally. The smoke script uses its own synthetic values. On Linux use a dedicated file inside a private directory, with read access for container UID 10001. The example below uses group 10001 on a rootful Linux Docker host. Check the actual UID mapping on rootless hosts.
 
