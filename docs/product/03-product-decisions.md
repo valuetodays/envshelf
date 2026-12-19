@@ -89,3 +89,10 @@ Owner confirmed the corrected dashboard works and approved a small uptime additi
 ## 2026-12-19 — Scope-aware CI and handoff retirement
 
 Owner approved CI-002: PR/main change-aware validation, no redundant topic push CI, full fallback for unknown/risky changes, explicit full/manual baseline and CI Gate, Trial baseline only with exact successful main evidence, full formal releases. Preserve complete suite and exact image smoke before publication. Archive previous Phase 06 handoff and retire old branch only after the archive enters main. Main AGENTS and PROGRESS are authoritative. No release or remaining acceptance gate closure.
+
+
+## 2026-12-19 — External browser workload and evidence-led resource diagnosis
+
+Owner confirmed unattended browser operations against an already deployed domain, rather than manual UI actions or a unit test. Record the [four-layer external workload plan](../tasks/phase-07-external-browser-workload.md) (Playwright, existing monitoring, bounded API classifications, restricted on-demand profiling) for future implementation. Use synthetic isolated/run-owned data, reproducible scenario configuration, UTC-linked action and resource evidence, safe cleanup and one consolidated owner acceptance. No implementation, target access, workload execution or release authorized by this record. Existing AC04/AC06 obligations remain open.
+
+Owner confirmed no new trial tag solely for CI/documentation changes; verify CI-002 publication on the next authorized normal feature tag.

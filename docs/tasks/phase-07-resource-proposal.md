@@ -52,3 +52,8 @@ The owner opted to use the accepted application in a test environment before con
 ## Scoped monitoring exception (2026-12-19)
 
 The owner approved only [P07-M01](p07-m01-prometheus-metrics.md), a pull-based Prometheus endpoint on the existing listener. This permits observation in the test environment, not execution of the proposed benchmark sequence or acceptance of its methodology. All other work remains paused.
+
+
+## External browser workload direction (2026-12-19)
+
+Owner confirmed the [external browser workload and diagnostic roadmap](phase-07-external-browser-workload.md): automated UI against an existing deployed domain, separate individual/mixed scenarios, synchronized operation reports and Prometheus/Grafana, bounded API metrics and on-demand restricted profiling. This is a planning supplement; no experiment or implementation until explicit authorization. Existing acceptance obligations are retained.
