@@ -24,6 +24,10 @@ type MetricsConfig struct {
 	DataDir    string
 }
 
+// Captured once on process initialization, not on handler creation or scrape.
+// time.Since uses the monotonic clock so wall-clock corrections do not reset uptime.
+var metricsProcessStartedAt = time.Now()
+
 var durationBounds = [...]float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 type httpMetrics struct {
@@ -158,6 +162,7 @@ func (m *httpMetrics) write(w io.Writer) {
 
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
+	metric(w, "envshelf_uptime_seconds", "Elapsed time since EnvShelf process initialization in seconds.", "gauge", time.Since(metricsProcessStartedAt).Seconds())
 	metric(w, "go_goroutines", "Number of goroutines.", "gauge", runtime.NumGoroutine())
 	metric(w, "go_memstats_heap_alloc_bytes", "Bytes of allocated Go heap objects.", "gauge", mem.HeapAlloc)
 	fmt.Fprint(w, "# HELP go_gc_duration_seconds Cumulative Go GC stop-the-world pause duration in seconds.\n# TYPE go_gc_duration_seconds summary\n")
