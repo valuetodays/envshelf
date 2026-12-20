@@ -1,6 +1,6 @@
 # Phase 07 — external browser workload and performance diagnosis (2026-12-19)
 
-Status: **owner-approved incremental plan, PERF-01.05 authorized on 2026-12-20**. Subsequent increments require the preceding PR CI to pass and actual main inclusion verified; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
+Status: **owner-approved incremental plan, PERF-01.06 authorized on 2026-12-20**. Subsequent increments require the preceding PR CI to pass and actual main inclusion verified; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
 
 ## Objective and boundary
 
@@ -84,3 +84,6 @@ CI-003 [PR #44](https://github.com/valuetodays/envshelf/pull/44) passed [CI](htt
 
 
 First scoped [PR #45 CI 50632712353](https://github.com/valuetodays/envshelf/actions/runs/50632712353): Ubuntu published-image cumulative real-service fixture passed, with application build/check steps skipped. Ubuntu and Windows unit tests passed; initial synthetic Chrome launches failed at approximately the old 5-second budget on both, while remaining seven browser checks passed on each. Align real-browser synthetic tests with unchanged 15-second driver phase default and 90-second enclosing test bound; no retries or assertion changes. Revalidation pending.
+
+
+PERF-01.05 [PR #45](https://github.com/valuetodays/envshelf/pull/45) passed [scoped CI 50633704906](https://github.com/valuetodays/envshelf/actions/runs/50633704906) after the Chrome test timeout adjustment. Both OS browser checks, Ubuntu pinned real-service fixture and CI Gate succeeded; service build and legacy checks skipped as expected. Merged at `4a8339b3bcc193adc656330a763bf1644b53f442`, verified actual main identical. [Previous main CI](https://github.com/valuetodays/envshelf/actions/runs/50632300162) passed; [current main scoped CI](https://github.com/valuetodays/envshelf/actions/runs/50635335415) initially running. Owner confirmed CI success and continuation of PERF-01.06. Two owned environments, eight synthetic variables and five union rows exercise same/different/missing/empty, diff-only/search/no-match, refresh and explicit reveal/hide; compare request must contain exactly the two ordered owned IDs, returned metadata and UI cells must match independently calculated expectations. Delete only reconciled IDs individually. Local 17 Node tests and JS syntax passed; real integration pending scoped CI. No deployed mutation, workload or image/runtime changes. PERF-01.07 remains pending.

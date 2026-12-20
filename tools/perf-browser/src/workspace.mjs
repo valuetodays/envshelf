@@ -3,6 +3,7 @@ import { ProbeError } from './config.mjs'
 import { Ownership, openJournal, journalIntent } from './ownership.mjs'
 import { runVariables } from './variables.mjs'
 import { runTransfer } from './transfer.mjs'
+import { runComparison } from './comparison.mjs'
 
 export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath }) {
   const ownership = new Ownership()
@@ -239,6 +240,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     await renameEnvironment(a, dev, 'dev-renamed')
     await runVariables(page, config, a, dev, { ownership, selected, action, mutate, check, safe })
     await runTransfer(page, config, a, dev, { ownership, selected, action, mutate, check, safe, permit, journal })
+    await runComparison(page, config, a, dev, test, { ownership, selected, action, mutate, check, safe, switchEnvironment })
     await deleteEnvironment(a, dev)
     await switchEnvironment(a, test)
     await deleteEnvironment(a, test)
