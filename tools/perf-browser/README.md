@@ -1,4 +1,4 @@
-# EnvShelf external browser driver — PERF-01.01–07
+# EnvShelf external browser driver — PERF-01.01–08
 
 This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
@@ -87,6 +87,29 @@ After transfer cleanup, populate two owned environments with four synthetic vari
 ## Access Token and Activity Log fixture (PERF-01.07)
 
 Through Settings, create one uniquely named disposable token with exactly one owned environment grant, no token IP whitelist and no expiry (immediately revoked and deleted during the same bounded fixture). Verify the one-time receipt and clear it without copying or persisting the credential. Open the exact token, verify response identity/revision/grants and masked export command placeholder, revoke with matching confirmation, verify revision increment and revoked state, then permanently delete with matching confirmation. No token export, editing or global/user policy changes are performed. Token IDs, status and revision are tracked; environment cleanup refuses any remaining owned token. Activity Log is queried via the browser's action filter for create/revoke/delete and checked against the exact token ID and successful outcome. Audit history is not deleted. The fixture independently verifies unrelated token metadata and grants are unchanged and no token plaintext appears in evidence. No remote workload CLI or release image changes.
+
+## Deterministic fixture scenario (PERF-01.08)
+
+The programmatic disposable loopback fixture now accepts an optional scenario in the existing `probe(config, options)` call. This is **not** a deployed workload CLI. The normal public probe/session commands remain unchanged. The default fixture still performs the four established stages once in their original order, without pacing.
+
+Example for a disposable test harness which already supplies an exclusive journal path and synthetic session config:
+
+```js
+await probe(sessionConfig, {
+  session: true,
+  workspaceJournal: journalPath,
+  scenario: {
+    seed: 42,
+    paceMs: 5,
+    counts: { variables: 2, transfer: 1, comparison: 1, token_activity: 1 },
+  },
+  emit: event => console.log(JSON.stringify(event)),
+})
+```
+
+All four count keys are required, including zero for disabled stages. Bounds: unsigned 32-bit integer seed, 0–2 cycles per stage, 1–6 total cycles, integer pacing 0–1000 ms. Unknown fields and invalid bounds fail before browser launch. A fixed 32-bit PRNG and Fisher–Yates shuffle produce the same ordered stage list for identical inputs; object IDs, timestamps and real action timings are not deterministic. Each stage runs its existing complete browser create/use/cleanup cycle before any later stage; preserve exact ownership and mutation permits, and fail closed on ambiguity. Project/environment setup and cleanup remain mandatory. No arbitrary actions or payloads, parallelism, retries, or remote mutations.
+
+The plan is recorded as SCENARIO_PLAN in both emitted events and the journal. STAGE_START and STAGE_COMPLETE events identify the ordered stages; ACTION events include a sequential actionIndex and, where applicable, stage and stageIndex. Pacing is a minimum wait before each subsequent timed action (also applies to setup, login/logout and cleanup); it is excluded from per-action monotonic elapsedMs but included in total run time. Stage cycles are a correctness fixture, not individual arbitrary clicks or a capacity benchmark. The real-service CI uses a known shuffled order with two variable cycles, validates exact action order and counts and proves unrelated data stays unchanged. Concurrency, duration-based workloads, statistics and owner-target resource observation remain deferred.
 
 ## Verification
 

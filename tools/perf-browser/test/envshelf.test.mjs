@@ -123,7 +123,9 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
     const journalPath = join(dir, 'workspace-run.jsonl')
     const workspaceEvents = []
-    const workspace = await probe(sessionConfig, { session: true, workspaceJournal: journalPath, emit: event => workspaceEvents.push(event) })
+    const scenario = { seed: 42, paceMs: 5, counts: { variables: 2, transfer: 1, comparison: 1, token_activity: 1 } }
+    const workspace = await probe(sessionConfig, { session: true, workspaceJournal: journalPath,
+      scenario, emit: event => workspaceEvents.push(event) })
     if (workspace.status !== 'PASS') {
       // Events contain only fixed codes and timings, never UI or secret data.
       console.log(JSON.stringify(workspaceEvents))
@@ -136,15 +138,37 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     const committed = records.filter(event => event.event === 'COMMITTED')
     assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 18)
     assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 18)
-    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 31)
-    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 31)
-    const variableActions = workspaceEvents.filter(event => event.event === 'ACTION' && event.action.includes('variable'))
-    assert.deepEqual(variableActions.map(event => event.action), [
+    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 42)
+    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 42)
+    const stageOrder = ['transfer', 'comparison', 'token_activity', 'variables', 'variables']
+    const planEvents = workspaceEvents.filter(event => event.event === 'SCENARIO_PLAN')
+    assert.equal(planEvents.length, 1)
+    assert.deepEqual(planEvents[0].stages, stageOrder)
+    assert.equal(planEvents[0].seed, 42)
+    assert.equal(planEvents[0].paceMs, 5)
+    const journalPlan = records.filter(event => event.event === 'SCENARIO_PLAN')
+    assert.equal(journalPlan.length, 1)
+    assert.deepEqual(journalPlan[0].stages, stageOrder)
+    assert.equal(journalPlan[0].seed, 42)
+    assert.equal(journalPlan[0].paceMs, 5)
+    for (const kind of ['STAGE_START', 'STAGE_COMPLETE']) {
+      assert.deepEqual(workspaceEvents.filter(event => event.event === kind).map(event => [event.stageIndex, event.stage]),
+        stageOrder.map((stage, index) => [index + 1, stage]))
+    }
+    const actions = workspaceEvents.filter(event => event.event === 'ACTION')
+    assert.deepEqual(actions.map(event => event.actionIndex), actions.map((_, index) => index + 1))
+    assert.ok(actions.every(event => event.status === 'PASS' && Number.isInteger(event.elapsedMs) && event.elapsedMs >= 0 &&
+      Number.isFinite(Date.parse(event.startedAt)) && Number.isFinite(Date.parse(event.endedAt))))
+    const variableActions = [
       'create_variable', 'create_variable', 'search_variable', 'reveal_variable', 'hide_variable',
       'edit_variable_metadata', 'reveal_variable', 'hide_variable', 'edit_variable_value',
-      'reveal_variable', 'hide_variable', 'copy_variable_key', 'copy_variable_value', 'delete_variable', 'delete_variable', 'delete_imported_variable', 'delete_imported_variable',
-    ])
-    assert.ok(variableActions.every(event => event.status === 'PASS'))
+      'reveal_variable', 'hide_variable', 'copy_variable_key', 'copy_variable_value', 'delete_variable', 'delete_variable',
+    ]
+    for (const index of [4, 5]) {
+      assert.deepEqual(actions.filter(event => event.stageIndex === index).map(event => event.action), variableActions)
+    }
+    assert.deepEqual(actions.filter(event => event.stage === 'transfer' && event.action.includes('variable')).map(event => event.action),
+      ['delete_imported_variable', 'delete_imported_variable'])
     const transferActions = workspaceEvents.filter(event => event.event === 'ACTION' &&
       ['preview_import_paste_cancel', 'preview_import_file', 'apply_import_file', 'download_dotenv', 'copy_dotenv'].includes(event.action))
     assert.deepEqual(transferActions.map(event => event.action), [
