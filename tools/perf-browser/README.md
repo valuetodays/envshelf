@@ -1,4 +1,4 @@
-# EnvShelf external browser driver — PERF-01.01–09
+# EnvShelf external browser driver — PERF-01.01–10
 
 This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
@@ -144,6 +144,14 @@ Each cycle is one complete independent browser/context, authentication, unique o
 Call controller.abort() to stop admission and allow already admitted cycles to complete. A failed or ambiguous cycle stops all new admissions, lets its peers drain, preserves journals and does not infer or automatically replay work. A cancelled or failed workload is not a success. An abrupt process kill or ambiguous action can leave run-owned data and server sessions; follow the existing explicit recovery instructions, never delete by prefix. The existing per-action/browser timeouts still apply.
 
 An exclusive directory contains plan.json (numeric configuration and synthetic scenario, no target/credentials) and one exclusive worker-N-cycle-M.jsonl for each started workspace. WORKLOAD_START/PHASE/END and CYCLE_START/END events record phase, worker/cycle identity, cycle results and peak admitted concurrency; probe events retain their own runId, timing and ownership. No report of sustained capacity is implied. The real-image integration exercises two independent token-only cycles and checks both complete journals and unchanged unrelated records. Cancellation, failure and admission-deadline behavior are tested independently; no live destructive fault injection.
+
+## Workload report (PERF-01.10)
+
+The disposable fixture scheduler writes an exclusive `report.json` (schema version 1) beside `plan.json` and the per-cycle ownership journals after draining all admitted workers. It contains UTC run and phase timestamps, monotonic elapsed milliseconds, scheduler outcome, admitted/failed/passed cycles and peak concurrency, per-operation and combined action counts, success rates (0–1) and latency statistics. Min, max, mean and nearest-rank p50/p95/p99 use successful actions only; zero samples produce null, not zero. Failed action durations remain in the action records. Action timing excludes configured pacing and is browser-observed, not server-side request latency. It is not a resource benchmark.
+
+The report retains at most 1,024 fixed-name action records, with cycle/run identity and stage indices, and never copies arbitrary event properties, URLs, credentials, error bodies or journal object contents. A journal is read only after its cycle has drained (maximum 1 MiB per journal). Cleanup states: COMPLETE (verified terminal zero remaining), RECOVERY_REQUIRED (known remaining counts; ambiguous mutations may exist), MISSING, UNCERTAIN or INVALID. Only COMPLETE is considered clean. Invalid/truncated action evidence or missing cleanup on an otherwise successful cycle fails the report; no automatic retry or cleanup is attempted. Keep incomplete journals for manual reconciliation.
+
+These reports are currently generated only by the disposable fixture API used in integration tests. The deployed-target mutation CLI, resource measurement and owner acceptance remain separate work.
 
 ## Verification
 

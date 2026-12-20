@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { ProbeError } from './config.mjs'
 import { assertFixture } from './ownership.mjs'
 import { probe } from './probe.mjs'
+import { reportCollector } from './report.mjs'
 import { STAGES, scenarioPlan } from './scenario.mjs'
 
 const ranges = Object.freeze({
@@ -159,7 +160,11 @@ export async function runFixtureWorkload(config, { journalDir, options, signal, 
   await mkdir(dir, { mode: 0o700 }) // no reuse, no recursive creation
   const workloadId = randomUUID()
   await writeFile(join(dir, 'plan.json'), JSON.stringify({ workloadId, ...plan }) + '\n', { flag: 'wx', mode: 0o600 })
-  const notify = event => emit({ ...event, workloadId })
+  const collector = reportCollector(plan)
+  const notify = event => {
+    collector.collect(event)
+    emit({ ...event, workloadId })
+  }
   notify({ event: 'WORKLOAD_START', ...plan, startedAt: new Date().toISOString() })
   const result = await scheduleFixture(plan, identity => probe(config, {
     session: true,
@@ -167,6 +172,9 @@ export async function runFixtureWorkload(config, { journalDir, options, signal, 
     scenario: plan.scenario,
     emit: event => notify({ ...event, ...identity }),
   }), { signal, notify })
-  notify(result)
-  return { ...result, workloadId }
+  const report = await collector.finish(result, dir, workloadId)
+  await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  const outcome = { ...result, status: report.status, reason: report.reason }
+  notify(outcome)
+  return { ...outcome, workloadId }
 }
