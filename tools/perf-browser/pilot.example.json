@@ -1,0 +1,12 @@
+{
+  "concurrency": 1,
+  "maxCyclesPerWorker": 1,
+  "durationMs": 120000,
+  "warmupMs": 5000,
+  "cooldownMs": 5000,
+  "scenario": {
+    "seed": 42,
+    "paceMs": 250,
+    "counts": { "variables": 1, "transfer": 1, "comparison": 1, "token_activity": 1 }
+  }
+}

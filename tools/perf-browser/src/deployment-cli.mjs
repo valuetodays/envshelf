@@ -1,0 +1,25 @@
+import { deployment } from './deployment.mjs'
+import { ProbeError } from './config.mjs'
+
+const args = process.argv.slice(2)
+if (args.length === 1 && args[0] === '--help') {
+  console.log('Usage: npm run workload -- --target https://test.example.com --confirm-test-target https://test.example.com --plan pilot.json --journal-dir run-001 [--channel chrome] [--headed] [--timeout-ms 15000]')
+  console.log('Use only a dedicated, authorized test instance. Set ENVSHELF_PERF_USERNAME and ENVSHELF_PERF_PASSWORD in the private environment.')
+} else {
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+  try {
+    const result = await deployment(args, process.env, {
+      signal: controller.signal, emit: event => console.log(JSON.stringify(event)),
+    })
+    process.exitCode = result.status === 'PASS' ? 0 : 1
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'ERROR', code: error instanceof ProbeError ? error.code : 'WORKLOAD_FAILED' }))
+    process.exitCode = 1
+  } finally {
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+  }
+}

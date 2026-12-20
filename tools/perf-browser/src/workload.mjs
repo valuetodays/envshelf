@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ProbeError } from './config.mjs'
-import { assertFixture } from './ownership.mjs'
+import { assertFixture, assertDeployment } from './ownership.mjs'
 import { probe } from './probe.mjs'
 import { reportCollector } from './report.mjs'
 import { STAGES, scenarioPlan } from './scenario.mjs'
@@ -146,12 +146,27 @@ export async function scheduleFixture(plan, cycle, {
 // Disposable loopback only, an exclusive directory and one journal per cycle.
 // Every probe owns its browser, context, run ID and ownership manifest.
 // This is not a deployed-target CLI or a resource measurement.
-export async function runFixtureWorkload(config, { journalDir, options, signal, emit = () => {} }) {
+export function runFixtureWorkload(config, inputs) {
+  return runWorkload(config, inputs)
+}
+
+// Separate entry point; fixture callers can never opt into deployment mode via
+// an input property. No network access occurs until authorization and plan pass.
+export async function runDeploymentWorkload(config, inputs, grant) {
+  assertDeployment(config, inputs.journalDir, grant)
+  return runWorkload(config, inputs, grant)
+}
+
+async function runWorkload(config, { journalDir, options, signal, emit = () => {} }, deploymentGrant) {
   if (typeof journalDir !== 'string' || !journalDir.trim() ||
       typeof config.username !== 'string' || typeof config.password !== 'string') {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
-  assertFixture(config, journalDir)
+  if (deploymentGrant === undefined) {
+    assertFixture(config, journalDir)
+  } else {
+    assertDeployment(config, journalDir, deploymentGrant)
+  }
   if (signal !== undefined && !(signal instanceof AbortSignal)) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
@@ -159,7 +174,9 @@ export async function runFixtureWorkload(config, { journalDir, options, signal, 
   const dir = resolve(journalDir)
   await mkdir(dir, { mode: 0o700 }) // no reuse, no recursive creation
   const workloadId = randomUUID()
-  await writeFile(join(dir, 'plan.json'), JSON.stringify({ workloadId, ...plan }) + '\n', { flag: 'wx', mode: 0o600 })
+  await writeFile(join(dir, 'plan.json'), JSON.stringify({ workloadId, ...plan, ...(deploymentGrant ? {
+    mode: 'deployment', targetHash: createHash('sha256').update(config.origin).digest('hex'),
+  } : {}) }) + '\n', { flag: 'wx', mode: 0o600 })
   const collector = reportCollector(plan)
   const notify = event => {
     collector.collect(event)
@@ -170,6 +187,7 @@ export async function runFixtureWorkload(config, { journalDir, options, signal, 
     session: true,
     workspaceJournal: join(dir, 'worker-' + identity.workerIndex + '-cycle-' + identity.cycleIndex + '.jsonl'),
     scenario: plan.scenario,
+    deploymentGrant,
     emit: event => notify({ ...event, ...identity }),
   }), { signal, notify })
   const report = await collector.finish(result, dir, workloadId)

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -276,6 +276,29 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const workloadEvidence = JSON.stringify(workloadEvents)
     assert.ok(!workloadEvidence.includes(env.ENVSHELF_PASSWORD) && !workloadEvidence.includes('esat_'))
+    // Exercise the actual deployment command against the disposable service,
+    // with the same explicit origin confirmation required of an operator.
+    const pilotPlan = join(dir, 'pilot.json')
+    const pilotDir = join(dir, 'deployment-pilot')
+    await writeFile(pilotPlan, JSON.stringify({ concurrency: 1, maxCyclesPerWorker: 1,
+      durationMs: 120000, warmupMs: 0, cooldownMs: 0,
+      scenario: { seed: 42, paceMs: 0, counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 0 } } }))
+    const pilotEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+      !name.toUpperCase().startsWith('ENVSHELF_'))),
+      ENVSHELF_PERF_USERNAME: env.ENVSHELF_USERNAME, ENVSHELF_PERF_PASSWORD: env.ENVSHELF_PASSWORD }
+    const cli = fileURLToPath(new URL('../src/deployment-cli.mjs', import.meta.url))
+    const pilot = await promisify(execFile)(process.execPath, [cli, '--target', target, '--confirm-test-target',
+      target, '--channel', 'chrome', '--plan', pilotPlan, '--journal-dir', pilotDir],
+      { env: pilotEnv, timeout: 100000, windowsHide: true })
+    const pilotReport = JSON.parse(await readFile(join(pilotDir, 'report.json'), 'utf8'))
+    assert.equal(pilotReport.status, 'PASS')
+    assert.equal(pilotReport.cleanup.COMPLETE, 1)
+    assert.equal(pilotReport.byAction.compare_environments.total, 1)
+    assert.ok(!pilot.stdout.includes(env.ENVSHELF_PASSWORD) && !pilot.stdout.includes(env.ENVSHELF_USERNAME))
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
