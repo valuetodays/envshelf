@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
 
-test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 120000 }, async () => {
+test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 180000 }, async () => {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -67,6 +67,52 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       [['login', 'PASS'], ['session_reload', 'PASS'], ['logout', 'PASS'], ['signed_out_reload', 'PASS']])
     assert.ok(!JSON.stringify(events).includes(env.ENVSHELF_PASSWORD))
     assert.ok(!JSON.stringify(events).includes(env.ENVSHELF_USERNAME))
+    // Fixture-only setup/inspection: leave unrelated objects in the disposable
+    // server and prove the browser runner never modifies them.
+    const login = await fetch(target + '/api/v1/auth/login', {
+      method: 'POST', headers: { Origin: target, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: env.ENVSHELF_USERNAME, password: env.ENVSHELF_PASSWORD }),
+    })
+    assert.equal(login.status, 200)
+    const cookie = login.headers.getSetCookie()[0].split(';')[0]
+    const headers = { Origin: target, Cookie: cookie, 'Content-Type': 'application/json' }
+    async function fixtureApi(path, method = 'GET', body) {
+      const response = await fetch(target + '/api/v1/' + path, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      assert.equal(response.status, method === 'GET' || body !== undefined ? 200 : 204)
+      return response.status === 204 ? undefined : response.json()
+    }
+    const unrelated = await fixtureApi('folders', 'POST', { name: 'fixture-existing' })
+    const existing = await fixtureApi('folders/' + unrelated.id + '/collections', 'POST', { name: 'existing' })
+    await fixtureApi('collections/' + existing.id + '/variables', 'POST', { key: 'EXISTING', value: 'synthetic', remark: '' })
+    const baseline = await fixtureApi('folders')
+    const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
+    const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
+    const journalPath = join(dir, 'workspace-run.jsonl')
+    const workspaceEvents = []
+    const workspace = await probe(sessionConfig, { session: true, workspaceJournal: journalPath, emit: event => workspaceEvents.push(event) })
+    if (workspace.status !== 'PASS') {
+      // Events contain only fixed codes and timings, never UI or secret data.
+      console.log(JSON.stringify(workspaceEvents))
+    }
+    assert.equal(workspace.code, 'OK')
+    assert.equal(workspace.status, 'PASS')
+    const records = (await readFile(journalPath, 'utf8')).trim().split('\n').map(JSON.parse)
+    assert.equal(records.at(-1).event, 'COMPLETE')
+    assert.equal(records.filter(event => event.event === 'INTENT').length, 10)
+    assert.equal(records.filter(event => event.event === 'COMMITTED').length, 10)
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    // Refuse a second run that would overwrite the old journal.
+    const duplicate = await probe(sessionConfig, { session: true, workspaceJournal: journalPath })
+    assert.equal(duplicate.status, 'FAIL')
+    assert.equal(duplicate.code, 'WORKSPACE_FAILED')
+    assert.equal((await readFile(journalPath, 'utf8')).trim().split('\n').length, records.length)
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    await fixtureApi('auth/logout', 'POST')
+
   } finally {
     if (child && child.pid && child.exitCode === null && child.signalCode === null) {
       const ended = once(child, 'exit')

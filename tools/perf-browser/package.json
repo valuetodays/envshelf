@@ -11,7 +11,7 @@
   "scripts": {
     "probe": "node src/cli.mjs",
     "session": "node src/cli.mjs --session",
-    "test": "node --test test/config.test.mjs test/probe.test.mjs",
+    "test": "node --test test/config.test.mjs test/probe.test.mjs test/ownership.test.mjs",
     "test:browser": "node --test test/browser.test.mjs",
     "test:envshelf": "node --test test/envshelf.test.mjs"
   },

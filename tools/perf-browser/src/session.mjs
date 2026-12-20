@@ -37,7 +37,7 @@ async function responseFor(page, config, action, trigger) {
   }
 }
 
-export async function runSession(page, config, { permit, record, verifySafe }) {
+export async function runSession(page, config, { permit, record, verifySafe, work }) {
   const visible = { state: 'visible', timeout: config.timeoutMs }
   const identity = page.getByTestId('signed-in-user')
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
@@ -88,6 +88,10 @@ export async function runSession(page, config, { permit, record, verifySafe }) {
     await responseFor(page, config, 'me', () => page.reload({ waitUntil: 'domcontentloaded', timeout: config.timeoutMs }))
     await verifyIdentity()
   })
+
+  if (work) {
+    await work()
+  }
 
   await action('logout', 'LOGOUT_FAILED', async () => {
     permit('logout')

@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Scoped exception (2026-12-20):** Owner authorized PERF-01.03 after PERF-01.02 PR CI passed and PR #41 merged. Implement real-browser project/environment create, rename, switch and delete in the disposable native test fixture only, with exact ID ownership, zero-count delete checks, exclusive durable intent/commit journal and fail-closed recovery. No deployed mutation CLI or owner deployment access, variables, token/global settings, load, runtime changes or image/tag. Validate CI before proceeding.
+
 **Scoped exception (2026-12-20):** Following PERF-01.01 PR CI success and merge, the owner authorized PERF-01.02 with configurable domain/IP, username and password. Implement one sign-in, session reload, sign-out and signed-out reload through the real browser, using secret-safe driver inputs and isolated synthetic accounts in automated tests. No owner deployment access, business data mutation, repeated load, service/runtime changes or image/tag; verify CI before the next increment.
 
 **Scoped exception (2026-12-20):** Owner approved the [ten-step PERF-01 driver plan](docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20) and authorized PERF-01.01 only. Independent driver machine (Windows/Linux), separate EnvShelf machine for measured workloads, headless default, optional headed debugging. First increment is a standalone read-only page probe plus isolated CI; no login, mutations, owner target access, load measurements, application/runtime changes, or new image/tag. Validate CI before proceeding to the next increment. Other Phase 07 work and AC04/AC06 remain open.

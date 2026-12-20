@@ -1,4 +1,4 @@
-# EnvShelf external browser driver — PERF-01.01–02
+# EnvShelf external browser driver — PERF-01.01–03
 
 This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
@@ -60,6 +60,14 @@ Alternatively, inject these variables into the private process environment and u
 
 A cycle launches a fresh, nonpersistent context, verifies the login page, fills the username and password, clicks Sign in, checks the HTTP result and signed-in UI identity, reloads and verifies the same authenticated identity, clicks Sign out, then reloads and checks that the session endpoint returns 401 and the sign-in UI returns. Browser-generated requests are intercepted; one same-origin login POST and one logout POST are permitted at their respective steps, without following authentication redirects. No retries after failed login or rate limiting (429). It reports four UTC ACTION records and total elapsed time, using fixed diagnostic codes only. This is not a workload benchmark: interception changes network/cache behavior. On failure, close the browser context and exit nonzero; if login succeeded but logout could not be confirmed, a server-side session may remain until expiry. Do not automatically repeat the failed cycle. No persistent cookies or credentials are saved by the runner.
 
+## Project / Environment fixture (PERF-01.03)
+
+CI extends the authenticated browser cycle to a bounded, disposable workspace scenario: create two uniquely named projects, switch and rename one, create two empty environments, switch and rename one, delete the two environments individually and delete the two now-empty projects. Two projects are used solely to exercise project switching in this one fixture. All operations are performed via the real UI; browser-generated mutation requests must match a single permitted method, path and exact body. No variables, user settings, token grants or existing objects are modified by the driver. It verifies the active UI name and application selection IDs and records successful creation IDs from the corresponding responses, not by searching a name prefix. Deletion requires zero variables and zero remaining environments for a project, enforced again by the application's existing count checks.
+
+A private, exclusively created append-only JSONL journal records a hash of the target origin, run ID, UTC timestamps, synthetic names and object IDs. Intent is synced before allowing the UI mutation; committed records are synced after the successful response. The driver never overwrites a previous journal. Successful execution deletes only tracked empty objects and records COMPLETE. If a request or confirmation is ambiguous, it stops with RECOVERY_REQUIRED (or an incomplete journal on abrupt termination). It does not auto-retry, infer a missing ID or cascade-delete a project with contents. To recover, inspect the journal and audit records on the same disposable instance, reconcile each exact committed object ID and current name/parent/count, and remove only positively identified empty run-owned objects through the UI. An unmatched INTENT is not proof of ownership; leave it untouched unless independently established. Do not replay the journal or automatically delete by prefix. CI discards only its own disposable database after completion; it also compares unrelated fixture projects, environments and variables before and after the successful cycle.
+
+This increment deliberately exposes **no deployed-workspace CLI**: the programmatic fixture mode accepts only a loopback origin with an explicit journal path, and runs in the native integration test on Windows/Linux. The public probe/session commands are unchanged. External mutation, unattended recovery, workload execution and non-empty deletion remain disabled/pending further acceptance. Do not point the fixture mode at an existing deployment, including one reachable through a local tunnel. The loopback check is a development guard, not an isolation boundary.
+
 ## Verification
 
 ```sh
@@ -67,6 +75,6 @@ npm test
 npm run test:browser
 ```
 
-Browser tests use installed Google Chrome and synthetic loopback fixtures. In the repository CI, `npm run test:envshelf` also starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it and runs the authentication cycle over HTTP, then removes only that fixture. The standalone driver never starts or modifies a deployed EnvShelf instance. Subsequent business mutations and workload scenarios require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
+Browser tests use installed Google Chrome and synthetic loopback fixtures. In the repository CI, `npm run test:envshelf` also starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it, runs authentication and the isolated workspace cycle over HTTP, then removes only that fixture. The standalone driver never starts or modifies a deployed EnvShelf instance. Subsequent business mutations and workload scenarios require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
 
 Dependency: pinned `playwright-core` (Apache-2.0), already used for frontend regression. Independently locked so installing the tool does not install Vue or alter the runtime image. Maintain its browser revision and OS compatibility alongside the existing browser test stack.
