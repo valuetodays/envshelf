@@ -1,0 +1,8 @@
+# Only the dependency lockfile and driver code enter the build context.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!src/
+!src/**

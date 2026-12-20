@@ -171,6 +171,43 @@ Use a new private output directory for every run. `plan.json` contains a target-
 
 The hosted test exercises the real deployment CLI against the same disposable fixture and verifies cleanup and unchanged unrelated records. The owner must separately approve the real test target and conduct the actual two-machine observation.
 
+## Ubuntu Docker driver
+
+Run the independent tool on the driver machine, not the EnvShelf host. Ubuntu needs only Git and Docker; the container includes Node, npm, Playwright Chromium and its Linux libraries. It is a one-shot headless command, not a server: no ports, database mount, privileged mode, Docker socket or background restart are needed. No EnvShelf runtime image is built or changed. The exact Node/npm versions and Playwright package/browser revision are pinned; the base image version tag and Debian packages are not digest/snapshot-pinned. Only supported Chromium is installed, not Google Chrome, Firefox or WebKit. Do not supply `--channel chrome` or `--headed` in the container.
+
+From a clean existing checkout, as a non-root user with Docker access:
+
+```sh
+cd tools/perf-browser
+docker build -t envshelf-perf:local .
+mkdir -p ../../local-reports/perf-browser && chmod 700 ../../local-reports/perf-browser
+```
+
+Create a private `.env` in this directory (`chmod 600 .env`), using Docker env-file syntax with literal, unquoted values. The file is ignored by Git and excluded from the Docker build context. Use credentials of the dedicated test instance, not the EnvShelf master key.
+
+```dotenv
+ENVSHELF_PERF_USERNAME=your_test_username
+ENVSHELF_PERF_PASSWORD=your_test_password
+```
+
+Replace the example domain with the explicitly authorized dedicated test instance (not production). The target and confirmation must match exactly; no credentials in command arguments. Use a fresh run directory each time.
+
+```sh
+docker run --rm -it --init --user "$(id -u):$(id -g)" \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,nosuid,nodev,size=512m --shm-size=256m \
+  --env-file .env \
+  --mount "type=bind,src=$PWD/pilot.example.json,dst=/config/pilot.json,readonly" \
+  --mount "type=bind,src=$(realpath ../../local-reports/perf-browser),dst=/reports" \
+  envshelf-perf:local --target https://test.example.com \
+  --confirm-test-target https://test.example.com \
+  --plan /config/pilot.json --journal-dir /reports/run-001
+```
+
+The normal Docker bridge network accesses the configured DNS name/IP; no published port or shared Docker network with EnvShelf is needed. Do not use localhost for a service on another machine. Do not disable TLS verification; non-loopback plaintext HTTP requires the existing explicit opt-in and cannot reliably exercise browser clipboard APIs on insecure origins. Use HTTPS for the complete example. The driver runs as the invoking non-root UID/GID so host evidence stays accessible to that user; do not use UID 0. Browser sandbox behavior is unchanged from the Playwright driver (Chromium sandbox disabled by default); the container uses non-root and reduced privileges, not a security boundary for untrusted sites. Use only trusted, dedicated test targets.
+
+After completion, read `../../local-reports/perf-browser/run-001/report.json` and retain the matching plan/journals. Ctrl+C requests graceful drain; abrupt container termination can leave records or sessions, so preserve journals and reconcile before another run. The container is removed by `--rm` but the bind-mounted reports remain. Delete the local driver image if no longer needed using `docker image rm envshelf-perf:local`. The real target needs separate owner authorization.
+
 ## Verification
 
 ```sh
@@ -178,6 +215,6 @@ npm test
 npm run test:browser
 ```
 
-Browser tests use installed Google Chrome and synthetic loopback fixtures. In full/current-build repository CI, `npm run test:envshelf` starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it, runs authentication and the isolated workspace cycle over HTTP, then removes only that fixture. Driver-only CI instead pulls the exact published Trial image selected by the workflow, runs the same cumulative integration scenario on Ubuntu in a disposable loopback-only container with fresh synthetic data, and removes its exact container ID. No application compilation or image build is required. Unit and synthetic browser tests still run on Ubuntu and Windows. See [CI strategy](../../docs/design/ci-strategy.md). The fixture API never targets a deployed instance. The separately confirmed deployment pilot can mutate only run-owned synthetic data; actual execution on a designated test instance requires owner approval. Subsequent workload scenarios require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
+Browser tests use installed Google Chrome and synthetic loopback fixtures. In full/current-build repository CI, `npm run test:envshelf` starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it, runs authentication and the isolated workspace cycle over HTTP, then removes only that fixture. Driver-only CI instead pulls the exact published Trial image selected by the workflow, runs the same cumulative integration scenario on Ubuntu in a disposable loopback-only container with fresh synthetic data, and removes its exact container ID. No application compilation or EnvShelf image build is required. The Linux published-fixture test additionally builds only the standalone driver image and exercises the full mounted example with headless Chromium; it removes its exact test container and unique local driver tag. Unit and synthetic browser tests still run on Ubuntu and Windows. See [CI strategy](../../docs/design/ci-strategy.md). The fixture API never targets a deployed instance. The separately confirmed deployment pilot can mutate only run-owned synthetic data; actual execution on a designated test instance requires owner approval. Subsequent workload scenarios require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
 
 Dependency: pinned `playwright-core` (Apache-2.0), already used for frontend regression. Independently locked so installing the tool does not install Vue or alter the runtime image. Maintain its browser revision and OS compatibility alongside the existing browser test stack.
