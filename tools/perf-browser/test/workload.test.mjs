@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { workloadPlan, scheduleFixture, runFixtureWorkload } from '../src/workload.mjs'
+import { parseSessionConfig } from '../src/config.mjs'
+
+const options = { concurrency: 2, maxCyclesPerWorker: 2, durationMs: 1000, warmupMs: 0, cooldownMs: 0,
+  scenario: { seed: 42, paceMs: 0, counts: { variables: 0, transfer: 0, comparison: 0, token_activity: 1 } } }
+const pass = { status: 'PASS' }
+
+test('workload requires bounded explicit plan and prevents parallel clipboard races', () => {
+  const plan = workloadPlan(options)
+  assert.deepEqual(plan, options)
+  assert.ok(Object.isFrozen(plan) && Object.isFrozen(plan.scenario) && Object.isFrozen(plan.scenario.counts))
+  for (const invalid of [null, {}, { ...options, concurrency: 0 }, { ...options, concurrency: 3 },
+    { ...options, maxCyclesPerWorker: 3 }, { ...options, durationMs: 999 }, { ...options, durationMs: 120001 },
+    { ...options, warmupMs: 5001 }, { ...options, cooldownMs: -1 },
+    { ...options, maxCyclesPerWorker: 1.5 }, { ...options, target: 'private' },
+    { ...options, scenario: undefined }]) {
+    assert.throws(() => workloadPlan(invalid), { code: 'INVALID_WORKLOAD' })
+  }
+  for (const stage of ['variables', 'transfer']) {
+    const scenario = { ...options.scenario, counts: { ...options.scenario.counts, [stage]: 1 } }
+    assert.throws(() => workloadPlan({ ...options, scenario }), { code: 'CONCURRENT_CLIPBOARD_UNSUPPORTED' })
+    assert.equal(workloadPlan({ ...options, concurrency: 1, scenario }).scenario.counts[stage], 1)
+  }
+})
+
+test('two workers overlap, each serially bounded, and idle observation windows surround all cycles', async () => {
+  const events = []
+  let release
+  const barrier = new Promise(resolve => { release = resolve })
+  let entered = 0
+  const result = await scheduleFixture(workloadPlan({ ...options, warmupMs: 10, cooldownMs: 20 }), async identity => {
+    entered += 1
+    if (entered === 2) {
+      release()
+    }
+    await barrier
+    assert.ok(identity.workerIndex <= 2 && identity.cycleIndex <= 2)
+    return pass
+  }, { now: () => 0, sleep: async ms => { events.push(['idle', ms]) }, notify: event => events.push(event) })
+  assert.deepEqual([result.started, result.passed, result.failed, result.peakConcurrency, result.reason, result.status],
+    [4, 4, 0, 2, 'CYCLE_LIMIT', 'PASS'])
+  assert.equal(events[0].phase, 'warmup')
+  assert.deepEqual(events[1], ['idle', 10])
+  assert.equal(events[2].phase, 'active')
+  assert.equal(events.at(-2).phase, 'cooldown')
+  assert.deepEqual(events.at(-1), ['idle', 20])
+  for (const index of [1, 2]) {
+    assert.deepEqual(events.filter(event => event.event === 'CYCLE_START' && event.workerIndex === index).map(event => event.cycleIndex), [1, 2])
+  }
+})
+
+test('deadline stops new admission but does not interrupt already admitted cycle', async () => {
+  let time = 0
+  const result = await scheduleFixture(workloadPlan({ ...options, concurrency: 1 }), async () => {
+    time = 1500
+    return pass
+  }, { now: () => time })
+  assert.deepEqual([result.started, result.passed, result.reason, result.status, result.elapsedMs],
+    [1, 1, 'DURATION_LIMIT', 'PASS', 1500])
+})
+
+test('cancellation drains both active cycles and starts no later cycle', async () => {
+  const controller = new AbortController()
+  const result = await scheduleFixture(workloadPlan(options), async ({ workerIndex }) => {
+    if (workerIndex === 2) {
+      controller.abort()
+    }
+    await Promise.resolve()
+    return pass
+  }, { signal: controller.signal })
+  assert.deepEqual([result.started, result.passed, result.failed, result.reason, result.status],
+    [2, 2, 0, 'CANCELLED', 'FAIL'])
+})
+
+test('a failed cycle stops new admissions, drains peer and redacts thrown errors', async () => {
+  const events = []
+  let release
+  const peer = new Promise(resolve => { release = resolve })
+  let failed
+  const ready = new Promise(resolve => { failed = resolve })
+  const task = scheduleFixture(workloadPlan(options), async ({ workerIndex }) => {
+    if (workerIndex === 1) {
+      await ready
+      throw new Error('private detail')
+    }
+    failed()
+    await peer
+    return pass
+  }, { notify: event => {
+    events.push(event)
+    if (event.event === 'CYCLE_END' && event.status === 'FAIL') {
+      release()
+    }
+  } })
+  const result = await task
+  assert.deepEqual([result.started, result.passed, result.failed, result.reason, result.status],
+    [2, 1, 1, 'CYCLE_FAILED', 'FAIL'])
+  assert.ok(!JSON.stringify(events).includes('private detail'))
+})
+
+test('pre-cancellation and failed event publication admit no subsequent work', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const cancelled = await scheduleFixture(workloadPlan(options), async () => assert.fail('unexpected cycle'),
+    { signal: controller.signal })
+  assert.equal(cancelled.started, 0)
+  assert.equal(cancelled.reason, 'CANCELLED')
+  const reportFailure = await scheduleFixture(workloadPlan(options), async () => assert.fail('unexpected cycle'),
+    { notify: () => { throw new Error('private detail') } })
+  assert.equal(reportFailure.started, 0)
+  assert.equal(reportFailure.reason, 'REPORTING_FAILED')
+  const startFailure = await scheduleFixture(workloadPlan(options), async () => assert.fail('unexpected cycle'), {
+    notify: event => {
+      if (event.event === 'CYCLE_START') {
+        throw new Error('private detail')
+      }
+    },
+  })
+  assert.equal(startFailure.started, 1)
+  assert.equal(startFailure.failed, 1)
+  assert.equal(startFailure.reason, 'REPORTING_FAILED')
+})
+
+test('wrapper rejects remote targets, refuses journal reuse and creates a secret-free exclusive plan', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-workload-test-'))
+  const journalDir = join(dir, 'new')
+  const env = { ENVSHELF_PERF_USERNAME: 'synthetic-user', ENVSHELF_PERF_PASSWORD: 'Synthetic-secret-A1' }
+  const remote = parseSessionConfig(['--target', 'https://test.example.com'], env)
+  const local = parseSessionConfig(['--target', 'http://127.0.0.1:8080'], env)
+  const controller = new AbortController()
+  controller.abort()
+  try {
+    await assert.rejects(runFixtureWorkload(remote, { journalDir, options, signal: controller.signal }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+    await assert.rejects(runFixtureWorkload(local, { journalDir: dir, options, signal: controller.signal }), { code: 'EEXIST' })
+    const result = await runFixtureWorkload(local, { journalDir, options, signal: controller.signal })
+    assert.equal(result.reason, 'CANCELLED')
+    assert.equal(result.started, 0)
+    const manifest = await readFile(join(journalDir, 'plan.json'), 'utf8')
+    const { workloadId, ...recorded } = JSON.parse(manifest)
+    assert.equal(workloadId, result.workloadId)
+    assert.deepEqual(recorded, options)
+    assert.ok(!manifest.includes(env.ENVSHELF_PERF_PASSWORD) && !manifest.includes(env.ENVSHELF_PERF_USERNAME) && !manifest.includes(local.target))
+    await assert.rejects(runFixtureWorkload(local, { journalDir, options, signal: controller.signal }), { code: 'EEXIST' })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
+import { runFixtureWorkload } from '../src/workload.mjs'
 
 const docker = promisify(execFile)
 
@@ -218,6 +219,51 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(duplicate.code, 'WORKSPACE_FAILED')
     assert.equal((await readFile(journalPath, 'utf8')).trim().split('\n').length, records.length)
     assert.deepEqual(await fixtureApi('folders'), baseline)
+    // Concurrent fixture: independent browser contexts and exact owned journals.
+    // Token-only cycles avoid shared host clipboard races.
+    const workloadDir = join(dir, 'multi-session-run')
+    const workloadEvents = []
+    const workload = await runFixtureWorkload(sessionConfig, {
+      journalDir: workloadDir,
+      options: { concurrency: 2, maxCyclesPerWorker: 1, durationMs: 120000, warmupMs: 5, cooldownMs: 5,
+        scenario: { seed: 42, paceMs: 5, counts: { variables: 0, transfer: 0, comparison: 0, token_activity: 1 } } },
+      emit: event => workloadEvents.push(event),
+    })
+    if (workload.status !== 'PASS') {
+      console.log(JSON.stringify(workloadEvents))
+    }
+    assert.deepEqual([workload.status, workload.reason, workload.started, workload.passed, workload.failed, workload.peakConcurrency],
+      ['PASS', 'CYCLE_LIMIT', 2, 2, 0, 2])
+    const runIds = new Set()
+    const tokenIds = new Set()
+    const projectIds = new Set()
+    for (const index of [1, 2]) {
+      const history = (await readFile(join(workloadDir, 'worker-' + index + '-cycle-1.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse)
+      assert.equal(history.at(-1).event, 'COMPLETE')
+      runIds.add(history[0].runId)
+      const tokenHistory = history.filter(event => event.event === 'COMMITTED' && event.path.startsWith('/api/v1/tokens'))
+      assert.deepEqual(tokenHistory.map(event => [event.method, event.object.status]), [
+        ['POST', 'active'], ['POST', 'revoked'], ['DELETE', 'revoked'],
+      ])
+      tokenIds.add(tokenHistory[0].object.id)
+      const projects = history.filter(event => event.event === 'COMMITTED' && event.method === 'POST' && event.path === '/api/v1/folders')
+      assert.equal(projects.length, 2)
+      for (const project of projects) {
+        projectIds.add(project.object.id)
+      }
+      assert.ok(!JSON.stringify(history).includes('esat_'))
+    }
+    assert.equal(runIds.size, 2)
+    assert.equal(tokenIds.size, 2)
+    assert.equal(projectIds.size, 4)
+    assert.ok(!tokenIds.has(seed.id) && !projectIds.has(unrelated.id))
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+    const workloadEvidence = JSON.stringify(workloadEvents)
+    assert.ok(!workloadEvidence.includes(env.ENVSHELF_PASSWORD) && !workloadEvidence.includes('esat_'))
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
