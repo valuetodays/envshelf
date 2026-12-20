@@ -1,0 +1,159 @@
+import { open } from 'node:fs/promises'
+import { join } from 'node:path'
+import { STAGES } from './scenario.mjs'
+
+const MAX_ACTIONS = 1024
+const MAX_JOURNAL_BYTES = 1024 * 1024
+const actions = new Set([
+  'login', 'session_reload', 'logout', 'signed_out_reload',
+  'create_project', 'switch_project', 'rename_project', 'delete_project',
+  'create_environment', 'switch_environment', 'rename_environment', 'delete_environment',
+  'create_variable', 'reveal_variable', 'hide_variable', 'edit_variable_metadata',
+  'edit_variable_value', 'copy_variable_value', 'copy_variable_key', 'delete_variable', 'search_variable',
+  'preview_import_paste_cancel', 'preview_import_file', 'apply_import_file', 'download_dotenv',
+  'copy_dotenv', 'delete_imported_variable', 'create_compare_entry', 'compare_environments',
+  'filter_comparison', 'refresh_comparison', 'reveal_comparison', 'hide_comparison',
+  'delete_compare_entry', 'create_token', 'view_token', 'revoke_token', 'delete_token', 'query_token_activity',
+])
+const statusValid = value => value === 'PASS' || value === 'FAIL'
+const durationValid = value => Number.isSafeInteger(value) && value >= 0
+const utcValid = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString() === value
+const idValid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+
+export function actionStats(records) {
+  const times = records.filter(record => record.status === 'PASS').map(record => record.elapsedMs).sort((a, b) => a - b)
+  const percentile = p => times.length ? times[Math.ceil(times.length * p) - 1] : null
+  return { total: records.length, passed: times.length, failed: records.length - times.length,
+    successRate: records.length ? times.length / records.length : null,
+    latencyMs: { samples: times.length, min: times[0] ?? null, max: times.at(-1) ?? null,
+      mean: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
+      p50: percentile(0.50), p95: percentile(0.95), p99: percentile(0.99) } }
+}
+
+// Inspect only the exact owned journal after all workers have drained. Never
+// replay it, expose its contents, or infer cleanup from a missing final record.
+async function cleanup(dir, cycle) {
+  let file
+  try {
+    file = await open(join(dir, 'worker-' + cycle.workerIndex + '-cycle-' + cycle.cycleIndex + '.jsonl'), 'r')
+    const buffer = Buffer.alloc(MAX_JOURNAL_BYTES + 1)
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+    if (bytesRead > MAX_JOURNAL_BYTES || (await file.stat()).size !== bytesRead) {
+      return { status: 'INVALID' }
+    }
+    const raw = buffer.subarray(0, bytesRead).toString('utf8')
+    if (!raw.endsWith('\n')) {
+      return { status: 'UNCERTAIN' }
+    }
+    const records = raw.trimEnd().split('\n').map(line => JSON.parse(line))
+    if (!cycle.runId || records[0]?.event !== 'BEGIN' ||
+      records.some(record => !record || record.runId !== cycle.runId) ||
+      records.slice(0, -1).some(record => ['COMPLETE', 'RECOVERY_REQUIRED'].includes(record.event))) {
+      return { status: 'INVALID' }
+    }
+    const last = records.at(-1)
+    if (last.event === 'COMPLETE' && last.remaining === 0) {
+      return { status: 'COMPLETE', remaining: 0 }
+    }
+    if (last.event === 'RECOVERY_REQUIRED') {
+      const kinds = ['projects', 'environments', 'variables', 'tokens']
+      if (kinds.every(kind => Array.isArray(last[kind]))) {
+        return { status: 'RECOVERY_REQUIRED', knownRemaining: Object.fromEntries(kinds.map(kind => [kind, last[kind].length])) }
+      }
+      return { status: 'INVALID' }
+    }
+    return { status: 'UNCERTAIN' }
+  } catch (error) {
+    return { status: error.code === 'ENOENT' ? 'MISSING' : 'INVALID' }
+  } finally {
+    await file?.close()
+  }
+}
+
+export function reportCollector(plan) {
+  const cycles = new Map()
+  const records = []
+  const phases = {}
+  let rejected = 0
+  function collect(event) {
+    if (event.event === 'WORKLOAD_PHASE') {
+      if (!['warmup', 'active', 'cooldown'].includes(event.phase) || !utcValid(event.at) || Object.hasOwn(phases, event.phase)) {
+        rejected += 1
+      } else {
+        phases[event.phase] = event.at
+      }
+      return
+    }
+    if (!['CYCLE_START', 'START', 'ACTION', 'END', 'CYCLE_END'].includes(event.event)) {
+      return
+    }
+    const { workerIndex, cycleIndex } = event
+    if (!Number.isInteger(workerIndex) || workerIndex < 1 || workerIndex > plan.concurrency ||
+      !Number.isInteger(cycleIndex) || cycleIndex < 1 || cycleIndex > plan.maxCyclesPerWorker) {
+      rejected += 1
+      return
+    }
+    const key = workerIndex + ':' + cycleIndex
+    const cycle = cycles.get(key)
+    if (event.event === 'CYCLE_START' && !cycle && utcValid(event.at)) {
+      cycles.set(key, { workerIndex, cycleIndex, startedAt: event.at, runId: null, actionCount: 0 })
+      return
+    }
+    if (!cycle || cycle.status) {
+      rejected += 1
+      return
+    }
+    if (event.event === 'START' && !cycle.runId && idValid(event.runId) &&
+      ![...cycles.values()].some(item => item.runId === event.runId)) {
+      cycle.runId = event.runId
+      return
+    }
+    if (event.event === 'ACTION' && cycle.runId && !cycle.probeStatus && event.runId === cycle.runId &&
+      actions.has(event.action) && event.actionIndex === cycle.actionCount + 1 &&
+      statusValid(event.status) && durationValid(event.elapsedMs) && utcValid(event.startedAt) && utcValid(event.endedAt) &&
+      (event.stage === undefined && event.stageIndex === undefined ||
+        STAGES.includes(event.stage) && Number.isInteger(event.stageIndex) && event.stageIndex >= 1 && event.stageIndex <= 6) &&
+      records.length < MAX_ACTIONS) {
+      cycle.actionCount += 1
+      records.push({ workerIndex, cycleIndex, runId: cycle.runId, actionIndex: event.actionIndex,
+        action: event.action, status: event.status, startedAt: event.startedAt, endedAt: event.endedAt,
+        elapsedMs: event.elapsedMs, ...(event.stage ? { stage: event.stage, stageIndex: event.stageIndex } : {}) })
+      return
+    }
+    if (event.event === 'END' && cycle.runId && !cycle.probeStatus && event.runId === cycle.runId && statusValid(event.status)) {
+      cycle.probeStatus = event.status
+      return
+    }
+    if (event.event === 'CYCLE_END' && statusValid(event.status) && utcValid(event.at) && durationValid(event.elapsedMs)) {
+      Object.assign(cycle, { status: event.status, endedAt: event.at, elapsedMs: event.elapsedMs })
+      return
+    }
+    rejected += 1
+  }
+  async function finish(result, dir, workloadId) {
+    const entries = []
+    for (const cycle of cycles.values()) {
+      entries.push({ ...cycle, cleanup: await cleanup(dir, cycle) })
+    }
+    const passed = entries.filter(item => item.status === 'PASS')
+    const complete = rejected === 0 && Object.keys(phases).length === 3 &&
+      entries.length === result.started && passed.length === result.passed &&
+      entries.filter(item => item.status === 'FAIL').length === result.failed &&
+      passed.every(item => item.probeStatus === 'PASS' && item.actionCount > 0 && item.cleanup.status === 'COMPLETE') &&
+      records.every(record => !passed.some(item => item.runId === record.runId) || record.status === 'PASS')
+    return { schemaVersion: 1, workloadId, startedAt: result.startedAt, endedAt: result.endedAt,
+      elapsedMs: result.elapsedMs, status: complete ? result.status : 'FAIL',
+      reason: complete ? result.reason : 'REPORT_EVIDENCE_INVALID',
+      scheduler: { status: result.status, reason: result.reason, started: result.started,
+        passed: result.passed, failed: result.failed, peakConcurrency: result.peakConcurrency },
+      phases, evidence: { complete, rejected, actionLimit: MAX_ACTIONS },
+      actions: actionStats(records),
+      byAction: Object.fromEntries([...new Set(records.map(record => record.action))].sort().map(name =>
+        [name, actionStats(records.filter(record => record.action === name))])),
+      cleanup: Object.fromEntries(['COMPLETE', 'RECOVERY_REQUIRED', 'MISSING', 'UNCERTAIN', 'INVALID'].map(status =>
+        [status, entries.filter(item => item.cleanup.status === status).length])),
+      cycles: entries, actionRecords: records }
+  }
+  return { collect, finish }
+}

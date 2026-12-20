@@ -234,6 +234,18 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     }
     assert.deepEqual([workload.status, workload.reason, workload.started, workload.passed, workload.failed, workload.peakConcurrency],
       ['PASS', 'CYCLE_LIMIT', 2, 2, 0, 2])
+    const report = JSON.parse(await readFile(join(workloadDir, 'report.json'), 'utf8'))
+    assert.equal(report.workloadId, workload.workloadId)
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.evidence.complete, true)
+    assert.equal(report.cleanup.COMPLETE, 2)
+    assert.equal(report.actions.total, workloadEvents.filter(event => event.event === 'ACTION').length)
+    assert.equal(report.actions.failed, 0)
+    assert.equal(report.byAction.login.total, 2)
+    assert.equal(report.byAction.create_token.total, 2)
+    assert.ok(report.actions.latencyMs.p50 <= report.actions.latencyMs.p95)
+    assert.ok(report.actions.latencyMs.p95 <= report.actions.latencyMs.p99)
+    assert.ok(!JSON.stringify(report).includes(env.ENVSHELF_PASSWORD) && !JSON.stringify(report).includes('esat_'))
     const runIds = new Set()
     const tokenIds = new Set()
     const projectIds = new Set()
