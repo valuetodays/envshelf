@@ -102,12 +102,31 @@ export function workspaceRequest(request, origin, expected) {
   }
 }
 
-// The runner has no remote-mutation CLI in this increment. The caller must
-// supply an exclusive local fixture journal and a loopback target.
+// Fixture mode stays loopback-only. Deployment mode requires separate explicit authorization.
 export function assertFixture(config, journalPath) {
   if (!['127.0.0.1', '[::1]', 'localhost'].includes(new URL(config.origin).hostname) ||
       typeof journalPath !== 'string' || !journalPath) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+}
+
+// Bind authorization to the exact parsed config object and explicit origin.
+// The token is process-local and cannot be constructed from JSON.
+const deploymentGrants = new WeakMap()
+
+export function authorizeDeployment(config, confirmation) {
+  if (typeof confirmation !== 'string' || confirmation !== config.origin ||
+      typeof config.username !== 'string' || typeof config.password !== 'string') {
+    throw new ProbeError('TEST_TARGET_CONFIRMATION_REQUIRED')
+  }
+  const grant = Object.freeze({})
+  deploymentGrants.set(grant, config)
+  return grant
+}
+
+export function assertDeployment(config, journalPath, grant) {
+  if (deploymentGrants.get(grant) !== config || typeof journalPath !== 'string' || !journalPath.trim()) {
+    throw new ProbeError('TEST_TARGET_CONFIRMATION_REQUIRED')
   }
 }
 

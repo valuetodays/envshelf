@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
-import { assertFixture, workspaceRequest } from './ownership.mjs'
+import { assertFixture, assertDeployment, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
 
@@ -15,13 +15,17 @@ export function allowedRequest(url, method, origin) {
   }
 }
 
-export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario } = {}) {
+export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}) {
   if (scenario !== undefined && workspaceJournal === undefined) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
   const plan = scenarioPlan(scenario)
   if (workspaceJournal !== undefined) {
-    assertFixture(config, workspaceJournal)
+    if (deploymentGrant === undefined) {
+      assertFixture(config, workspaceJournal)
+    } else {
+      assertDeployment(config, workspaceJournal, deploymentGrant)
+    }
     if (!session) {
       throw new ProbeError('WORKSPACE_SESSION_REQUIRED')
     }
@@ -29,7 +33,7 @@ export async function probe(config, { launch = options => chromium.launch(option
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: workspaceJournal ? 'workspace_fixture' : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
