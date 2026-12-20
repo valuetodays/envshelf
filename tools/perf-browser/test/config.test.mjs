@@ -37,3 +37,21 @@ test('reject unknown, repeated and malformed options', () => {
     assert.throws(() => parseConfig([...base, '--timeout-ms', value]), { code: 'INVALID_TIMEOUT' })
   }
 })
+
+test('session config requires credentials, preserves whitespace and hides them from serialization', async () => {
+  const { parseSessionConfig } = await import('../src/config.mjs')
+  const args = ['--target', 'https://test.example.com']
+  const env = { ENVSHELF_PERF_USERNAME: 'synthetic-user', ENVSHELF_PERF_PASSWORD: ' Aa1 synthetic password ' }
+  assert.throws(() => parseSessionConfig(args), { code: 'USERNAME_REQUIRED_OR_INVALID' })
+  assert.throws(() => parseSessionConfig(args, { ...env, ENVSHELF_PERF_PASSWORD: '' }), { code: 'PASSWORD_REQUIRED_OR_INVALID' })
+  assert.throws(() => parseSessionConfig(args, { ...env, ENVSHELF_PERF_PASSWORD: 'Aa1' + 'é'.repeat(40) }), { code: 'PASSWORD_REQUIRED_OR_INVALID' })
+  assert.throws(() => parseSessionConfig([...args, '--password', 'synthetic'], env), { code: 'INVALID_ARGUMENT' })
+  const config = parseSessionConfig(args, env)
+  assert.ok(config.username === env.ENVSHELF_PERF_USERNAME)
+  assert.ok(config.password === env.ENVSHELF_PERF_PASSWORD)
+  assert.ok(!JSON.stringify(config).includes(env.ENVSHELF_PERF_PASSWORD))
+  assert.ok(!JSON.stringify(config).includes(env.ENVSHELF_PERF_USERNAME))
+  assert.throws(() => parseSessionConfig(['--target', 'http://192.0.2.10:8080'], env), { code: 'HTTP_CREDENTIALS_REQUIRE_OPT_IN' })
+  assert.equal(parseSessionConfig(['--target', 'http://192.0.2.10:8080'], { ...env, ENVSHELF_PERF_ALLOW_HTTP: 'true' }).origin, 'http://192.0.2.10:8080')
+  assert.equal(parseSessionConfig(['--target', 'http://127.0.0.1:8080'], env).origin, 'http://127.0.0.1:8080')
+})

@@ -46,3 +46,15 @@ test('context initialization and cleanup errors still close browser', async () =
   assert.equal(result.code, 'CLEANUP_FAILED')
   assert.deepEqual(closed, ['context', 'browser'])
 })
+
+test('authentication permits only the current exact same-origin POST action', async () => {
+  const { sessionRequest } = await import('../src/session.mjs')
+  const url = config.origin + '/api/v1/auth/login'
+  assert.ok(sessionRequest(url, 'POST', config.origin, 'login'))
+  assert.ok(!sessionRequest(url, 'POST', config.origin, null))
+  assert.ok(!sessionRequest(url, 'POST', config.origin, 'logout'))
+  assert.ok(!sessionRequest(url + '?x=1', 'POST', config.origin, 'login'))
+  assert.ok(!sessionRequest(url, 'GET', config.origin, 'login'))
+  assert.ok(!sessionRequest('https://other.example.com/api/v1/auth/login', 'POST', config.origin, 'login'))
+  assert.ok(!sessionRequest(config.origin + '/api/v1/users', 'POST', config.origin, 'login'))
+})

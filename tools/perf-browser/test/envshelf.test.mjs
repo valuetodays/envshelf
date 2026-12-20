@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { parseConfig } from '../src/config.mjs'
+import { parseConfig, parseSessionConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
 
-test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 90000 }, async () => {
+test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 120000 }, async () => {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -55,6 +55,18 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     const result = await probe(parseConfig(['--target', target, '--channel', 'chrome']))
     assert.equal(result.code, 'OK')
     assert.equal(result.status, 'PASS')
+    const events = []
+    const sessionConfig = parseSessionConfig(['--target', target, '--channel', 'chrome'], {
+      ENVSHELF_PERF_USERNAME: env.ENVSHELF_USERNAME,
+      ENVSHELF_PERF_PASSWORD: env.ENVSHELF_PASSWORD,
+    })
+    const session = await probe(sessionConfig, { session: true, emit: event => events.push(event) })
+    assert.equal(session.code, 'OK')
+    assert.equal(session.status, 'PASS')
+    assert.deepEqual(events.filter(event => event.event === 'ACTION').map(event => [event.action, event.status]),
+      [['login', 'PASS'], ['session_reload', 'PASS'], ['logout', 'PASS'], ['signed_out_reload', 'PASS']])
+    assert.ok(!JSON.stringify(events).includes(env.ENVSHELF_PASSWORD))
+    assert.ok(!JSON.stringify(events).includes(env.ENVSHELF_USERNAME))
   } finally {
     if (child && child.pid && child.exitCode === null && child.signalCode === null) {
       const ended = once(child, 'exit')

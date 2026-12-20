@@ -1,6 +1,6 @@
-# EnvShelf external browser driver — PERF-01.01
+# EnvShelf external browser driver — PERF-01.01–02
 
-This standalone development tool is not part of the EnvShelf production image. It runs a single real Chromium page navigation and checks that the EnvShelf sign-in page is rendered. It does not log in, fill or submit a form, create data, run load, or query a metrics endpoint.
+This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
 ## Two-machine arrangement
 
@@ -36,6 +36,30 @@ npm run probe -- --target https://test.example.com --headed --channel chrome
 
 The CLI emits JSON START and END records with a run ID, UTC timestamps, monotonic elapsed milliseconds, PASS/FAIL, and a fixed diagnostic code. No page bodies, URLs, credentials, browser exception messages, or persistent artifacts are recorded. Invalid configuration exits nonzero with a fixed ERROR code; failed probes also exit nonzero and close browser resources. The operation verifies visible branding, sign-in heading, username and password inputs and submit button, without interacting with them.
 
+## Single authentication cycle (PERF-01.02)
+
+Use only an explicitly authorized test instance and an isolated synthetic account. The target may be an HTTPS domain or an HTTP(S) IP address with port. No master key or server-side configuration is needed by the driver.
+
+In `tools/perf-browser`, create a private, Git-ignored `.env` file (do not commit or share it):
+
+```dotenv
+ENVSHELF_PERF_TARGET=https://test.example.com
+ENVSHELF_PERF_USERNAME=synthetic-user
+ENVSHELF_PERF_PASSWORD="replace-with-test-password"
+# Only for explicitly trusted LAN HTTP (credentials travel in plaintext):
+# ENVSHELF_PERF_ALLOW_HTTP=true
+```
+
+Run the same command on Windows or Ubuntu:
+
+```sh
+node --env-file=.env src/cli.mjs --session
+```
+
+Alternatively, inject these variables into the private process environment and use `npm run session`. The existing process environment takes precedence over values in the file. Optional `--target`, `--headed`, `--channel chrome` and `--timeout-ms` retain the probe semantics. No passwords in command arguments. Restrict file permissions and remove the file when no longer needed. Do not enable Playwright debug logs, traces, screenshots, or external browser recording while using credentials. No TLS verification bypass; non-loopback HTTP requires explicit opt-in.
+
+A cycle launches a fresh, nonpersistent context, verifies the login page, fills the username and password, clicks Sign in, checks the HTTP result and signed-in UI identity, reloads and verifies the same authenticated identity, clicks Sign out, then reloads and checks that the session endpoint returns 401 and the sign-in UI returns. Browser-generated requests are intercepted; one same-origin login POST and one logout POST are permitted at their respective steps, without following authentication redirects. No retries after failed login or rate limiting (429). It reports four UTC ACTION records and total elapsed time, using fixed diagnostic codes only. This is not a workload benchmark: interception changes network/cache behavior. On failure, close the browser context and exit nonzero; if login succeeded but logout could not be confirmed, a server-side session may remain until expiry. Do not automatically repeat the failed cycle. No persistent cookies or credentials are saved by the runner.
+
 ## Verification
 
 ```sh
@@ -43,6 +67,6 @@ npm test
 npm run test:browser
 ```
 
-Browser tests use installed Google Chrome and synthetic loopback fixtures. In the repository CI, `npm run test:envshelf` also starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it over HTTP, then removes only that fixture. The standalone driver never starts or modifies a deployed EnvShelf instance. All subsequent steps, including authentication and mutating scenarios, require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
+Browser tests use installed Google Chrome and synthetic loopback fixtures. In the repository CI, `npm run test:envshelf` also starts a disposable, previously built EnvShelf executable with generated credentials and temporary data, probes it and runs the authentication cycle over HTTP, then removes only that fixture. The standalone driver never starts or modifies a deployed EnvShelf instance. Subsequent business mutations and workload scenarios require their own implementation and safe scope; see the [approved plan](../../docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).
 
 Dependency: pinned `playwright-core` (Apache-2.0), already used for frontend regression. Independently locked so installing the tool does not install Vue or alter the runtime image. Maintain its browser revision and OS compatibility alongside the existing browser test stack.
