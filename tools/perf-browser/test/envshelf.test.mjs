@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomBytes } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -11,6 +12,16 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
+
+const docker = promisify(execFile)
+
+async function dockerCommand(args, env) {
+  try {
+    return await docker('docker', args, { env, timeout: 20000, windowsHide: true })
+  } catch {
+    throw new Error('DISPOSABLE_DOCKER_FIXTURE_FAILED')
+  }
+}
 
 test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 180000 }, async () => {
   const port = createServer()
@@ -22,6 +33,8 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
   const target = 'http://' + address
   const dir = await mkdtemp(join(tmpdir(), 'envshelf-perf-'))
   let child
+  const image = process.env.ENVSHELF_PERF_FIXTURE_IMAGE
+  const cidfile = join(dir, 'fixture.cid')
   try {
     const binary = fileURLToPath(new URL('../../../bin/envshelf' + (process.platform === 'win32' ? '.exe' : ''), import.meta.url))
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('ENVSHELF_')))
@@ -33,13 +46,27 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       ENVSHELF_USERNAME: 'synthetic-perf',
       ENVSHELF_PASSWORD: 'Aa1' + randomBytes(18).toString('hex'),
     })
-    child = spawn(binary, ['serve'], { env, stdio: 'ignore', windowsHide: true })
     let failed = false
-    child.on('error', () => { failed = true })
+    if (image) {
+      assert.ok(process.platform === 'linux' && /^[a-z0-9][a-z0-9._-]*\/envshelf:v-trial-\d{8}-\d{2}$/.test(image),
+        'expected an exact published trial image on Linux')
+      Object.assign(env, { ENVSHELF_DATA_DIR: '/data', ENVSHELF_LISTEN_ADDR: '0.0.0.0:8080' })
+      const keys = ['ENVSHELF_DATA_DIR', 'ENVSHELF_LISTEN_ADDR', 'ENVSHELF_MASTER_KEY',
+        'ENVSHELF_ORIGIN', 'ENVSHELF_USERNAME', 'ENVSHELF_PASSWORD']
+      const created = await dockerCommand(['create', '--cidfile', cidfile, '--pull=never',
+        '--publish', address + ':8080', ...keys.flatMap(key => ['--env', key]), image, 'serve'], env)
+      const id = created.stdout.trim()
+      assert.match(id, /^[a-f0-9]{64}$/)
+      assert.equal((await readFile(cidfile, 'utf8')).trim(), id)
+      await dockerCommand(['start', id])
+    } else {
+      child = spawn(binary, ['serve'], { env, stdio: 'ignore', windowsHide: true })
+      child.on('error', () => { failed = true })
+    }
     const deadline = Date.now() + 20000
     let ready = false
     // Health checks here only bootstrap the disposable fixture, not the driver.
-    while (Date.now() < deadline && !failed && child.exitCode === null) {
+    while (Date.now() < deadline && !failed && (image || child.exitCode === null)) {
       try {
         const response = await fetch(target + '/healthz', { signal: AbortSignal.timeout(1000) })
         if (response.ok && (await response.json()).status === 'ok') {
@@ -136,6 +163,23 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       child.kill()
       await ended
     }
-    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    try {
+      if (image) {
+        let id
+        try {
+          id = (await readFile(cidfile, 'utf8')).trim()
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            throw error
+          }
+        }
+        if (id) {
+          assert.match(id, /^[a-f0-9]{64}$/)
+          await dockerCommand(['rm', '-f', '-v', id])
+        }
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    }
   }
 })

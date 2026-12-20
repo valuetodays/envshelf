@@ -7,7 +7,7 @@ import subprocess
 
 FLAGS = (
     "linux", "windows", "browser", "race", "native", "phase05",
-    "docker", "consumers", "import", "grafana", "release_policy",
+    "docker", "consumers", "import", "grafana", "release_policy", "perf_browser",
 )
 METRICS = {
     "backend/internal/httpapi/metrics.go",
@@ -20,6 +20,7 @@ PRESENTATION = {
 }
 GROUPS = {
     "docs": set(),
+    "perf_browser": {"perf_browser"},
     "grafana": {"grafana"},
     "metrics": {"linux", "windows", "grafana"},
     "presentation": {"linux", "windows", "browser"},
@@ -29,6 +30,8 @@ BASELINE = {"linux", "native", "grafana", "release_policy"}
 
 
 def classify(path):
+    if path.startswith("tools/perf-browser/"):
+        return "perf_browser"
     if path in ("README.md", "PROGRESS.md"):
         return "docs"
     if re.fullmatch(r"docs/.+\.md", path):

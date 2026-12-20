@@ -15,6 +15,13 @@ class SelectionTest(unittest.TestCase):
     def test_paths(self):
         cases = [
             (["README.md", "docs/design/a.md"], set()),
+            (["tools/perf-browser/src/variables.mjs", "PROGRESS.md"], {"perf_browser"}),
+            (["tools/perf-browser/package-lock.json"], {"perf_browser"}),
+            (["tools/perf-browser/test/envshelf.test.mjs", "frontend/src/style.css"],
+             {"perf_browser", "linux", "windows", "browser"}),
+            (["tools/perf-browser/README.md", "backend/internal/auth/auth.go"], set(ci.FLAGS)),
+            (["tools/perf-browser-other/src/a.mjs"], set(ci.FLAGS)),
+            (["tools/perf-browser/src/a.mjs", "AGENTS.md"], set(ci.FLAGS)),
             (["deploy/grafana/envshelf-dashboard.json"], {"grafana"}),
             (["backend/internal/httpapi/metrics.go"], {"linux", "windows", "grafana"}),
             (["frontend/src/style.css"], {"linux", "windows", "browser"}),

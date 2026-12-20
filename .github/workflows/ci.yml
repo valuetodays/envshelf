@@ -26,6 +26,7 @@ jobs:
       linux: ${{ steps.scope.outputs.linux }}
       windows: ${{ steps.scope.outputs.windows }}
       browser: ${{ steps.scope.outputs.browser }}
+      perf_browser: ${{ steps.scope.outputs.perf_browser }}
       race: ${{ steps.scope.outputs.race }}
       native: ${{ steps.scope.outputs.native }}
       phase05: ${{ steps.scope.outputs.phase05 }}
@@ -45,6 +46,7 @@ jobs:
           python3 tools/ci/test_detect_changes.py
           bash tools/ci/test-release-profile.sh
           bash tools/ci/test-gate.sh
+          bash tools/ci/test-perf-browser.sh
       - name: Detect change scope
         id: scope
         env:
@@ -148,11 +150,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        if: ${{ needs.plan.outputs.perf_browser == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tools/perf-browser/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
@@ -200,13 +204,28 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
-      - name: External browser driver probe
-        if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
+      - name: External browser driver checks
+        id: perf_checks
+        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') }}
         working-directory: tools/perf-browser
         run: |
+          test "$(npm --version)" = "11.21.3"
           npm ci
           npm test
           npm run test:browser
+      - name: External browser driver against current native build
+        id: perf_native
+        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' }}
+        working-directory: tools/perf-browser
+        run: npm run test:envshelf
+      - name: External browser driver against published fixture
+        id: perf_published
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' }}
+        working-directory: tools/perf-browser
+        env:
+          ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
+        run: |
+          docker pull "$ENVSHELF_PERF_FIXTURE_IMAGE"
           npm run test:envshelf
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: ${{ always() && runner.os == 'Linux' && needs.plan.outputs.browser == 'true' }}
@@ -229,6 +248,18 @@ jobs:
           image="envshelf-ci-smoke:$GITHUB_SHA"
           docker build --platform linux/amd64 -f deploy/Dockerfile -t "$image" .
           ENVSHELF_SMOKE_IMAGE="$image" bash deploy/smoke.sh
+
+      - name: Require selected browser driver checks
+        if: ${{ always() }}
+        env:
+          PERF: ${{ needs.plan.outputs.perf_browser }}
+          BROWSER: ${{ needs.plan.outputs.browser }}
+          LINUX: ${{ needs.plan.outputs.linux }}
+          WINDOWS: ${{ needs.plan.outputs.windows }}
+          CHECKS: ${{ steps.perf_checks.outcome }}
+          NATIVE: ${{ steps.perf_native.outcome }}
+          PUBLISHED: ${{ steps.perf_published.outcome }}
+        run: bash tools/ci/check-perf-browser.sh
 
   gate:
     name: CI Gate
