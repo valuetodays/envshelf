@@ -128,8 +128,8 @@ onMounted(() => load(0))
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="busy" role="status">{{ t('loading') }}</p>
     <p v-if="result && !result.items.length && !busy" role="status">{{ t('activity.empty') }}</p>
-    <div v-if="result?.items.length" class="activity-scroll">
-      <table>
+    <div v-if="result?.items.length" class="activity-scroll data-table-scroll" tabindex="0" role="region" :aria-label="t('activity.title')">
+      <table class="data-table">
         <thead><tr>
           <th v-for="column in ['time', 'actor', 'action', 'target', 'source', 'outcome', 'details']" :key="column" scope="col">{{ t('activity.' + column) }}</th>
         </tr></thead>
@@ -140,7 +140,7 @@ onMounted(() => load(0))
             <td :title="entry.action">{{ actionLabel(entry.action) }}</td>
             <td>{{ label(entry.targetType) }} {{ entry.targetId ? '#' + entry.targetId : '' }}</td>
             <td>{{ entry.sourceIp ?? t('activity.unavailable') }}</td>
-            <td><NTag :type="entry.outcome === 'success' ? 'success' : 'error'">{{ label(entry.outcome) }}</NTag></td>
+            <td><NTag size="small" :type="entry.outcome === 'success' ? 'success' : 'error'">{{ label(entry.outcome) }}</NTag></td>
             <td><details><summary>{{ t('activity.details') }}</summary>
               <div>{{ t('activity.affected') }}: {{ entry.affected ?? t('activity.unavailable') }}</div>
               <div v-for="(value, key) in entry.metadata ?? {}" :key="key">{{ key }}: {{ value }}</div>
@@ -165,8 +165,7 @@ onMounted(() => load(0))
 .activity-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .activity-filters select { border: 1px solid var(--control-border); border-radius: 6px; padding: 10px; background: var(--surface); font: inherit; }
 .activity-scroll { overflow-x: auto; max-width: 100%; margin: 18px 0; }
-table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+table { --table-cell-align: top; }
 th { white-space: nowrap; }
 summary { cursor: pointer; }
 small { color: var(--muted); }

@@ -181,7 +181,7 @@ async function submit(apply: boolean) {
           <p v-if="busy" role="status">{{ t('loading') }}</p>
           <p v-if="error" role="alert">{{ error }}</p>
           <div v-if="details.length" class="result-scroll" tabindex="0" :aria-label="t('ws.importDiagnostics')" role="region">
-            <table class="diagnostics">
+            <table class="data-table diagnostics">
               <thead><tr><th scope="col">{{ t('ws.lineHeading') }}</th><th scope="col">{{ t('ws.diagnostic') }}</th><th scope="col">{{ t('ws.key') }}</th></tr></thead>
               <tbody><tr v-for="(d,i) in details" :key="i">
                 <td>{{ d.line }}</td>
@@ -205,7 +205,7 @@ async function submit(apply: boolean) {
                 <dt>{{ t('ws.' + key) }}</dt><dd>{{ plan.summary[key] }}</dd>
               </div>
             </dl>
-            <div class="result-scroll" tabindex="0" role="region" :aria-label="t('ws.previewChanges')"><table>
+            <div class="result-scroll" tabindex="0" role="region" :aria-label="t('ws.previewChanges')"><table class="data-table">
               <thead><tr><th scope="col">{{ t('ws.key') }}</th><th scope="col">{{ t('ws.action') }}</th></tr></thead>
               <tbody><tr v-for="item in plan.items" :key="item.key">
                 <td><code>{{ item.key }}</code></td><td :class="{ danger: item.action === 'deleted' }">{{ t('ws.' + item.action) }}</td>
@@ -261,9 +261,8 @@ dt { font-size: 12px; overflow-wrap: anywhere }
 dd { margin: 0; font-size: 18px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums }
 .result-scroll { max-height: 26dvh; overflow: auto; min-width: 0; border: 1px solid var(--border); border-radius: 6px }
 .result-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
-table { table-layout: fixed; width: 100%; text-align: left; border-collapse: collapse; font-size: 13px }
-th, td { padding: 5px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; vertical-align: top }
-th { background: var(--panel); position: sticky; top: 0 }
+table { table-layout: fixed; --table-cell-padding: 5px 8px; --table-cell-align: top }
+th { position: sticky; top: 0 }
 td code { font: 12px/1.4 ui-monospace, monospace }
 td small { display: block; margin-top: 3px }
 th:last-child { width: 32% }

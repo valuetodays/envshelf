@@ -316,19 +316,31 @@ onMounted(() => {
             </div>
             <p v-if="busy && !users.length" role="status">{{ t('loading') }}</p>
             <p v-else-if="!users.length && !error">{{ t('empty') }}</p>
-            <article v-for="u in users" :key="u.id" class="row">
-              <div class="identity">
-                <strong>{{ u.username }}</strong>
-                <NTag size="small" :type="u.enabled ? 'success' : 'default'">{{ t(u.enabled ? 'active' : 'disabled') }}</NTag>
-                <span v-if="u.id === 1"><ShieldCheck />{{ t('protected') }}</span>
-                <span v-if="u.id === me.id">{{ t('self') }}</span>
-              </div>
-              <div v-if="u.id !== 1 && u.id !== me.id" class="actions">
-                <NButton v-for="item in (['rename','reset', u.enabled ? 'disable' : 'enable','remove'] as const)"
-                  :key="item" :disabled="busy" :type="item === 'remove' ? 'error' : 'default'"
-                  size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
-              </div>
-            </article>
+            <div v-if="users.length" class="data-table-scroll settings-table-scroll" tabindex="0" role="region" :aria-label="t('users')">
+              <table class="data-table users-table">
+                <thead><tr>
+                  <th scope="col">{{ t('username') }}</th>
+                  <th scope="col">{{ t('table.status') }}</th>
+                  <th scope="col">{{ t('table.protection') }}</th>
+                  <th scope="col" class="table-actions">{{ t('table.actions') }}</th>
+                </tr></thead>
+                <tbody>
+                  <tr v-for="u in users" :key="u.id">
+                    <td><strong>{{ u.username }}</strong><small v-if="u.id === me.id" class="user-self">{{ t('self') }}</small></td>
+                    <td><NTag size="small" :type="u.enabled ? 'success' : 'default'">{{ t(u.enabled ? 'active' : 'disabled') }}</NTag></td>
+                    <td><span v-if="u.id === 1" class="user-protection"><ShieldCheck />{{ t('protected') }}</span><span v-else>{{ t('activity.unavailable') }}</span></td>
+                    <td class="table-actions">
+                      <div v-if="u.id !== 1 && u.id !== me.id" class="actions">
+                        <NButton v-for="item in (['rename','reset', u.enabled ? 'disable' : 'enable','remove'] as const)"
+                          :key="item" :disabled="busy" :type="item === 'remove' ? 'error' : 'default'"
+                          size="small" @click="edit(item, u)">{{ t(item) }}</NButton>
+                      </div>
+                      <span v-else>{{ t('activity.unavailable') }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
           <p v-else-if="busy" role="status">{{ t('loading') }}</p>
           <div v-else-if="settingsPage === 'account'" class="account-settings">

@@ -33,6 +33,7 @@ const i18n = createI18n({
       settingsNavigation: 'Settings navigation',
       theme: { dark: 'Switch to dark theme', light: 'Switch to light theme', accent: 'Accent color', emerald: 'Emerald', blue: 'Blue', lavender: 'Lavender', amber: 'Amber', slate: 'Slate', rose: 'Rose' },
       settings: 'Settings',
+      table: { name: 'Name', status: 'Status', protection: 'Protection', actions: 'Actions', environments: 'Environments', expiresUtc: 'Expires (UTC)', ipWhitelist: 'IP Whitelist' },
       users: 'Users',
       account: 'My account',
       create: 'Add user',

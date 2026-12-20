@@ -1,3 +1,4 @@
+import { assertTableColumns } from './table-layout.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -82,6 +83,7 @@ export async function shellTheme(browser, origin, password, lan) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     assert.deepEqual(requests, [], 'Theme change must not fetch business data')
     await snapshot('collections-light')
+    await assertTableColumns(page.locator('.workspace table.data-table'), ['', 'Key', 'Value', 'Remark'], 4)
     const accent = page.getByRole('combobox', { name: 'Accent color' })
     const github = page.getByRole('link', { name: 'GitHub' })
     assert.equal(await github.getAttribute('href'), 'https://github.com/valuetodays/envshelf')
@@ -121,6 +123,9 @@ export async function shellTheme(browser, origin, password, lan) {
     const comparison = page.locator('.compare-table')
     await comparison.locator('tbody tr').first().waitFor()
     assert.equal(await comparison.locator('thead th').count(), 4)
+    const comparisonHeaders = await comparison.locator('thead th').allTextContents()
+    assert.deepEqual(comparisonHeaders.slice(1, -1).sort(), ['browser-collection', 'browser-collection-2'])
+    await assertTableColumns(comparison, comparisonHeaders)
     assert.ok(await comparison.getByText('Missing', { exact: true }).count() > 0)
     await snapshot('comparison-light')
     await button('Switch to dark theme').click()
@@ -198,6 +203,7 @@ export async function shellTheme(browser, origin, password, lan) {
       await diagnostics.getByText('First defined on line 1', { exact: true }).waitFor()
       assert.ok(!(await diagnostics.innerText()).includes('synthetic-two'))
       assert.equal(await button('Apply import').count(), 0)
+      await assertTableColumns(diagnostics.locator('table.data-table'), ['Line', 'Diagnostic', 'Key'])
       await snapshot('import-diagnostics-' + theme)
       await importDialog.locator('select').selectOption('replace_all')
       await area.fill('APP_ENV=synthetic-new\n' + longKey + '=synthetic-added')
@@ -215,6 +221,7 @@ export async function shellTheme(browser, origin, password, lan) {
       assert.ok(await button('Apply import').isEnabled())
       await confirmation.uncheck()
       assert.ok(!(await importDialog.locator('section').innerText()).includes('synthetic-added'))
+      await assertTableColumns(importDialog.locator('.result-scroll table.data-table'), ['Key', 'Action'])
       await measureImport(theme)
       await button('Cancel').click()
       await importDialog.waitFor({ state: 'hidden' })
@@ -234,8 +241,8 @@ export async function shellTheme(browser, origin, password, lan) {
     await button('Settings').click()
     const settingsNav = page.getByRole('navigation', { name: 'Settings navigation' })
     const settingsViews = [
-      { id: 'users', label: 'Users', root: '.users-settings', ready: '.users-settings article', path: '/api/v1/users' },
-      { id: 'tokens', label: 'Access Tokens', root: '.token-management', ready: '.token-management article', path: '/api/v1/tokens' },
+      { id: 'users', label: 'Users', root: '.users-settings', ready: '.users-table tbody tr', path: '/api/v1/users' },
+      { id: 'tokens', label: 'Access Tokens', root: '.token-management', ready: '.tokens-table tbody tr', path: '/api/v1/tokens' },
       { id: 'security', label: 'Security', root: '.security-settings', ready: '.security-settings form', path: '/api/v1/settings/security/ip-whitelist' },
       { id: 'activity', label: 'Activity Log', root: '.activity-log', ready: '.activity-log tbody tr', path: '/api/v1/activity' },
       { id: 'account', label: 'My account', root: '.account-settings', ready: '.account-settings h1', path: '/api/v1/auth/me' },
@@ -267,7 +274,16 @@ export async function shellTheme(browser, origin, password, lan) {
           await page.setViewportSize(viewport)
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           assert.ok(await page.locator('.settings-content').evaluate(el => el.clientWidth > 0 && el.clientHeight > 0))
-          if (viewport.width === 1440 || (viewport.width === 390 && view.id === 'activity')) {
+          if (view.id === 'users') {
+            await assertTableColumns(page.locator('.users-table'), ['Username', 'Status', 'Protection', 'Actions'])
+          }
+          if (view.id === 'tokens') {
+            await assertTableColumns(page.locator('.tokens-table'), ['Name', 'Status', 'Environments', 'Revision', 'Expires (UTC)', 'IP Whitelist', 'Actions'])
+          }
+          if (view.id === 'activity') {
+            await assertTableColumns(page.locator('.activity-log table.data-table'), ['Time (UTC)', 'Actor', 'Action', 'Target', 'Source IP', 'Outcome', 'Details'])
+          }
+          if (viewport.width === 1440 || (viewport.width === 390 && ['activity', 'users', 'tokens'].includes(view.id))) {
             await snapshot('settings-' + view.id + '-' + theme + '-' + viewport.width)
           }
         }
