@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { ProbeError } from './config.mjs'
 
+export const IMPORT_CONTENT = 'PERF_IMPORT_Z=synthetic-中文\nPERF_IMPORT_A=\n'
+
 export function validId(id) {
   return Number.isSafeInteger(id) && id > 0
 }
@@ -16,6 +18,20 @@ function allowedMutation({ method, path, body }) {
   const createVariable = new RegExp('^/api/v1/collections/' + id + '/variables$')
   const bulkDelete = new RegExp('^/api/v1/collections/' + id + '/variables/bulk-delete$')
   const revealVariable = new RegExp('^/api/v1/variables/' + id + '/reveal$')
+  const preview = new RegExp('^/api/v1/collections/' + id + '/import/preview$')
+  const apply = new RegExp('^/api/v1/collections/' + id + '/import/apply$')
+  const exportPath = new RegExp('^/api/v1/collections/' + id + '/export$')
+  if (method === 'GET' && exportPath.test(path)) {
+    return body === null
+  }
+  if (method === 'POST' && preview.test(path)) {
+    return isDeepStrictEqual(body, { mode: 'merge_overwrite', content: IMPORT_CONTENT })
+  }
+  if (method === 'POST' && apply.test(path)) {
+    return typeof body?.previewToken === 'string' && /^espt_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(body.previewToken) &&
+      body.previewToken.length <= 2048 &&
+      isDeepStrictEqual(body, { mode: 'merge_overwrite', content: IMPORT_CONTENT, previewToken: body.previewToken })
+  }
   const key = body?.key
   const remark = body?.remark
   const value = body?.value
@@ -80,10 +96,12 @@ export function assertFixture(config, journalPath) {
 
 // Do not write values or remarks to the journal, even for synthetic fixtures.
 export function journalIntent({ method, path, body }) {
-  const { value, remark, ...metadata } = body
+  const { value, remark, content, previewToken, ...metadata } = body ?? {}
   return { event: 'INTENT', method, path, body: metadata,
     ...(value !== undefined ? { valueProvided: true } : {}),
-    ...(remark !== undefined ? { remarkProvided: true } : {}) }
+    ...(remark !== undefined ? { remarkProvided: true } : {}),
+    ...(content !== undefined ? { contentProvided: true } : {}),
+    ...(previewToken !== undefined ? { previewTokenProvided: true } : {}) }
 }
 
 export async function openJournal(path, runId, origin) {

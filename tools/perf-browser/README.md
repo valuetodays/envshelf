@@ -1,4 +1,4 @@
-# EnvShelf external browser driver — PERF-01.01–04
+# EnvShelf external browser driver — PERF-01.01–05
 
 This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
@@ -72,7 +72,13 @@ This increment deliberately exposes **no deployed-workspace CLI**: the programma
 
 Within the single newly created and verified environment, the browser creates two synthetic variables (including an empty value and a Unicode multiline value), searches for keys and no matches, changes metadata and value, verifies reveal/hide behavior, copies the key and edited value, and deletes each variable using the normal confirmation UI. Exact variable IDs, parent IDs, selected UI state and request method/path/body are checked; revealed values are compared in memory without logging them. Copy uses the disposable browser's real clipboard, verifies exact synthetic content and clears it before and after each copy; this fixture must not run on a person's active desktop/clipboard. Only a single tracked variable ID may be deleted at a time; cleanup still requires empty environments and projects.
 
-The journal never contains variable values or remarks, only synthetic keys, IDs, operation types and presence flags. Any ambiguous action stops the run and retains the journal. Existing unrelated fixture variables are checked for unchanged metadata and decrypted value. No import/export, comparison, Token operations, repeat workload or deployed mutation CLI is added here.
+The journal never contains variable values or remarks, only synthetic keys, IDs, operation types and presence flags. Any ambiguous action stops the run and retains the journal. Existing unrelated fixture variables are checked for unchanged metadata and decrypted value. No comparison, Token operations, repeat workload or deployed mutation CLI is added here.
+
+## Dotenv transfer fixture (PERF-01.05)
+
+Within the newly created empty environment, the fixture previews a fixed two-key synthetic dotenv pasted into the editor and cancels without applying. It uploads the same UTF-8 file from an in-memory buffer, verifies the exact add-only preview counts, key actions, revision and collection ID, and commits with the exact preview token. The post-commit UI-generated variable list must contain exactly the two expected keys with newly validated IDs before the run claims ownership. Import content and preview tokens never enter the journal or report. No Replace All or arbitrary input is permitted.
+
+Download and Copy all operate only on this owned environment after explicit UI confirmation. Verify exact canonical UTF-8/LF bytes both from the response and the actual browser download; verify clipboard content (allow platform CRLF normalization only) and clear it. Delete the downloaded file, individually delete the two reconciled variables, and verify the environment is empty. Browser downloads are enabled only in the disposable workspace fixture; closing the browser context also removes its downloads. On ambiguous commit or ownership mismatch stop and retain the journal for reconciliation, never delete by guessed ID or retry. This scenario is a correctness fixture, not a performance measurement.
 
 ## Verification
 

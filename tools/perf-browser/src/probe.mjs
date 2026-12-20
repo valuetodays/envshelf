@@ -36,7 +36,7 @@ export async function probe(config, { launch = options => chromium.launch(option
   try {
     browser = await launch({ headless: config.headless, channel: config.channel, timeout: config.timeoutMs })
     code = 'BROWSER_CONTEXT_FAILED'
-    context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false })
+    context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
     await context.route('**/*', async route => {
       const request = route.request()
       if (session && !blocked && !pageFault && !authAttempts.has(permitted) && (sessionRequest(request.url(), request.method(), config.origin, permitted) ||
@@ -61,7 +61,8 @@ export async function probe(config, { launch = options => chromium.launch(option
         }
         return
       }
-      if (!allowedRequest(request.url(), request.method(), config.origin)) {
+      if ((workspaceJournal && /^\/api\/v1\/collections\/[^/]+\/export\/?$/.test(new URL(request.url()).pathname)) ||
+          !allowedRequest(request.url(), request.method(), config.origin)) {
         blocked = true
         await route.abort('blockedbyclient')
         return

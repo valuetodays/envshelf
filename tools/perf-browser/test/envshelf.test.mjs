@@ -129,19 +129,29 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(records.at(-1).event, 'COMPLETE')
     const intents = records.filter(event => event.event === 'INTENT')
     const committed = records.filter(event => event.event === 'COMMITTED')
-    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 10)
-    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 10)
-    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 11)
-    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 11)
+    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 13)
+    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 13)
+    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 13)
+    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 13)
     const variableActions = workspaceEvents.filter(event => event.event === 'ACTION' && event.action.includes('variable'))
     assert.deepEqual(variableActions.map(event => event.action), [
       'create_variable', 'create_variable', 'search_variable', 'reveal_variable', 'hide_variable',
       'edit_variable_metadata', 'reveal_variable', 'hide_variable', 'edit_variable_value',
-      'reveal_variable', 'hide_variable', 'copy_variable_key', 'copy_variable_value', 'delete_variable', 'delete_variable',
+      'reveal_variable', 'hide_variable', 'copy_variable_key', 'copy_variable_value', 'delete_variable', 'delete_variable', 'delete_imported_variable', 'delete_imported_variable',
     ])
     assert.ok(variableActions.every(event => event.status === 'PASS'))
+    const transferActions = workspaceEvents.filter(event => event.event === 'ACTION' &&
+      ['preview_import_paste_cancel', 'preview_import_file', 'apply_import_file', 'download_dotenv', 'copy_dotenv'].includes(event.action))
+    assert.deepEqual(transferActions.map(event => event.action), [
+      'preview_import_paste_cancel', 'preview_import_file', 'apply_import_file', 'download_dotenv', 'copy_dotenv',
+    ])
+    assert.ok(transferActions.every(event => event.status === 'PASS'))
+    const imported = records.filter(event => event.event === 'IMPORTED_VARIABLES')
+    assert.equal(imported.length, 1)
+    assert.deepEqual(imported[0].objects.map(item => item.key), ['PERF_IMPORT_A', 'PERF_IMPORT_Z'])
+    assert.equal(new Set(imported[0].objects.map(item => item.id)).size, 2)
     const evidence = JSON.stringify({ records, workspaceEvents })
-    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', env.ENVSHELF_PASSWORD]) {
+    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', 'synthetic-中文', 'espt_', env.ENVSHELF_PASSWORD]) {
       assert.ok(!evidence.includes(secret), 'plaintext found in evidence')
     }
     assert.deepEqual(await fixtureApi('folders'), baseline)
