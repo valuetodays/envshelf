@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Ownership, workspaceRequest, assertFixture, openJournal, journalIntent, IMPORT_CONTENT } from '../src/ownership.mjs'
 
+import { expectedComparison } from '../src/comparison.mjs'
+
 const origin = 'http://127.0.0.1:8080'
 const expected = { method: 'DELETE', path: '/api/v1/folders/7', body: { collectionCount: 0, variableCount: 0 } }
 function request(path = expected.path, method = expected.method, body = expected.body, base = origin) {
@@ -123,4 +125,30 @@ test('dotenv permits are exact, bounded and redacted', () => {
   assert.ok(workspaceRequest(request(download.path, 'GET', null), origin, download))
   assert.ok(!workspaceRequest(request(download.path + '?other=1', 'GET', null), origin, download))
   assert.ok(!workspaceRequest(request('/api/v1/collections/11/export', 'GET', null), origin, download))
+})
+
+test('comparison permits exactly two distinct IDs and exact ordered request', () => {
+  const compare = { method: 'POST', path: '/api/v1/folders/7/compare', body: { ids: [10, 11] } }
+  assert.ok(workspaceRequest(request(compare.path, 'POST', compare.body), origin, compare))
+  for (const ids of [[11, 10], [10, 12], [10, 10], [10], [10, 11, 12]]) {
+    assert.ok(!workspaceRequest(request(compare.path, 'POST', { ids }), origin, compare))
+  }
+  for (const ids of [[0, 11], [10, 10], [10], [10, 11, 12]]) {
+    const invalid = { ...compare, body: { ids } }
+    assert.ok(!workspaceRequest(request(invalid.path, 'POST', invalid.body), origin, invalid))
+  }
+  assert.ok(!workspaceRequest(request('/api/v1/folders/8/compare', 'POST', compare.body), origin, compare))
+})
+
+test('expected comparisons distinguish missing, empty, equal and unequal values without plaintext', () => {
+  const entry = (id, value) => ({ item: { id }, value })
+  const left = new Map([['B', entry(1, 'synthetic-a')], ['A', entry(2, '')], ['D', entry(3, '')], ['C', entry(4, 'same')]])
+  const right = new Map([['B', entry(5, 'synthetic-b')], ['A', entry(6, '')], ['C', entry(7, 'same')], ['E', entry(8, 'right')]])
+  assert.deepEqual(expectedComparison(left, right), [
+    { key: 'A', ids: [2, 6], missing: false, different: false },
+    { key: 'B', ids: [1, 5], missing: false, different: true },
+    { key: 'C', ids: [4, 7], missing: false, different: false },
+    { key: 'D', ids: [3, 0], missing: true, different: false },
+    { key: 'E', ids: [0, 8], missing: true, different: false },
+  ])
 })

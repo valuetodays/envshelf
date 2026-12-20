@@ -129,10 +129,10 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(records.at(-1).event, 'COMPLETE')
     const intents = records.filter(event => event.event === 'INTENT')
     const committed = records.filter(event => event.event === 'COMMITTED')
-    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 13)
-    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 13)
-    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 13)
-    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 13)
+    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 15)
+    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 15)
+    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 31)
+    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 31)
     const variableActions = workspaceEvents.filter(event => event.event === 'ACTION' && event.action.includes('variable'))
     assert.deepEqual(variableActions.map(event => event.action), [
       'create_variable', 'create_variable', 'search_variable', 'reveal_variable', 'hide_variable',
@@ -150,8 +150,17 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(imported.length, 1)
     assert.deepEqual(imported[0].objects.map(item => item.key), ['PERF_IMPORT_A', 'PERF_IMPORT_Z'])
     assert.equal(new Set(imported[0].objects.map(item => item.id)).size, 2)
+    const comparisonActions = workspaceEvents.filter(event => event.event === 'ACTION' &&
+      ['create_compare_entry', 'compare_environments', 'filter_comparison', 'refresh_comparison',
+        'reveal_comparison', 'hide_comparison', 'delete_compare_entry'].includes(event.action))
+    assert.deepEqual(comparisonActions.map(event => event.action), [
+      ...Array(8).fill('create_compare_entry'), 'compare_environments', 'filter_comparison', 'refresh_comparison',
+      'reveal_comparison', 'reveal_comparison', 'hide_comparison', ...Array(8).fill('delete_compare_entry'),
+    ])
+    assert.ok(comparisonActions.every(event => event.status === 'PASS'))
+    assert.equal(committed.filter(event => event.path.endsWith('/compare')).length, 2)
     const evidence = JSON.stringify({ records, workspaceEvents })
-    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', 'synthetic-中文', 'espt_', env.ENVSHELF_PASSWORD]) {
+    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', 'synthetic-中文', 'espt_', 'compare-left-synthetic', 'compare-right-synthetic', 'compare-left-only-synthetic', 'compare-right-only-synthetic', 'compare-equal-synthetic', env.ENVSHELF_PASSWORD]) {
       assert.ok(!evidence.includes(secret), 'plaintext found in evidence')
     }
     assert.deepEqual(await fixtureApi('folders'), baseline)

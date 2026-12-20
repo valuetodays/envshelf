@@ -12,6 +12,11 @@ export function validId(id) {
 function allowedMutation({ method, path, body }) {
   const id = '[1-9][0-9]*'
   const folder = new RegExp('^/api/v1/folders/' + id + '$')
+  const compare = new RegExp('^/api/v1/folders/' + id + '/compare$')
+  if (method === 'POST' && compare.test(path)) {
+    return Array.isArray(body?.ids) && body.ids.length === 2 && body.ids.every(validId) &&
+      body.ids[0] !== body.ids[1] && isDeepStrictEqual(body, { ids: body.ids })
+  }
   const collection = new RegExp('^/api/v1/collections/' + id + '$')
   const nested = new RegExp('^/api/v1/folders/' + id + '/collections$')
   const variable = new RegExp('^/api/v1/variables/' + id + '$')
