@@ -315,6 +315,13 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       assert.ok(uid > 0, 'non-root hosted driver test required')
       const example = fileURLToPath(new URL('../pilot.example.json', import.meta.url))
       const driverImage = (await readFile(driverIidfile, 'utf8')).trim()
+      const driverEnvFile = join(dir, 'driver.env')
+      await writeFile(driverEnvFile, [
+        'ENVSHELF_PERF_TARGET=' + target,
+        'ENVSHELF_PERF_CONFIRM_TEST_TARGET=' + target,
+        'ENVSHELF_PERF_USERNAME=' + env.ENVSHELF_USERNAME,
+        'ENVSHELF_PERF_PASSWORD=' + env.ENVSHELF_PASSWORD,
+      ].join('\n') + '\n', { mode: 0o600 })
       // Host networking is CI-only because its disposable fixture listens on loopback.
       // Only the plan and a fresh report directory are mounted; never the server data.
       const created = await dockerCommand(['create', '--cidfile', driverCidfile, '--init', '--network', 'host',
@@ -322,8 +329,7 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
         '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m', '--shm-size', '256m',
         '--mount', 'type=bind,src=' + example + ',dst=/config/pilot.json,readonly',
         '--mount', 'type=bind,src=' + output + ',dst=/reports',
-        '--env', 'ENVSHELF_PERF_USERNAME', '--env', 'ENVSHELF_PERF_PASSWORD',
-        driverImage, '--target', target, '--confirm-test-target', target,
+        '--env-file', driverEnvFile, driverImage,
         '--plan', '/config/pilot.json', '--journal-dir', '/reports/run'], pilotEnv)
       const driverId = created.stdout.trim()
       assert.match(driverId, /^[a-f0-9]{64}$/)

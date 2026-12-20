@@ -36,6 +36,23 @@ test('deployment requires matching explicit test origin and does not weaken fixt
     { ...env, ENVSHELF_PERF_TARGET: 'http://test.example.com' }), { code: 'HTTP_CREDENTIALS_REQUIRE_OPT_IN' })
 })
 
+test('deployment accepts target and explicit confirmation from environment only; conflicts fail closed', () => {
+  const configured = { ...env, ENVSHELF_PERF_CONFIRM_TEST_TARGET: env.ENVSHELF_PERF_TARGET }
+  const { config, grant } = deploymentArgs(args, configured)
+  assert.equal(config.origin, env.ENVSHELF_PERF_TARGET)
+  assert.doesNotThrow(() => assertDeployment(config, 'journal', grant))
+  assert.doesNotThrow(() => deploymentArgs([...args, ...confirmation], configured))
+  for (const value of ['', 'https://other.example.com', 'https://test.example.com/']) {
+    assert.throws(() => deploymentArgs(args, { ...configured, ENVSHELF_PERF_CONFIRM_TEST_TARGET: value }),
+      { code: 'TEST_TARGET_CONFIRMATION_REQUIRED' })
+  }
+  assert.throws(() => deploymentArgs([...args, '--target', 'https://other.example.com'], configured),
+    { code: 'TEST_TARGET_CONFIRMATION_REQUIRED' })
+  assert.throws(() => deploymentArgs([...args, '--target', 'https://other.example.com',
+    '--confirm-test-target', 'https://other.example.com'], configured),
+    { code: 'TEST_TARGET_CONFIRMATION_REQUIRED' })
+})
+
 test('deployment validates bounded plan before evidence creation; cancellation never opens network', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'envshelf-deploy-'))
   try {

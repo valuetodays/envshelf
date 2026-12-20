@@ -29,7 +29,12 @@ export function deploymentArgs(args, env) {
   if (!inputs.planPath || !inputs.journalDir) {
     throw new ProbeError('WORKLOAD_PLAN_AND_JOURNAL_REQUIRED')
   }
-  const grant = authorizeDeployment(config, inputs.confirmation)
+  const envConfirmation = env.ENVSHELF_PERF_CONFIRM_TEST_TARGET
+  if (inputs.confirmation !== undefined && envConfirmation !== undefined &&
+      inputs.confirmation !== envConfirmation) {
+    throw new ProbeError('TEST_TARGET_CONFIRMATION_REQUIRED')
+  }
+  const grant = authorizeDeployment(config, inputs.confirmation ?? envConfirmation)
   return { config, grant, planPath: inputs.planPath, journalDir: inputs.journalDir }
 }
 
