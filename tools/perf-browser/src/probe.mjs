@@ -5,6 +5,7 @@ import { ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
 import { assertFixture, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
+import { scenarioPlan, actionPacer } from './scenario.mjs'
 
 export function allowedRequest(url, method, origin) {
   try {
@@ -14,7 +15,11 @@ export function allowedRequest(url, method, origin) {
   }
 }
 
-export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal } = {}) {
+export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario } = {}) {
+  if (scenario !== undefined && workspaceJournal === undefined) {
+    throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+  const plan = scenarioPlan(scenario)
   if (workspaceJournal !== undefined) {
     assertFixture(config, workspaceJournal)
     if (!session) {
@@ -25,6 +30,11 @@ export async function probe(config, { launch = options => chromium.launch(option
   const startedAt = new Date().toISOString()
   const started = performance.now()
   emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: workspaceJournal ? 'workspace_fixture' : session ? 'session' : 'probe' })
+  if (workspaceJournal !== undefined) {
+    emit({ event: 'SCENARIO_PLAN', runId, ...plan })
+  }
+  const beforeAction = actionPacer(plan.paceMs)
+  let actionIndex = 0
   let browser
   let context
   let status = 'FAIL'
@@ -101,7 +111,9 @@ export async function probe(config, { launch = options => chromium.launch(option
     if (session) {
       const controls = {
         permit: action => { permitted = action },
-        record: event => emit({ ...event, runId }),
+        beforeAction,
+        record: event => emit({ ...event, runId,
+          ...(event.event === 'ACTION' ? { actionIndex: ++actionIndex } : {}) }),
         verifySafe: () => {
           if (blocked || pageFault) {
             throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
@@ -112,7 +124,7 @@ export async function probe(config, { launch = options => chromium.launch(option
         ...controls,
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
-          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal })
+          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan })
         } : undefined,
       })
     }

@@ -5,8 +5,9 @@ import { runVariables } from './variables.mjs'
 import { runTransfer } from './transfer.mjs'
 import { runComparison } from './comparison.mjs'
 import { runTokenActivity } from './token-activity.mjs'
+import { executeScenario } from './scenario.mjs'
 
-export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath }) {
+export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction }) {
   const ownership = new Ownership()
   const journal = await openJournal(journalPath, runId, config.origin)
   const root = page.locator('.workspace')
@@ -57,7 +58,9 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     safe()
   }
 
+  let currentStage = {}
   async function action(name, task) {
+    await beforeAction()
     const start = performance.now()
     const startedAt = new Date().toISOString()
     let code = 'WORKSPACE_ACTION_FAILED'
@@ -73,7 +76,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
       throw new ProbeError(code)
     } finally {
       permit(null)
-      record({ event: 'ACTION', action: name, startedAt, endedAt: new Date().toISOString(),
+      record({ event: 'ACTION', ...currentStage, action: name, startedAt, endedAt: new Date().toISOString(),
         elapsedMs: Math.round(performance.now() - start), status: code === 'OK' ? 'PASS' : 'FAIL', code })
     }
   }
@@ -231,6 +234,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
   }
 
   try {
+    await journal.write({ event: 'SCENARIO_PLAN', ...plan })
     const a = await createProject(nameA)
     const b = await createProject(nameB)
     await switchProject(a)
@@ -239,10 +243,27 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     const test = await createEnvironment(a, 'test', dev)
     await switchEnvironment(a, dev)
     await renameEnvironment(a, dev, 'dev-renamed')
-    await runVariables(page, config, a, dev, { ownership, selected, action, mutate, check, safe })
-    await runTransfer(page, config, a, dev, { ownership, selected, action, mutate, check, safe, permit, journal })
-    await runComparison(page, config, a, dev, test, { ownership, selected, action, mutate, check, safe, switchEnvironment })
-    await runTokenActivity(page, config, a, dev, { ownership, selected, action, mutate, check, safe, runId })
+    const controls = { ownership, selected, action, mutate, check, safe, permit, journal, switchEnvironment, runId }
+    const stage = task => async () => {
+      await ready()
+      await selected(a, dev)
+      ownership.emptyEnvironment(dev, a)
+      ownership.emptyEnvironment(test, a)
+      await task()
+      await ready()
+      await selected(a, dev)
+      ownership.emptyEnvironment(dev, a)
+      ownership.emptyEnvironment(test, a)
+    }
+    await executeScenario(plan, {
+      variables: stage(() => runVariables(page, config, a, dev, controls)),
+      transfer: stage(() => runTransfer(page, config, a, dev, controls)),
+      comparison: stage(() => runComparison(page, config, a, dev, test, controls)),
+      token_activity: stage(() => runTokenActivity(page, config, a, dev, controls)),
+    }, event => {
+      currentStage = event.event === 'STAGE_START' ? { stage: event.stage, stageIndex: event.stageIndex } : {}
+      record(event)
+    })
     await ready()
     await selected(a, dev)
     await deleteEnvironment(a, dev)

@@ -37,13 +37,14 @@ async function responseFor(page, config, action, trigger) {
   }
 }
 
-export async function runSession(page, config, { permit, record, verifySafe, work }) {
+export async function runSession(page, config, { permit, record, verifySafe, work, beforeAction = async () => {} }) {
   const visible = { state: 'visible', timeout: config.timeoutMs }
   const identity = page.getByTestId('signed-in-user')
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
 
   async function action(name, fallback, task) {
+    await beforeAction()
     const start = performance.now()
     const startedAt = new Date().toISOString()
     let code = fallback
