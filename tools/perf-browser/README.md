@@ -157,13 +157,13 @@ The deployment pilot command below uses the same report format. Resource measure
 
 Run this on a separate Windows or Linux driver machine with Node/npm and Google Chrome installed. Use a fresh, dedicated EnvShelf **test** instance, never a shared or production instance. The operator must authorize the exact test target, not just an account: all EnvShelf users have equal privileges. Use HTTPS, or an explicitly opted-in HTTP test network. The command does not change the server binary or install instrumentation.
 
-From `tools/perf-browser`, install with `npm ci`. Copy `pilot.example.json` and edit numeric bounds or stage counts if desired. Set private environment variables `ENVSHELF_PERF_USERNAME` and `ENVSHELF_PERF_PASSWORD`; alternatively use a private, Git-ignored `.env` as in the session instructions. Do not pass credentials as CLI arguments. Then run:
+From `tools/perf-browser`, install with `npm ci`. Copy `pilot.example.json` and edit numeric bounds or stage counts if desired. Copy `.env.example` to a private, Git-ignored `.env.perf` and configure the target, explicit confirmation, username and password. Do not pass credentials as CLI arguments. Then run:
 
 ```sh
-node --env-file=.env src/deployment-cli.mjs --target https://test.example.com --confirm-test-target https://test.example.com --channel chrome --plan pilot.example.json --journal-dir run-001
+node --env-file=.env.perf src/deployment-cli.mjs --channel chrome --plan pilot.example.json --journal-dir run-001
 ```
 
-With credentials already injected into the process environment, use `npm run workload -- --target https://test.example.com --confirm-test-target https://test.example.com --channel chrome --plan pilot.example.json --journal-dir run-001`. Replace both example origins; the confirmation must exactly equal the parsed origin (no trailing slash). The target can also come from `ENVSHELF_PERF_TARGET`. For non-loopback HTTP, `ENVSHELF_PERF_ALLOW_HTTP=true` is an additional explicit opt-in; TLS verification is never disabled.
+With all four variables injected into the process environment, use `npm run workload -- --channel chrome --plan pilot.example.json --journal-dir run-001`. The target comes from `ENVSHELF_PERF_TARGET` and explicit confirmation from `ENVSHELF_PERF_CONFIRM_TEST_TARGET`; the confirmation must exactly equal the parsed origin (no trailing slash). The existing `--target` and `--confirm-test-target` flags remain supported; a CLI confirmation conflicting with an environment confirmation is rejected. For non-loopback HTTP, `ENVSHELF_PERF_ALLOW_HTTP=true` is an additional explicit opt-in; TLS verification is never disabled.
 
 The sample runs one full synthetic cycle with all four stages, a 250-ms minimum action interval, five seconds of idle observation before and after, and a 120-second admission window. Existing finite bounds and clipboard restrictions are unchanged. The duration limits new admissions, not the elapsed time of a draining cycle. Run on a dedicated inactive browser host; do not run multiple harnesses against a single test instance or concurrently use its clipboard. Ctrl+C requests admission stop and graceful drain; forced termination or an ambiguous commit can leave run-owned objects/sessions. Retain journals and reconcile explicitly before another run; never delete by prefix or retry automatically.
 
@@ -183,9 +183,11 @@ docker build -t envshelf-perf:local .
 mkdir -p ../../local-reports/perf-browser && chmod 700 ../../local-reports/perf-browser
 ```
 
-Create a private `.env` in this directory (`chmod 600 .env`), using Docker env-file syntax with literal, unquoted values. The file is ignored by Git and excluded from the Docker build context. Use credentials of the dedicated test instance, not the EnvShelf master key.
+Copy `.env.example` to a private `.env.perf` in this directory (`chmod 600 .env.perf`), using Docker env-file syntax with literal, unquoted values. The file is ignored by Git and excluded from the Docker build context. Use credentials of the dedicated test instance, not the EnvShelf master key.
 
 ```dotenv
+ENVSHELF_PERF_TARGET=https://test.example.com
+ENVSHELF_PERF_CONFIRM_TEST_TARGET=https://test.example.com
 ENVSHELF_PERF_USERNAME=your_test_username
 ENVSHELF_PERF_PASSWORD=your_test_password
 ```
@@ -196,11 +198,10 @@ Replace the example domain with the explicitly authorized dedicated test instanc
 docker run --rm -it --init --user "$(id -u):$(id -g)" \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp:rw,nosuid,nodev,size=512m --shm-size=256m \
-  --env-file .env \
+  --env-file .env.perf \
   --mount "type=bind,src=$PWD/pilot.example.json,dst=/config/pilot.json,readonly" \
   --mount "type=bind,src=$(realpath ../../local-reports/perf-browser),dst=/reports" \
-  envshelf-perf:local --target https://test.example.com \
-  --confirm-test-target https://test.example.com \
+  envshelf-perf:local \
   --plan /config/pilot.json --journal-dir /reports/run-001
 ```
 
