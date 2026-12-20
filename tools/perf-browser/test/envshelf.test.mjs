@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
-import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ async function dockerCommand(args, env) {
   }
 }
 
-test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 720000 }, async () => {
+test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 840000 }, async () => {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -48,7 +48,7 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       ENVSHELF_LISTEN_ADDR: address,
       ENVSHELF_ORIGIN: target,
       ENVSHELF_USERNAME: 'synthetic-perf',
-      ENVSHELF_PASSWORD: 'Aa1' + randomBytes(18).toString('hex'),
+      ENVSHELF_PASSWORD: 'Aa1$PERF_TEST_LITERAL#' + randomBytes(18).toString('hex'),
     })
     let failed = false
     if (image) {
@@ -349,6 +349,49 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
       assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
       assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+
+      // Independently exercise the checked-in Compose entry point in a private
+      // project directory. Reuse the exact driver image built above; only the
+      // disposable CI loopback target needs host networking.
+      const composeRoot = join(dir, 'compose')
+      const composeDir = join(composeRoot, 'tools', 'perf-browser')
+      const composeOutput = join(composeRoot, 'local-reports', 'perf-browser')
+      await mkdir(composeDir, { recursive: true, mode: 0o700 })
+      await mkdir(composeOutput, { recursive: true, mode: 0o700 })
+      const composeFile = join(composeDir, 'docker-compose.yml')
+      const overrideFile = join(composeDir, 'ci.override.yml')
+      await copyFile(fileURLToPath(new URL('../docker-compose.yml', import.meta.url)), composeFile)
+      await copyFile(driverEnvFile, join(composeDir, '.env.perf'))
+      // The full example already ran above; run a bounded comparison cycle
+      // through Compose to verify the distinct configuration and launch path.
+      await copyFile(pilotPlan, join(composeDir, 'pilot.example.json'))
+      await writeFile(overrideFile, 'services:\n  envshelf-perf:\n    image: ' + driverTag +
+        '\n    network_mode: host\n', { mode: 0o600 })
+      const project = 'envshelf-perf-ci-' + randomBytes(12).toString('hex')
+      const composeArgs = ['compose', '--project-name', project, '-f', composeFile, '-f', overrideFile]
+      const composeEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+        !/^(COMPOSE_|PERF_|ENVSHELF_)/i.test(name))),
+        PERF_UID: String(uid), PERF_GID: String(gid), PERF_RUN_ID: 'compose-run' }
+      try {
+        await dockerCommand([...composeArgs, 'config', '--quiet'], composeEnv)
+        const composeRun = await promisify(execFile)('docker',
+          [...composeArgs, 'run', '--rm', '--no-build', '--no-deps', '-T', 'envshelf-perf'],
+          { env: composeEnv, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
+        const composeReport = JSON.parse(await readFile(join(composeOutput, 'compose-run', 'report.json'), 'utf8'))
+        assert.equal(composeReport.status, 'PASS')
+        assert.equal(composeReport.cleanup.COMPLETE, 1)
+        assert.equal(composeReport.byAction.compare_environments.total, 1)
+        assert.ok(!composeRun.stdout.includes(env.ENVSHELF_PASSWORD) &&
+          !composeRun.stdout.includes(env.ENVSHELF_USERNAME))
+        assert.deepEqual(await fixtureApi('folders'), baseline)
+        assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+        assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+        assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+        assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+      } finally {
+        // Only the unique disposable Compose project is eligible for cleanup.
+        await dockerCommand([...composeArgs, 'down', '--remove-orphans'], composeEnv)
+      }
     }
     await fixtureApi('auth/logout', 'POST')
 
