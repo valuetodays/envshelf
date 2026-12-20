@@ -1,3 +1,4 @@
+import { assertSettingsTable } from './table-layout.mjs'
 import assert from 'node:assert/strict'
 
 export async function accessTokens(page, lan, loginOwner) {
@@ -136,7 +137,7 @@ export async function accessTokens(page, lan, loginOwner) {
   assert.ok(!(await page.content()).includes(secret))
 
   await section.locator('.token-toolbar select').selectOption('active')
-  const row = section.locator('article').filter({ hasText: 'browser-token' })
+  const row = section.locator('.tokens-table tbody tr').filter({ hasText: 'browser-token' })
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByText('ID', { exact: true }).waitFor()
@@ -257,7 +258,7 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
   await section.locator('.token-toolbar select').selectOption('revoked')
-  const revokedRow = section.locator('article').filter({ hasText: 'revoked-renamed' })
+  const revokedRow = section.locator('.tokens-table tbody tr').filter({ hasText: 'revoked-renamed' })
   await revokedRow.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByText('Revoked', { exact: true }).waitFor()
@@ -293,7 +294,7 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByRole('button', { name: 'I saved it', exact: true }).click()
   await page.waitForTimeout(16000)
   await section.locator('.token-toolbar select').selectOption('expired')
-  const expiredRow = section.locator('article').filter({ hasText: 'browser-expired' })
+  const expiredRow = section.locator('.tokens-table tbody tr').filter({ hasText: 'browser-expired' })
   await expiredRow.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByText('Expired', { exact: true }).waitFor()
@@ -322,11 +323,11 @@ export async function accessTokens(page, lan, loginOwner) {
       const batchSize = Math.min(10, 101 - offset)
       const batch = await Promise.all(Array.from({ length: batchSize }, async (_, index) => {
         const tokenIndex = offset + index
-        const name = 'pagination-' + String(tokenIndex).padStart(3, '0')
+        const name = 'pagination-' + String(tokenIndex).padStart(3, '0') + (tokenIndex === 1 ? '-long-name-' + 'X'.repeat(100) : '')
         const response = await fetch('/api/v1/tokens', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, expiresAt: null, collectionIds: [] }),
+          body: JSON.stringify({ name, expiresAt: tokenIndex === 1 ? new Date(Date.now() + 86400000).toISOString() : null, collectionIds: [] }),
         })
         await response.arrayBuffer()
         return response.status
@@ -341,11 +342,15 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
   await section.locator('.token-pagination').getByRole('button', { name: 'Next', exact: true }).click()
   await section.locator('.token-pagination').getByText('Page 2', { exact: true }).waitFor()
-  assert.equal(await section.locator('article').count(), 1)
-  await section.locator('article').filter({ hasText: 'pagination-100' }).waitFor()
+  assert.equal(await section.locator('.tokens-table tbody tr').count(), 1)
+  await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-100' }).waitFor()
   await section.locator('.token-pagination').getByRole('button', { name: 'Previous', exact: true }).click()
   await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
-  await section.locator('article').filter({ hasText: 'pagination-000' }).waitFor()
+  await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).waitFor()
+  await assertSettingsTable(section.locator('.tokens-table'), ['Name', 'Status', 'Environments', 'Revision', 'Expires (UTC)', 'IP Whitelist', 'Actions'], page, 2)
+  const datedRow = section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-001-long-name' })
+  assert.match(await datedRow.locator('.table-time').innerText(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  assert.equal(await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).locator('.table-time').innerText(), 'Never')
 
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   dialog = page.getByRole('dialog')

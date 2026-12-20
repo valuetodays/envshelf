@@ -33,3 +33,7 @@ PR #21 and #23 are merged; latest main CI [50277092466](https://github.com/value
 ## Second trial acceptance (2026-12-18)
 
 PR #24 merged; post-merge [main CI 50298996367](https://github.com/valuetodays/envshelf/actions/runs/50298996367) passed 4/4. Owner explicitly accepted UI-003–UI-019 as a batch. [Formal trial acceptance record](../testing/phase-06-trial-polish-acceptance.md). Earlier pending statements about this batch are superseded; AC06 evidence consolidation and deferred AC04 remain open.
+
+## 2026-12-20 — Table consistency (UI-020)
+
+Owner confirmed Access Token functionality and approved fixing Users and Access Tokens column alignment and sharing table styles with the other five existing tables. See [UI-020 scope and evidence](ui-020-table-layout-consistency.md). No functional changes, new image or broader acceptance closure.

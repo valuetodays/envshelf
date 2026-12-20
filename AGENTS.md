@@ -29,6 +29,8 @@ P04.01–P04.07 are formally accepted. P04.07 formally accepted on 2026-12-17: I
 
 ## Current execution gate
 
+**Scoped exception (2026-12-20):** Owner accepted Access Token functionality in the deployed trial and approved [UI-020 table layout consistency](docs/tasks/ui-020-table-layout-consistency.md). Only front-end templates, styling, translation labels, and browser tests; preserve business behavior, security, API, schema and dependencies. No tag, Phase 07 execution or broad acceptance closure.
+
 **Scoped exception (2026-12-20):** [SEC-003 bcrypt password hashing](docs/tasks/sec-003-bcrypt-password-hashing.md). Owner authorized a narrow password-hashing change for the internal-tool trial: bcrypt cost 12, at least 12 Unicode code points and at most 72 UTF-8 bytes, no Argon2id historical-account compatibility or migration, no new config or dependency. Keep the existing value encryption, master key, token/session hashes, rate limits and all other security and data contracts. Use a separate fresh data directory for testing; never delete existing data. Full CI and owner RSS observation required; no tag or acceptance closure.
 
 **Scoped exception (2026-12-19):** Owner authorized [SEC-002 configurable real IP header](docs/tasks/sec-002-real-ip-header.md). Preserve default and legacy strict behavior; explicit header-only mode trusts deployment boundary, validates IPs and warns once. Existing global/token/metrics IP restrictions use the same resolver; direct headerless probes remain supported in header-only mode. No new tag, Phase 07 execution or acceptance closure.

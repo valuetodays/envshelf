@@ -514,8 +514,8 @@ function revealAll() {
         </div>
         <p v-if="comparison && !visibleComparison.length">{{ t('ws.noMatch') }}</p>
         <div v-if="visibleComparison.length" class="scroll comparison-scroll">
-          <table class="compare-table" :style="{ minWidth: (320 + compareEnvironments.length * 160) + 'px' }">
-            <thead><tr><th>{{ t('ws.key') }}</th><th v-for="c in compareEnvironments" :key="c.id">{{ c.name }}</th><th>{{ t('ws.difference') }}</th></tr></thead>
+          <table class="data-table compare-table" :style="{ minWidth: (320 + compareEnvironments.length * 160) + 'px' }">
+            <thead><tr><th scope="col">{{ t('ws.key') }}</th><th scope="col" v-for="c in compareEnvironments" :key="c.id">{{ c.name }}</th><th scope="col">{{ t('ws.difference') }}</th></tr></thead>
             <tbody>
               <tr v-for="r in visibleComparison" :key="r.key">
                 <td><code>{{ r.key }}</code></td>
@@ -580,12 +580,12 @@ function revealAll() {
         </div>
         <p v-if="!visible.length" class="tools">{{ t(rows.length ? 'ws.noMatch' : 'ws.empty') }}</p>
         <div v-else class="scroll">
-          <table>
+          <table class="data-table">
             <thead><tr>
-              <th><input type="checkbox" :aria-label="t('ws.select')" :checked="selected.length === visible.length"
+              <th scope="col"><input type="checkbox" :aria-label="t('ws.select')" :checked="selected.length === visible.length"
                 :indeterminate="selected.length > 0 && selected.length < visible.length"
                 @change="selected = selected.length === visible.length ? [] : visible.map(v => v.id)" /></th>
-              <th>{{ t('ws.key') }}</th><th>{{ t('ws.value') }}</th><th>{{ t('ws.remark') }}</th>
+              <th scope="col">{{ t('ws.key') }}</th><th scope="col">{{ t('ws.value') }}</th><th scope="col">{{ t('ws.remark') }}</th>
             </tr></thead>
             <tbody>
               <tr v-for="v in visible" :key="v.id">
@@ -724,9 +724,9 @@ button.icon-action:not(.n-button) { width: 28px; height: 28px; padding: 0; flex:
 .row input { flex: 1 1 160px; }
 .scroll { overflow: auto; margin-top: 10px; max-height: max(180px, calc(100dvh - 280px)); }
 .full-value { margin: 0; padding: 8px; max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); }
-table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; table-layout: fixed; }
-th, td { height: 36px; padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-th { background: var(--panel); font-weight: 600; position: sticky; top: 0; z-index: 1; }
+table { min-width: 620px; table-layout: fixed; --table-cell-padding: 3px 6px; }
+th, td { height: 36px; }
+th { position: sticky; top: 0; z-index: 1; }
 th:first-child { width: 32px; }
 th:nth-child(2) { width: 32%; }
 th:nth-child(3) { width: 40%; }

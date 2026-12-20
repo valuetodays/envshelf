@@ -556,17 +556,30 @@ onBeforeUnmount(() => {
       <span v-if="loading" role="status">{{ t('loading') }}</span>
     </div>
     <p v-if="!loading && !items.length">{{ t('tokens.empty') }}</p>
-    <article v-for="item in items" :key="item.id" class="row token-row">
-      <div class="token-summary">
-        <strong>{{ item.name }}</strong>
-        <NTag size="small" :type="statusType(item.status)">{{ t('tokens.' + item.status) }}</NTag>
-        <small>{{ t('tokens.grantsCount', { count: item.collectionCount }) }}</small>
-        <small>{{ t('tokens.revision', { revision: item.revision }) }}</small>
-        <small>{{ t('tokens.expires') }}: {{ displayTime(item.expiresAt) }}</small>
-        <small>{{ t(item.ipWhitelistEnabled ? 'tokens.ipEnabled' : 'tokens.ipDisabled') }}</small>
-      </div>
-      <NButton size="small" :disabled="busy" @click="openDetail(item.id)">{{ t('tokens.view') }}</NButton>
-    </article>
+    <div v-if="items.length" class="data-table-scroll settings-table-scroll" tabindex="0" role="region" :aria-label="t('tokens.title')">
+      <table class="data-table tokens-table">
+        <thead><tr>
+          <th scope="col">{{ t('table.name') }}</th>
+          <th scope="col">{{ t('table.status') }}</th>
+          <th scope="col" class="table-number">{{ t('table.environments') }}</th>
+          <th scope="col" class="table-number">{{ t('tokens.revisionLabel') }}</th>
+          <th scope="col">{{ t('table.expiresUtc') }}</th>
+          <th scope="col">{{ t('table.ipWhitelist') }}</th>
+          <th scope="col" class="table-actions">{{ t('table.actions') }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="item in items" :key="item.id">
+            <td><strong>{{ item.name }}</strong></td>
+            <td><NTag size="small" :type="statusType(item.status)">{{ t('tokens.' + item.status) }}</NTag></td>
+            <td class="table-number">{{ item.collectionCount }}</td>
+            <td class="table-number">{{ item.revision }}</td>
+            <td class="table-time">{{ displayTime(item.expiresAt).replace(/\.\d{3} UTC$/, '') }}</td>
+            <td>{{ t(item.ipWhitelistEnabled ? 'active' : 'disabled') }}</td>
+            <td class="table-actions"><NButton size="small" :disabled="busy" @click="openDetail(item.id)">{{ t('tokens.view') }}</NButton></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div class="token-pagination">
       <NButton size="small" :disabled="busy || loading || !hasPrevious" @click="refresh(Math.max(0, offset - pageSize))">{{ t('tokens.previous') }}</NButton>
       <span>{{ t('tokens.page', { page: Math.floor(offset / pageSize) + 1 }) }}</span>

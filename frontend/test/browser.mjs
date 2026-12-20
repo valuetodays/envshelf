@@ -1,3 +1,4 @@
+import { assertSettingsTable } from './table-layout.mjs'
 import { workspace } from './workspace.mjs'
 import { shellTheme } from './shell-theme.mjs'
 import { accessTokens } from './access-tokens.mjs'
@@ -178,7 +179,7 @@ try {
   await workspace(page, lan, paste, () => login('first', password), restart)
   await click('Settings')
   await visible('Protected')
-  const protectedRow = page.locator('article').filter({ hasText: 'Protected' })
+  const protectedRow = page.locator('.users-table tbody tr').filter({ hasText: 'Protected' })
   assert.equal(await protectedRow.locator('button').count(), 0)
   await click('Add user')
   await checkRules()
@@ -191,6 +192,7 @@ try {
   await dialog.getByRole('alert').filter({ hasText: 'Invalid username. Use 3–32' }).waitFor()
   await submit('Add user', ['second', password])
   await visible('second')
+  await assertSettingsTable(page.locator('.users-table'), ['Username', 'Status', 'Protection', 'Actions'], page, 2)
   await click('Add user')
   await dialog.locator('input').first().fill('second')
   await dialog.locator('input').last().fill(password)
@@ -271,7 +273,7 @@ try {
   await click('Delete')
   await submit('Delete')
   await visible('Protected')
-  assert.equal(await page.locator('article').count(), 1)
+  assert.equal(await page.locator('.users-table tbody tr').count(), 1)
   await click('My account')
   await renameSelf('first', 'owner', password)
   await page.reload()
