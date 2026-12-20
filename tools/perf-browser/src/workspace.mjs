@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import { ProbeError } from './config.mjs'
-import { Ownership, openJournal } from './ownership.mjs'
+import { Ownership, openJournal, journalIntent } from './ownership.mjs'
+import { runVariables } from './variables.mjs'
 
 export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath }) {
   const ownership = new Ownership()
@@ -80,10 +81,10 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     safe()
   }
 
-  async function mutate(method, path, body, submit, onResponse) {
+  async function mutate(method, path, body, submit, onResponse, { status = method === 'POST' ? 200 : 204, save = true } = {}) {
     const expected = { method, path: '/api/v1/' + path, body }
     safe()
-    await journal.write({ event: 'INTENT', ...expected })
+    await journal.write(journalIntent(expected))
     permit(expected)
     const [response] = await Promise.all([
       page.waitForResponse(res => {
@@ -91,17 +92,19 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
         return url.origin === config.origin && url.pathname === expected.path &&
           res.request().method() === method
       }, opts),
-      button(submit, dialog).click(opts),
+      typeof submit === 'function' ? submit() : button(submit, dialog).click(opts),
     ])
     permit(null)
-    if (response.status() !== (method === 'POST' ? 200 : 204)) {
+    if (response.status() !== status) {
       await journal.write({ event: 'REJECTED', method, path: expected.path, status: response.status() })
       throw new ProbeError(response.status() === 429 ? 'RATE_LIMITED' : 'MUTATION_REJECTED')
     }
     // Capture only validated synthetic identity metadata, not arbitrary bodies.
-    const result = await onResponse(method === 'POST' ? await response.json() : undefined)
+    const result = await onResponse(status === 200 ? await response.json() : undefined)
     await journal.write({ event: 'COMMITTED', method, path: expected.path, object: result })
-    await saved()
+    if (save) {
+      await saved()
+    }
     return result
   }
 
@@ -194,6 +197,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
   async function deleteEnvironment(parent, item) {
     await action('delete_environment', async () => {
       await selected(parent, item)
+      ownership.emptyEnvironment(item, parent)
       await root.getByText('No variables yet.', { exact: true }).waitFor(visible)
       await button('Environment actions').click(opts)
       await button('Delete environment').click(opts)
@@ -232,18 +236,19 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     const test = await createEnvironment(a, 'test', dev)
     await switchEnvironment(a, dev)
     await renameEnvironment(a, dev, 'dev-renamed')
+    await runVariables(page, config, a, dev, { ownership, selected, action, mutate, check, safe })
     await deleteEnvironment(a, dev)
     await switchEnvironment(a, test)
     await deleteEnvironment(a, test)
     await deleteProject(a)
     await switchProject(b)
     await deleteProject(b)
-    check(ownership.projects.size === 0 && ownership.environments.size === 0)
+    check(ownership.projects.size === 0 && ownership.environments.size === 0 && ownership.variables.size === 0)
     await journal.write({ event: 'COMPLETE', remaining: 0 })
   } catch (error) {
     // An ambiguous commit may have happened. Never repeat or infer ownership.
     await journal.write({ event: 'RECOVERY_REQUIRED', projects: [...ownership.projects.values()],
-      environments: [...ownership.environments.values()] })
+      environments: [...ownership.environments.values()], variables: [...ownership.variables.values()] })
     throw error
   } finally {
     permit(null)

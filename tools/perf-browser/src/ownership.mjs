@@ -12,6 +12,30 @@ function allowedMutation({ method, path, body }) {
   const folder = new RegExp('^/api/v1/folders/' + id + '$')
   const collection = new RegExp('^/api/v1/collections/' + id + '$')
   const nested = new RegExp('^/api/v1/folders/' + id + '/collections$')
+  const variable = new RegExp('^/api/v1/variables/' + id + '$')
+  const createVariable = new RegExp('^/api/v1/collections/' + id + '/variables$')
+  const bulkDelete = new RegExp('^/api/v1/collections/' + id + '/variables/bulk-delete$')
+  const revealVariable = new RegExp('^/api/v1/variables/' + id + '/reveal$')
+  const key = body?.key
+  const remark = body?.remark
+  const value = body?.value
+  const validKey = typeof key === 'string' && /^PERF_[A-Z0-9_]{1,64}$/.test(key)
+  const validRemark = typeof remark === 'string' && Buffer.byteLength(remark) <= 256
+  const validValue = typeof value === 'string' && Buffer.byteLength(value) <= 256 && !value.includes('\0')
+  if (method === 'POST' && createVariable.test(path)) {
+    return validKey && validRemark && validValue && isDeepStrictEqual(body, { key, remark, value })
+  }
+  if (method === 'PATCH' && variable.test(path)) {
+    return (validKey && validRemark && isDeepStrictEqual(body, { key, remark })) ||
+      (validValue && isDeepStrictEqual(body, { value }))
+  }
+  if (method === 'POST' && revealVariable.test(path)) {
+    return ['reveal', 'edit', 'copy'].includes(body?.purpose) && isDeepStrictEqual(body, { purpose: body.purpose })
+  }
+  if (method === 'POST' && bulkDelete.test(path)) {
+    return Array.isArray(body?.ids) && body.ids.length === 1 && validId(body.ids[0]) &&
+      isDeepStrictEqual(body, { ids: body.ids })
+  }
   const name = body?.name
   const validName = typeof name === 'string' && /^[a-z0-9-]{1,128}$/.test(name)
   if (method === 'POST' && (path === '/api/v1/folders' || nested.test(path))) {
@@ -54,6 +78,14 @@ export function assertFixture(config, journalPath) {
   }
 }
 
+// Do not write values or remarks to the journal, even for synthetic fixtures.
+export function journalIntent({ method, path, body }) {
+  const { value, remark, ...metadata } = body
+  return { event: 'INTENT', method, path, body: metadata,
+    ...(value !== undefined ? { valueProvided: true } : {}),
+    ...(remark !== undefined ? { remarkProvided: true } : {}) }
+}
+
 export async function openJournal(path, runId, origin) {
   // Exclusive creation: never overwrite an existing run. Persist intent before
   // permitting a mutation. Retain uncertain outcomes; never replay the journal.
@@ -76,6 +108,8 @@ export class Ownership {
   environments = new Map()
   seenProjects = new Set()
   seenEnvironments = new Set()
+  variables = new Map()
+  seenVariables = new Set()
 
   addProject(data, name) {
     if (!data || !validId(data.id) || this.seenProjects.has(data.id) ||
@@ -113,6 +147,33 @@ export class Ownership {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
     return item
+  }
+
+  addVariable(data, parent, env, key, remark) {
+    this.environment(env, parent)
+    if (!data || !validId(data.id) || this.seenVariables.has(data.id) ||
+        data.collectionId !== env.id || data.key !== key || data.remark !== remark) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    const item = { id: data.id, key, collectionId: env.id }
+    this.seenVariables.add(item.id)
+    this.variables.set(item.id, item)
+    return item
+  }
+
+  variable(item, parent, env) {
+    this.environment(env, parent)
+    if (!item || this.variables.get(item.id) !== item || item.collectionId !== env.id) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    return item
+  }
+
+  emptyEnvironment(item, parent) {
+    this.environment(item, parent)
+    if ([...this.variables.values()].some(variable => variable.collectionId === item.id)) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
   }
 
   emptyProject(item) {

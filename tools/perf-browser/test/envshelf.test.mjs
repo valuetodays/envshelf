@@ -85,7 +85,7 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     }
     const unrelated = await fixtureApi('folders', 'POST', { name: 'fixture-existing' })
     const existing = await fixtureApi('folders/' + unrelated.id + '/collections', 'POST', { name: 'existing' })
-    await fixtureApi('collections/' + existing.id + '/variables', 'POST', { key: 'EXISTING', value: 'synthetic', remark: '' })
+    const existingVariable = await fixtureApi('collections/' + existing.id + '/variables', 'POST', { key: 'EXISTING', value: 'synthetic', remark: '' })
     const baseline = await fixtureApi('folders')
     const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
@@ -100,11 +100,28 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(workspace.status, 'PASS')
     const records = (await readFile(journalPath, 'utf8')).trim().split('\n').map(JSON.parse)
     assert.equal(records.at(-1).event, 'COMPLETE')
-    assert.equal(records.filter(event => event.event === 'INTENT').length, 10)
-    assert.equal(records.filter(event => event.event === 'COMMITTED').length, 10)
+    const intents = records.filter(event => event.event === 'INTENT')
+    const committed = records.filter(event => event.event === 'COMMITTED')
+    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 10)
+    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 10)
+    assert.equal(intents.filter(event => event.path.includes('/variables')).length, 11)
+    assert.equal(committed.filter(event => event.path.includes('/variables')).length, 11)
+    const variableActions = workspaceEvents.filter(event => event.event === 'ACTION' && event.action.includes('variable'))
+    assert.deepEqual(variableActions.map(event => event.action), [
+      'create_variable', 'create_variable', 'search_variable', 'reveal_variable', 'hide_variable',
+      'edit_variable_metadata', 'reveal_variable', 'hide_variable', 'edit_variable_value',
+      'reveal_variable', 'hide_variable', 'copy_variable_key', 'copy_variable_value', 'delete_variable', 'delete_variable',
+    ])
+    assert.ok(variableActions.every(event => event.status === 'PASS'))
+    const evidence = JSON.stringify({ records, workspaceEvents })
+    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', env.ENVSHELF_PASSWORD]) {
+      assert.ok(!evidence.includes(secret), 'plaintext found in evidence')
+    }
     assert.deepEqual(await fixtureApi('folders'), baseline)
     assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
     assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    const unchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+    assert.ok(unchanged.id === existingVariable.id && unchanged.value === 'synthetic', 'unrelated value changed')
     // Refuse a second run that would overwrite the old journal.
     const duplicate = await probe(sessionConfig, { session: true, workspaceJournal: journalPath })
     assert.equal(duplicate.status, 'FAIL')

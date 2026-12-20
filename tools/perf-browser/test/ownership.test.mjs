@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Ownership, workspaceRequest, assertFixture, openJournal } from '../src/ownership.mjs'
+import { Ownership, workspaceRequest, assertFixture, openJournal, journalIntent } from '../src/ownership.mjs'
 
 const origin = 'http://127.0.0.1:8080'
 const expected = { method: 'DELETE', path: '/api/v1/folders/7', body: { collectionCount: 0, variableCount: 0 } }
@@ -62,4 +62,42 @@ test('fixture-only guard and exclusive append-only journal retain unresolved int
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('variable permits require exact scoped ID, purpose and body; never permit bulk foreign IDs', () => {
+  const add = { method: 'POST', path: '/api/v1/collections/10/variables',
+    body: { key: 'PERF_ALPHA', remark: 'fixture', value: 'synthetic-value' } }
+  assert.ok(workspaceRequest(request(add.path, add.method, add.body), origin, add))
+  assert.ok(!workspaceRequest(request('/api/v1/collections/11/variables', add.method, add.body), origin, add))
+  const reveal = { method: 'POST', path: '/api/v1/variables/12/reveal', body: { purpose: 'copy' } }
+  assert.ok(workspaceRequest(request(reveal.path, reveal.method, reveal.body), origin, reveal))
+  assert.ok(!workspaceRequest(request(reveal.path, reveal.method, { purpose: 'edit' }), origin, reveal))
+  assert.ok(!workspaceRequest(request('/api/v1/collections/10/reveal', reveal.method, reveal.body), origin, reveal))
+  const bulk = { method: 'POST', path: '/api/v1/collections/10/variables/bulk-delete', body: { ids: [12] } }
+  assert.ok(workspaceRequest(request(bulk.path, bulk.method, bulk.body), origin, bulk))
+  assert.ok(!workspaceRequest(request(bulk.path, bulk.method, { ids: [13] }), origin, bulk))
+  const unsafeBulk = { ...bulk, body: { ids: [12, 13] } }
+  assert.ok(!workspaceRequest(request(bulk.path, bulk.method, unsafeBulk.body), origin, unsafeBulk))
+  const patch = { method: 'PATCH', path: '/api/v1/variables/12', body: { value: 'new-synthetic' } }
+  assert.ok(workspaceRequest(request(patch.path, patch.method, patch.body), origin, patch))
+  assert.ok(!workspaceRequest(request(patch.path, patch.method, { value: 'other' }), origin, patch))
+  assert.deepEqual(journalIntent(add), { event: 'INTENT', method: add.method, path: add.path,
+    body: { key: 'PERF_ALPHA' }, valueProvided: true, remarkProvided: true })
+  assert.ok(!JSON.stringify(journalIntent(patch)).includes('new-synthetic'))
+})
+
+test('variable ownership binds exact created ID to owned environment and prevents cascades', () => {
+  const owned = new Ownership()
+  const p = owned.addProject({ id: 7, name: 'fixture', collectionCount: 0, variableCount: 0 }, 'fixture')
+  const e = owned.addEnvironment({ id: 10, name: 'dev', folderId: p.id, variableCount: 0 }, p, 'dev')
+  const other = owned.addEnvironment({ id: 11, name: 'test', folderId: p.id, variableCount: 0 }, p, 'test')
+  const data = { id: 12, collectionId: e.id, key: 'PERF_ALPHA', remark: 'fixture' }
+  const v = owned.addVariable(data, p, e, data.key, data.remark)
+  assert.throws(() => owned.variable({ ...v }, p, e), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.variable(v, p, other), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.addVariable({ ...data, id: 13, collectionId: 11 }, p, e, data.key, data.remark), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.emptyEnvironment(e, p), { code: 'OWNERSHIP_MISMATCH' })
+  owned.variables.delete(v.id)
+  owned.emptyEnvironment(e, p)
+  assert.throws(() => owned.addVariable(data, p, e, data.key, data.remark), { code: 'OWNERSHIP_MISMATCH' })
 })
