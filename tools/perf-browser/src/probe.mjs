@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
+import { assertFixture, workspaceRequest } from './ownership.mjs'
+import { runWorkspace } from './workspace.mjs'
 
 export function allowedRequest(url, method, origin) {
   try {
@@ -12,11 +14,17 @@ export function allowedRequest(url, method, origin) {
   }
 }
 
-export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false } = {}) {
+export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal } = {}) {
+  if (workspaceJournal !== undefined) {
+    assertFixture(config, workspaceJournal)
+    if (!session) {
+      throw new ProbeError('WORKSPACE_SESSION_REQUIRED')
+    }
+  }
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: workspaceJournal ? 'workspace_fixture' : session ? 'session' : 'probe' })
   let browser
   let context
   let status = 'FAIL'
@@ -31,7 +39,8 @@ export async function probe(config, { launch = options => chromium.launch(option
     context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false })
     await context.route('**/*', async route => {
       const request = route.request()
-      if (session && sessionRequest(request.url(), request.method(), config.origin, permitted) && !authAttempts.has(permitted)) {
+      if (session && !blocked && !pageFault && !authAttempts.has(permitted) && (sessionRequest(request.url(), request.method(), config.origin, permitted) ||
+          (workspaceJournal && workspaceRequest(request, config.origin, permitted)))) {
         authAttempts.add(permitted)
         // Never follow credential-bearing redirects. Only the actual browser UI generates this POST.
         try {
@@ -89,7 +98,7 @@ export async function probe(config, { launch = options => chromium.launch(option
       throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
     }
     if (session) {
-      await runSession(page, config, {
+      const controls = {
         permit: action => { permitted = action },
         record: event => emit({ ...event, runId }),
         verifySafe: () => {
@@ -97,6 +106,13 @@ export async function probe(config, { launch = options => chromium.launch(option
             throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
           }
         },
+      }
+      await runSession(page, config, {
+        ...controls,
+        work: workspaceJournal ? async () => {
+          code = 'WORKSPACE_FAILED'
+          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal })
+        } : undefined,
       })
     }
     code = 'OK'
