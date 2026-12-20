@@ -113,6 +113,11 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     const unrelated = await fixtureApi('folders', 'POST', { name: 'fixture-existing' })
     const existing = await fixtureApi('folders/' + unrelated.id + '/collections', 'POST', { name: 'existing' })
     const existingVariable = await fixtureApi('collections/' + existing.id + '/variables', 'POST', { key: 'EXISTING', value: 'synthetic', remark: '' })
+    // An unrelated token must survive the run with identical metadata and grants.
+    const seed = await fixtureApi('tokens', 'POST', { name: 'fixture-existing-token', expiresAt: null,
+      collectionIds: [existing.id], ipWhitelist: { enabled: false, entries: [] } })
+    const baselineTokens = await fixtureApi('tokens?limit=100&offset=0')
+    const baselineToken = await fixtureApi('tokens/' + seed.id)
     const baseline = await fixtureApi('folders')
     const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
@@ -129,8 +134,8 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(records.at(-1).event, 'COMPLETE')
     const intents = records.filter(event => event.event === 'INTENT')
     const committed = records.filter(event => event.event === 'COMMITTED')
-    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 15)
-    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 15)
+    assert.equal(intents.filter(event => !event.path.includes('/variables')).length, 18)
+    assert.equal(committed.filter(event => !event.path.includes('/variables')).length, 18)
     assert.equal(intents.filter(event => event.path.includes('/variables')).length, 31)
     assert.equal(committed.filter(event => event.path.includes('/variables')).length, 31)
     const variableActions = workspaceEvents.filter(event => event.event === 'ACTION' && event.action.includes('variable'))
@@ -159,8 +164,23 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     ])
     assert.ok(comparisonActions.every(event => event.status === 'PASS'))
     assert.equal(committed.filter(event => event.path.endsWith('/compare')).length, 2)
+    const tokenActions = workspaceEvents.filter(event => event.event === 'ACTION' &&
+      ['create_token', 'view_token', 'revoke_token', 'delete_token', 'query_token_activity'].includes(event.action))
+    assert.deepEqual(tokenActions.map(event => [event.action, event.status]), [
+      ['create_token', 'PASS'], ['view_token', 'PASS'], ['revoke_token', 'PASS'],
+      ['delete_token', 'PASS'], ['query_token_activity', 'PASS'],
+    ])
+    const tokenWrites = committed.filter(event => event.path.startsWith('/api/v1/tokens'))
+    assert.equal(tokenWrites.length, 3)
+    assert.deepEqual(tokenWrites.map(event => [event.method, event.object.status, event.object.revision]), [
+      ['POST', 'active', 1], ['POST', 'revoked', 2], ['DELETE', 'revoked', 2],
+    ])
+    assert.equal(new Set(tokenWrites.map(event => event.object.id)).size, 1)
+    assert.notEqual(tokenWrites[0].object.id, seed.id)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const evidence = JSON.stringify({ records, workspaceEvents })
-    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', 'synthetic-中文', 'espt_', 'compare-left-synthetic', 'compare-right-synthetic', 'compare-left-only-synthetic', 'compare-right-only-synthetic', 'compare-equal-synthetic', env.ENVSHELF_PASSWORD]) {
+    for (const secret of ['synthetic-value-α', 'synthetic-value-β', 'second-line', 'fixture remark', 'updated fixture remark', 'synthetic-中文', 'espt_', 'esat_', 'compare-left-synthetic', 'compare-right-synthetic', 'compare-left-only-synthetic', 'compare-right-only-synthetic', 'compare-equal-synthetic', env.ENVSHELF_PASSWORD]) {
       assert.ok(!evidence.includes(secret), 'plaintext found in evidence')
     }
     assert.deepEqual(await fixtureApi('folders'), baseline)
