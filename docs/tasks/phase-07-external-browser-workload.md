@@ -1,6 +1,6 @@
 # Phase 07 — external browser workload and performance diagnosis (2026-12-19)
 
-Status: **owner-approved incremental plan, PERF-01.04 authorized on 2026-12-20**. Subsequent increments require the preceding PR CI to pass and actual main inclusion verified; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
+Status: **owner-approved incremental plan, PERF-01.05 authorized on 2026-12-20**. Subsequent increments require the preceding PR CI to pass and actual main inclusion verified; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
 
 ## Objective and boundary
 
@@ -78,3 +78,9 @@ PERF-01.03 merged via [PR #42](https://github.com/valuetodays/envshelf/pull/42) 
 
 
 PERF-01.04 PR #43 passed [CI](https://github.com/valuetodays/envshelf/actions/runs/50627801299) 6/6 and merged at `8fd8d0aaa73fcab11678f07910bfebec8c6fc574`. Actual main was independently verified identical. Owner approved CI-003 before PERF-01.05 to avoid application compilation and packaging for driver-only changes while retaining full cumulative real-browser integration. See [CI-003](ci-003-browser-driver-validation.md). Subsequent individual increments remain explicitly authorized and recorded in this plan and PROGRESS.md; no repeated AGENTS changes unless policy changes.
+
+
+CI-003 [PR #44](https://github.com/valuetodays/envshelf/pull/44) passed [CI](https://github.com/valuetodays/envshelf/actions/runs/50630402281) 6/6 and merged at `cb64344e97caa308c7f671cd192264f950efe7e2`, verified identical to actual main. Owner confirmed CI success and authorized continuation of PERF-01.05. [Previous main CI](https://github.com/valuetodays/envshelf/actions/runs/50629878016) passed 6/6; [new main CI](https://github.com/valuetodays/envshelf/actions/runs/50632300162) initially running. Implement bounded synthetic dotenv preview/cancel via paste, preview/apply via file upload to the newly created empty environment, download exact canonical bytes and copy-all verification with cleanup, and individually remove newly reconciled IDs. Scope is the existing disposable fixture, merge-overwrite add-only; no destructive replace-all, remote deployment, workload, image or application changes. Preserve exact request permits, redacted journal, failure reconciliation, independent baseline and CI Gate. 15 local Node tests and JS syntax passed; first actual scoped CI and pinned image real browser integration pending. PERF-01.06 remains pending.
+
+
+First scoped [PR #45 CI 50632712353](https://github.com/valuetodays/envshelf/actions/runs/50632712353): Ubuntu published-image cumulative real-service fixture passed, with application build/check steps skipped. Ubuntu and Windows unit tests passed; initial synthetic Chrome launches failed at approximately the old 5-second budget on both, while remaining seven browser checks passed on each. Align real-browser synthetic tests with unchanged 15-second driver phase default and 90-second enclosing test bound; no retries or assertion changes. Revalidation pending.

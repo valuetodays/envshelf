@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Ownership, workspaceRequest, assertFixture, openJournal, journalIntent } from '../src/ownership.mjs'
+import { Ownership, workspaceRequest, assertFixture, openJournal, journalIntent, IMPORT_CONTENT } from '../src/ownership.mjs'
 
 const origin = 'http://127.0.0.1:8080'
 const expected = { method: 'DELETE', path: '/api/v1/folders/7', body: { collectionCount: 0, variableCount: 0 } }
@@ -100,4 +100,27 @@ test('variable ownership binds exact created ID to owned environment and prevent
   owned.variables.delete(v.id)
   owned.emptyEnvironment(e, p)
   assert.throws(() => owned.addVariable(data, p, e, data.key, data.remark), { code: 'OWNERSHIP_MISMATCH' })
+})
+
+test('dotenv permits are exact, bounded and redacted', () => {
+  const preview = { method: 'POST', path: '/api/v1/collections/10/import/preview',
+    body: { mode: 'merge_overwrite', content: IMPORT_CONTENT } }
+  assert.ok(workspaceRequest(request(preview.path, preview.method, preview.body), origin, preview))
+  assert.ok(!workspaceRequest(request('/api/v1/collections/11/import/preview', 'POST', preview.body), origin, preview))
+  for (const body of [{ ...preview.body, mode: 'replace_all' }, { ...preview.body, content: 'FOREIGN=secret' }]) {
+    const invalid = { ...preview, body }
+    assert.ok(!workspaceRequest(request(invalid.path, 'POST', body), origin, invalid))
+  }
+  const apply = { method: 'POST', path: '/api/v1/collections/10/import/apply',
+    body: { ...preview.body, previewToken: 'espt_example.signature' } }
+  assert.ok(workspaceRequest(request(apply.path, 'POST', apply.body), origin, apply))
+  assert.ok(!workspaceRequest(request(apply.path, 'POST', { ...apply.body, previewToken: 'espt_other.signature' }), origin, apply))
+  const invalid = { ...apply, body: { ...apply.body, previewToken: 'missing' } }
+  assert.ok(!workspaceRequest(request(invalid.path, 'POST', invalid.body), origin, invalid))
+  const evidence = JSON.stringify(journalIntent(apply))
+  assert.ok(!evidence.includes('espt_example') && !evidence.includes('synthetic-中文'))
+  const download = { method: 'GET', path: '/api/v1/collections/10/export', body: null }
+  assert.ok(workspaceRequest(request(download.path, 'GET', null), origin, download))
+  assert.ok(!workspaceRequest(request(download.path + '?other=1', 'GET', null), origin, download))
+  assert.ok(!workspaceRequest(request('/api/v1/collections/11/export', 'GET', null), origin, download))
 })

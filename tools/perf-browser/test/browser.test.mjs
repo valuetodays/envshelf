@@ -19,11 +19,13 @@ async function fixture(handler, task) {
   }
 }
 
+// Use the driver's normal bounded 15-second phase budget. A cold hosted
+// runner can take more than five seconds to launch Chrome before any UI work.
 function config(url) {
-  return parseConfig(['--target', url, '--channel', 'chrome', '--timeout-ms', '5000'])
+  return parseConfig(['--target', url, '--channel', 'chrome'])
 }
 
-test('real Chrome: login page visible without form submission', { timeout: 30000 }, async () => {
+test('real Chrome: login page visible without form submission', { timeout: 90000 }, async () => {
   const methods = []
   await fixture((req, res) => {
     methods.push(req.method)
@@ -38,7 +40,7 @@ test('real Chrome: login page visible without form submission', { timeout: 30000
   assert.ok(methods.every(method => method === 'GET'))
 })
 
-test('real Chrome: reject HTTP error and unrelated page', { timeout: 30000 }, async () => {
+test('real Chrome: reject HTTP error and unrelated page', { timeout: 90000 }, async () => {
   await fixture((req, res) => {
     res.statusCode = 503
     res.end('unavailable')
@@ -53,7 +55,7 @@ test('real Chrome: reject HTTP error and unrelated page', { timeout: 30000 }, as
   })
 })
 
-test('real Chrome: block mutating requests and reject the probe', { timeout: 30000 }, async () => {
+test('real Chrome: block mutating requests and reject the probe', { timeout: 90000 }, async () => {
   const methods = []
   await fixture((req, res) => {
     methods.push(req.method)
@@ -68,7 +70,7 @@ test('real Chrome: block mutating requests and reject the probe', { timeout: 300
   assert.ok(!methods.includes('POST'))
 })
 
-test('real Chrome: reject cross-origin final navigation even if it resembles EnvShelf', { timeout: 30000 }, async () => {
+test('real Chrome: reject cross-origin final navigation even if it resembles EnvShelf', { timeout: 90000 }, async () => {
   await fixture((req, res) => {
     res.setHeader('Content-Type', 'text/html')
     res.end(login)
@@ -158,7 +160,7 @@ async function authFixture(task, { reject = 0, redirect = null, keepSession = fa
     }
   }, async url => {
     const { parseSessionConfig } = await import('../src/config.mjs')
-    const opts = parseSessionConfig(['--target', url, '--channel', 'chrome', '--timeout-ms', '5000'], {
+    const opts = parseSessionConfig(['--target', url, '--channel', 'chrome'], {
       ENVSHELF_PERF_USERNAME: fixtureUser, ENVSHELF_PERF_PASSWORD: fixturePassword,
     })
     const events = []
@@ -169,7 +171,7 @@ async function authFixture(task, { reject = 0, redirect = null, keepSession = fa
   })
 }
 
-test('real Chrome: sign in, restore session, sign out and prove session gone', { timeout: 30000 }, async () => {
+test('real Chrome: sign in, restore session, sign out and prove session gone', { timeout: 90000 }, async () => {
   await authFixture((result, calls, events) => {
     assert.equal(result.code, 'OK')
     assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
@@ -177,7 +179,7 @@ test('real Chrome: sign in, restore session, sign out and prove session gone', {
   })
 })
 
-test('real Chrome: rejected and rate-limited login never retry', { timeout: 30000 }, async () => {
+test('real Chrome: rejected and rate-limited login never retry', { timeout: 90000 }, async () => {
   for (const [reject, expected] of [[401, 'LOGIN_REJECTED'], [429, 'RATE_LIMITED']]) {
     await authFixture((result, calls) => {
       assert.equal(result.code, expected)
@@ -186,7 +188,7 @@ test('real Chrome: rejected and rate-limited login never retry', { timeout: 3000
   }
 })
 
-test('real Chrome: credential POST redirect never reaches other origin', { timeout: 30000 }, async () => {
+test('real Chrome: credential POST redirect never reaches other origin', { timeout: 90000 }, async () => {
   let received = 0
   await fixture((req, res) => {
     received++
@@ -200,7 +202,7 @@ test('real Chrome: credential POST redirect never reaches other origin', { timeo
   assert.equal(received, 0)
 })
 
-test('real Chrome: reject logout that leaves session valid', { timeout: 30000 }, async () => {
+test('real Chrome: reject logout that leaves session valid', { timeout: 90000 }, async () => {
   await authFixture((result, calls) => {
     assert.equal(result.code, 'SIGNOUT_NOT_VERIFIED')
     assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
