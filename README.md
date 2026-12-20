@@ -350,3 +350,8 @@ Validate the dashboard structure and metric-name/type contract locally with `pyt
 ### CI validation
 
 See [CI-002 change-aware CI strategy](docs/design/ci-strategy.md). Pull requests and main pushes classify the actual changes; documentation and narrowly scoped monitoring changes avoid unrelated experiments, while unknown or high-risk changes run full validation. Trial publishing uses the exact-commit main gate or falls back to full; formal releases always run full. Configure branch protection to require CI Gate after the migration is verified.
+
+
+### External browser workload driver (PERF-01.01)
+
+The [standalone browser driver](tools/perf-browser/README.md) is a development tool, not included in the runtime container. Run it on a separate Windows or Ubuntu machine from the EnvShelf service for future resource measurements. The initial increment is a read-only browser sign-in page probe; it does not sign in, mutate data or generate load. See the [incremental plan](docs/tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20).

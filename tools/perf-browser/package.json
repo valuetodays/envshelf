@@ -1,0 +1,20 @@
+{
+  "name": "envshelf-perf-browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": "24.24.0",
+    "npm": "11.21.3"
+  },
+  "scripts": {
+    "probe": "node src/cli.mjs",
+    "test": "node --test test/config.test.mjs test/probe.test.mjs",
+    "test:browser": "node --test test/browser.test.mjs",
+    "test:envshelf": "node --test test/envshelf.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}
