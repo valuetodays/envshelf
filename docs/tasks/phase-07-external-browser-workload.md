@@ -1,6 +1,6 @@
 # Phase 07 — external browser workload and performance diagnosis (2026-12-19)
 
-Status: **owner-approved direction, design record only**. Implementation and experiment execution await explicit resumption. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
+Status: **owner-approved incremental plan, PERF-01.01 authorized on 2026-12-20**. Subsequent increments require the preceding CI to pass; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
 
 ## Objective and boundary
 
@@ -51,3 +51,22 @@ Run individual scenarios in isolated time windows before mixed traffic. Proposed
 | PERF-07 | Evidence-led A/B comparison with unchanged correctness/security assertions; optimize only demonstrated bottlenecks. |
 
 The owner should not need to click UI manually during these runs. One consolidated owner acceptance follows automated evidence; no new release tag solely for documentation or CI changes. The external browser workload complements rather than replaces existing regression, P04.08 boundary/consumer/security testing and unresolved Phase 06 evidence.
+
+## PERF-01 incremental plan (2026-12-20)
+
+Owner approved ten independently developed and reviewed increments. Use two separate machines for all resource measurements: driver (Windows or Ubuntu, default headless Chromium, optional headed debugging) and EnvShelf service, with synchronized UTC clocks. The driver's own CPU/RSS must not be included in service metrics. CI/synthetic loopback tests establish correctness only. Docker packaging of the driver is optional future work; it is never included in the EnvShelf runtime image. Direct ChatGPT engineering, no Codex. One PR per increment; verify applicable CI before starting the next. Owner acceptance is consolidated. The following decomposition supplements the PERF-01–07 roadmap; later PERF-02 formal workload protocols and PERF-03 Prometheus correlation build on, rather than duplicate, driver primitives.
+
+| Increment | Delivery and independent acceptance evidence |
+| --- | --- |
+| PERF-01.01 | Independent Node/Playwright project, pinned lockfile, explicit target/config validation, headless by default and optional headed mode; read-only actual-browser sign-in page probe, UTC timing and fixed failure codes, cleanup on failure; synthetic and disposable real EnvShelf CI on Windows/Linux. No login or data mutation. |
+| PERF-01.02 | Sign in/out through UI, secret-safe credential inputs, validate session and sign-out, bound failures/rate limits; isolated synthetic account only. |
+| PERF-01.03 | Run-owned Project/Environment create/rename/switch/delete, exact ownership manifest, validation after each mutation, safe cleanup and fail-closed recovery BEFORE enabling any deployed mutation. |
+| PERF-01.04 | Run-owned variable add/edit/search/delete/reveal/hide/copy, verify exact synthetic content and clear revealed values/clipboard; preserve ownership. |
+| PERF-01.05 | Bounded synthetic dotenv import/export via browser, assert preview/commit and downloaded bytes, remove temporary exports. |
+| PERF-01.06 | Create synthetic comparisons and assert missing/different/same/empty and diff-only results. |
+| PERF-01.07 | Run-owned Token scenarios and read-only Activity Log queries; no other user/global policy changes or existing-token mutations. |
+| PERF-01.08 | Deterministic scenario composition, seed, counts, pacing, per-action monotonic timing and isolated test coverage. |
+| PERF-01.09 | Bounded multi-session concurrency and duration, warmup/cooldown, cancellation/fault isolation and reliable safe cleanup; separately approved load bounds. |
+| PERF-01.10 | Structured run/action report with UTC and elapsed, p50/p95/p99, successes/failures, bounded evidence and ownership cleanup summary; integrated harness acceptance. |
+
+PERF-01.01 is the only increment being implemented now. See [driver README](../../tools/perf-browser/README.md). Do not run against an owner deployment without explicit target approval. No server/runtime changes, image publishing, broad resource gate closure, or start of PERF-01.02 yet. Local browser launch was blocked by missing Chrome; hosted browser tests remain required. The first probe is not a benchmark (interception disables normal cache behavior); no performance claim.

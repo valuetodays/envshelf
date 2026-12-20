@@ -200,6 +200,14 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
+      - name: External browser driver probe
+        if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
+        working-directory: tools/perf-browser
+        run: |
+          npm ci
+          npm test
+          npm run test:browser
+          npm run test:envshelf
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: ${{ always() && runner.os == 'Linux' && needs.plan.outputs.browser == 'true' }}
         with:

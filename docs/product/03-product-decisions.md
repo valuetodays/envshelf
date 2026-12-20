@@ -106,3 +106,8 @@ Owner authorized [SEC-002](../tasks/sec-002-real-ip-header.md) to simplify rever
 ## 2026-12-20 — Low-memory trial password hashing
 
 Owner authorized a narrow password-hashing change for the internal-tool trial: bcrypt cost 12, at least 12 Unicode code points and at most 72 UTF-8 bytes, no Argon2id historical-account compatibility or migration, no new config or dependency. Keep the existing value encryption, master key, token/session hashes, rate limits and all other security and data contracts. Use a separate fresh data directory for testing; never delete existing data. Full CI and owner RSS observation required; no tag or acceptance closure. This explicitly supersedes the prior Argon2id profile and password byte limit for new trial databases. Security tradeoff: reduced resistance to parallel hardware guessing compared with Argon2id; retain strong password requirements and bounded authentication attempts. D01–D10 otherwise unchanged.
+
+
+## 2026-12-20 — Incremental external browser driver
+
+Owner approved the [ten-step PERF-01 plan](../tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20) and authorized starting PERF-01.01. Use two separate machines for resource measurement (Windows/Linux driver, EnvShelf server), headless Chromium by default and optional visible browser. A standalone read-only probe and isolated automated verification are authorized now, not login/mutation against a deployed target, load execution or any service/runtime change. Each subsequent increment is reviewed and verified independently; no new tag or broad gate closure.
