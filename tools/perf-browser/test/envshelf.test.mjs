@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ async function dockerCommand(args, env) {
   }
 }
 
-test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 180000 }, async () => {
+test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 720000 }, async () => {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -36,6 +36,9 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
   let child
   const image = process.env.ENVSHELF_PERF_FIXTURE_IMAGE
   const cidfile = join(dir, 'fixture.cid')
+  const driverCidfile = join(dir, 'driver.cid')
+  const driverIidfile = join(dir, 'driver.iid')
+  const driverTag = 'envshelf-perf-ci:' + randomBytes(12).toString('hex')
   try {
     const binary = fileURLToPath(new URL('../../../bin/envshelf' + (process.platform === 'win32' ? '.exe' : ''), import.meta.url))
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('ENVSHELF_')))
@@ -299,6 +302,48 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
     assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
     assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    if (image) {
+      // Build only the independent driver image on the Linux published-fixture path.
+      const context = fileURLToPath(new URL('../', import.meta.url))
+      await promisify(execFile)('docker', ['build', '--iidfile', driverIidfile, '-t', driverTag, context],
+        { timeout: 360000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
+      assert.match((await readFile(driverIidfile, 'utf8')).trim(), /^sha256:[a-f0-9]{64}$/)
+      const output = join(dir, 'container-evidence')
+      await mkdir(output, { mode: 0o700 })
+      const uid = process.getuid()
+      const gid = process.getgid()
+      assert.ok(uid > 0, 'non-root hosted driver test required')
+      const example = fileURLToPath(new URL('../pilot.example.json', import.meta.url))
+      const driverImage = (await readFile(driverIidfile, 'utf8')).trim()
+      // Host networking is CI-only because its disposable fixture listens on loopback.
+      // Only the plan and a fresh report directory are mounted; never the server data.
+      const created = await dockerCommand(['create', '--cidfile', driverCidfile, '--init', '--network', 'host',
+        '--user', uid + ':' + gid, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m', '--shm-size', '256m',
+        '--mount', 'type=bind,src=' + example + ',dst=/config/pilot.json,readonly',
+        '--mount', 'type=bind,src=' + output + ',dst=/reports',
+        '--env', 'ENVSHELF_PERF_USERNAME', '--env', 'ENVSHELF_PERF_PASSWORD',
+        driverImage, '--target', target, '--confirm-test-target', target,
+        '--plan', '/config/pilot.json', '--journal-dir', '/reports/run'], pilotEnv)
+      const driverId = created.stdout.trim()
+      assert.match(driverId, /^[a-f0-9]{64}$/)
+      assert.equal((await readFile(driverCidfile, 'utf8')).trim(), driverId)
+      const containerRun = await promisify(execFile)('docker', ['start', '-a', driverId],
+        { timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
+      const containerReport = JSON.parse(await readFile(join(output, 'run', 'report.json'), 'utf8'))
+      assert.equal(containerReport.status, 'PASS')
+      assert.equal(containerReport.cleanup.COMPLETE, 1)
+      for (const action of ['login', 'create_variable', 'apply_import_file', 'compare_environments', 'create_token']) {
+        assert.ok(containerReport.byAction[action].passed > 0)
+      }
+      assert.ok(!containerRun.stdout.includes(env.ENVSHELF_PASSWORD) &&
+        !containerRun.stdout.includes(env.ENVSHELF_USERNAME))
+      assert.deepEqual(await fixtureApi('folders'), baseline)
+      assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+      assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+      assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+      assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+    }
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
@@ -323,7 +368,41 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
         }
       }
     } finally {
-      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      try {
+        if (image) {
+          let driverId
+          try {
+            driverId = (await readFile(driverCidfile, 'utf8')).trim()
+          } catch (error) {
+            if (error.code !== 'ENOENT') {
+              throw error
+            }
+          }
+          if (driverId) {
+            assert.match(driverId, /^[a-f0-9]{64}$/)
+            await dockerCommand(['rm', '-f', '-v', driverId])
+          }
+        }
+      } finally {
+        try {
+          if (image) {
+            let driverImage
+            try {
+              driverImage = (await readFile(driverIidfile, 'utf8')).trim()
+            } catch (error) {
+              if (error.code !== 'ENOENT') {
+                throw error
+              }
+            }
+            if (driverImage) {
+              assert.match(driverImage, /^sha256:[a-f0-9]{64}$/)
+              await dockerCommand(['image', 'rm', driverTag])
+            }
+          }
+        } finally {
+          await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+        }
+      }
     }
   }
 })
