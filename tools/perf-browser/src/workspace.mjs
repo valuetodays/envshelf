@@ -4,6 +4,7 @@ import { Ownership, openJournal, journalIntent } from './ownership.mjs'
 import { runVariables } from './variables.mjs'
 import { runTransfer } from './transfer.mjs'
 import { runComparison } from './comparison.mjs'
+import { runTokenActivity } from './token-activity.mjs'
 
 export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath }) {
   const ownership = new Ownership()
@@ -241,18 +242,21 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     await runVariables(page, config, a, dev, { ownership, selected, action, mutate, check, safe })
     await runTransfer(page, config, a, dev, { ownership, selected, action, mutate, check, safe, permit, journal })
     await runComparison(page, config, a, dev, test, { ownership, selected, action, mutate, check, safe, switchEnvironment })
+    await runTokenActivity(page, config, a, dev, { ownership, selected, action, mutate, check, safe, runId })
+    await ready()
+    await selected(a, dev)
     await deleteEnvironment(a, dev)
     await switchEnvironment(a, test)
     await deleteEnvironment(a, test)
     await deleteProject(a)
     await switchProject(b)
     await deleteProject(b)
-    check(ownership.projects.size === 0 && ownership.environments.size === 0 && ownership.variables.size === 0)
+    check(ownership.projects.size === 0 && ownership.environments.size === 0 && ownership.variables.size === 0 && ownership.tokens.size === 0)
     await journal.write({ event: 'COMPLETE', remaining: 0 })
   } catch (error) {
     // An ambiguous commit may have happened. Never repeat or infer ownership.
     await journal.write({ event: 'RECOVERY_REQUIRED', projects: [...ownership.projects.values()],
-      environments: [...ownership.environments.values()], variables: [...ownership.variables.values()] })
+      environments: [...ownership.environments.values()], variables: [...ownership.variables.values()], tokens: [...ownership.tokens.values()] })
     throw error
   } finally {
     permit(null)

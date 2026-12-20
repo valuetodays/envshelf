@@ -11,6 +11,18 @@ export function validId(id) {
 
 function allowedMutation({ method, path, body }) {
   const id = '[1-9][0-9]*'
+  const tokenName = body?.name
+  if (method === 'POST' && path === '/api/v1/tokens') {
+    return typeof tokenName === 'string' && /^perf-[a-f0-9-]{36}-token$/.test(tokenName) &&
+      Array.isArray(body?.collectionIds) && body.collectionIds.length === 1 && validId(body.collectionIds[0]) &&
+      isDeepStrictEqual(body, { name: tokenName, expiresAt: null, collectionIds: body.collectionIds,
+        ipWhitelist: { enabled: false, entries: [] } })
+  }
+  const token = new RegExp('^/api/v1/tokens/' + id + '$')
+  const revoke = new RegExp('^/api/v1/tokens/' + id + '/revoke$')
+  if ((method === 'POST' && revoke.test(path)) || (method === 'DELETE' && token.test(path))) {
+    return validId(body?.revision) && isDeepStrictEqual(body, { revision: body.revision })
+  }
   const folder = new RegExp('^/api/v1/folders/' + id + '$')
   const compare = new RegExp('^/api/v1/folders/' + id + '/compare$')
   if (method === 'POST' && compare.test(path)) {
@@ -133,6 +145,51 @@ export class Ownership {
   seenEnvironments = new Set()
   variables = new Map()
   seenVariables = new Set()
+  tokens = new Map()
+  seenTokens = new Set()
+
+  addToken(data, parent, env, name) {
+    this.environment(env, parent)
+    if (!data || !validId(data.id) || this.seenTokens.has(data.id) || data.name !== name ||
+        data.status !== 'active' || data.revision !== 1 || data.collectionCount !== 1 ||
+        data.expiresAt !== null || data.ipWhitelistEnabled !== false ||
+        typeof data.token !== 'string' || !/^esat_[A-Za-z0-9_-]{43}$/.test(data.token)) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    const item = { id: data.id, name, collectionId: env.id, revision: 1, status: 'active' }
+    this.seenTokens.add(item.id)
+    this.tokens.set(item.id, item)
+    return item
+  }
+
+  token(item, parent, env) {
+    this.environment(env, parent)
+    if (!item || this.tokens.get(item.id) !== item || item.collectionId !== env.id) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    return item
+  }
+
+  revokeToken(data, item, parent, env) {
+    this.token(item, parent, env)
+    if (item.status !== 'active' || !data || data.id !== item.id || data.name !== item.name ||
+        data.status !== 'revoked' || data.revision !== item.revision + 1 ||
+        data.collectionCount !== 1 || data.expiresAt !== null || data.ipWhitelistEnabled !== false) {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    item.status = 'revoked'
+    item.revision = data.revision
+    return item
+  }
+
+  deleteToken(item, parent, env) {
+    this.token(item, parent, env)
+    if (item.status !== 'revoked') {
+      throw new ProbeError('OWNERSHIP_MISMATCH')
+    }
+    this.tokens.delete(item.id)
+    return item
+  }
 
   addProject(data, name) {
     if (!data || !validId(data.id) || this.seenProjects.has(data.id) ||
@@ -194,7 +251,8 @@ export class Ownership {
 
   emptyEnvironment(item, parent) {
     this.environment(item, parent)
-    if ([...this.variables.values()].some(variable => variable.collectionId === item.id)) {
+    if ([...this.variables.values()].some(variable => variable.collectionId === item.id) ||
+        [...this.tokens.values()].some(token => token.collectionId === item.id)) {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
   }

@@ -152,3 +152,45 @@ test('expected comparisons distinguish missing, empty, equal and unequal values 
     { key: 'E', ids: [0, 8], missing: true, different: false },
   ])
 })
+
+
+test('token permits only synthetic single-grant creation, exact revision and ID', () => {
+  const create = { method: 'POST', path: '/api/v1/tokens', body: {
+    name: 'perf-00000000-0000-4000-8000-000000000000-token', expiresAt: null,
+    collectionIds: [10], ipWhitelist: { enabled: false, entries: [] },
+  } }
+  assert.ok(workspaceRequest(request(create.path, create.method, create.body), origin, create))
+  for (const body of [{ ...create.body, collectionIds: [10, 11] }, { ...create.body, name: 'existing' },
+    { ...create.body, ipWhitelist: { enabled: true, entries: ['192.0.2.1'] } }]) {
+    assert.ok(!workspaceRequest(request(create.path, 'POST', body), origin, { ...create, body }))
+  }
+  assert.ok(!workspaceRequest(request(create.path, 'POST', { ...create.body, collectionIds: [11] }), origin, create))
+  for (const [method, path] of [['POST', '/api/v1/tokens/12/revoke'], ['DELETE', '/api/v1/tokens/12']]) {
+    const permit = { method, path, body: { revision: 2 } }
+    assert.ok(workspaceRequest(request(path, method, permit.body), origin, permit))
+    assert.ok(!workspaceRequest(request(path.replace('/12', '/13'), method, permit.body), origin, permit))
+    assert.ok(!workspaceRequest(request(path, method, { revision: 1 }), origin, permit))
+    assert.ok(!workspaceRequest(request(path, 'PATCH', permit.body), origin, { ...permit, method: 'PATCH' }))
+  }
+})
+
+test('token ownership is revision-bound, secret-free and blocks environment cleanup', () => {
+  const owned = new Ownership()
+  const p = owned.addProject({ id: 7, name: 'fixture', collectionCount: 0, variableCount: 0 }, 'fixture')
+  const e = owned.addEnvironment({ id: 10, name: 'dev', folderId: p.id, variableCount: 0 }, p, 'dev')
+  const other = owned.addEnvironment({ id: 11, name: 'test', folderId: p.id, variableCount: 0 }, p, 'test')
+  const data = { id: 12, name: 'fixture-token', status: 'active', revision: 1, collectionCount: 1,
+    expiresAt: null, ipWhitelistEnabled: false, token: 'esat_' + 'X'.repeat(43) }
+  const item = owned.addToken(data, p, e, data.name)
+  assert.ok(!JSON.stringify(item).includes('esat_'))
+  assert.throws(() => owned.token(item, p, other), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.token({ ...item }, p, e), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.deleteToken(item, p, e), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.emptyEnvironment(e, p), { code: 'OWNERSHIP_MISMATCH' })
+  assert.throws(() => owned.revokeToken({ ...data, revision: 1, status: 'revoked' }, item, p, e), { code: 'OWNERSHIP_MISMATCH' })
+  owned.revokeToken({ ...data, revision: 2, status: 'revoked' }, item, p, e)
+  assert.throws(() => owned.emptyEnvironment(e, p), { code: 'OWNERSHIP_MISMATCH' })
+  owned.deleteToken(item, p, e)
+  owned.emptyEnvironment(e, p)
+  assert.throws(() => owned.addToken(data, p, e, data.name), { code: 'OWNERSHIP_MISMATCH' })
+})
