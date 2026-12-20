@@ -1,4 +1,4 @@
-# EnvShelf external browser driver — PERF-01.01–08
+# EnvShelf external browser driver — PERF-01.01–09
 
 This standalone development tool is not part of the EnvShelf production image. It provides a read-only probe and a single sign-in/session/sign-out cycle using real Chromium. Neither command creates project data, runs load, or queries a metrics endpoint.
 
@@ -109,7 +109,41 @@ await probe(sessionConfig, {
 
 All four count keys are required, including zero for disabled stages. Bounds: unsigned 32-bit integer seed, 0–2 cycles per stage, 1–6 total cycles, integer pacing 0–1000 ms. Unknown fields and invalid bounds fail before browser launch. A fixed 32-bit PRNG and Fisher–Yates shuffle produce the same ordered stage list for identical inputs; object IDs, timestamps and real action timings are not deterministic. Each stage runs its existing complete browser create/use/cleanup cycle before any later stage; preserve exact ownership and mutation permits, and fail closed on ambiguity. Project/environment setup and cleanup remain mandatory. No arbitrary actions or payloads, parallelism, retries, or remote mutations.
 
-The plan is recorded as SCENARIO_PLAN in both emitted events and the journal. STAGE_START and STAGE_COMPLETE events identify the ordered stages; ACTION events include a sequential actionIndex and, where applicable, stage and stageIndex. Pacing is a minimum wait before each subsequent timed action (also applies to setup, login/logout and cleanup); it is excluded from per-action monotonic elapsedMs but included in total run time. Stage cycles are a correctness fixture, not individual arbitrary clicks or a capacity benchmark. The real-service CI uses a known shuffled order with two variable cycles, validates exact action order and counts and proves unrelated data stays unchanged. Concurrency, duration-based workloads, statistics and owner-target resource observation remain deferred.
+The plan is recorded as SCENARIO_PLAN in both emitted events and the journal. STAGE_START and STAGE_COMPLETE events identify the ordered stages; ACTION events include a sequential actionIndex and, where applicable, stage and stageIndex. Pacing is a minimum wait before each subsequent timed action (also applies to setup, login/logout and cleanup); it is excluded from per-action monotonic elapsedMs but included in total run time. Stage cycles are a correctness fixture, not individual arbitrary clicks or a capacity benchmark. The real-service CI uses a known shuffled order with two variable cycles, validates exact action order and counts and proves unrelated data stays unchanged. This stage does not itself schedule concurrent workers or duration-based workloads; statistics and owner-target resource observation remain deferred.
+
+## Bounded concurrent fixture scheduler (PERF-01.09)
+
+The programmatic disposable-loopback harness can now coordinate independent browser sessions:
+
+```js
+import { runFixtureWorkload } from './src/workload.mjs'
+
+const controller = new AbortController()
+const result = await runFixtureWorkload(sessionConfig, {
+  journalDir: newJournalDirectory, // must not already exist
+  options: {
+    concurrency: 2,
+    maxCyclesPerWorker: 1,
+    durationMs: 120000,
+    warmupMs: 5,
+    cooldownMs: 5,
+    scenario: {
+      seed: 42, paceMs: 5,
+      counts: { variables: 0, transfer: 0, comparison: 0, token_activity: 1 },
+    },
+  },
+  signal: controller.signal,
+  emit: event => console.log(JSON.stringify(event)),
+})
+```
+
+This is a fixture-only API, not a deployed workload command. Required integers: concurrency 1–2, maxCyclesPerWorker 1–2, durationMs 1000–120000, warmupMs/cooldownMs 0–5000. The scenario is required and retains PERF-01.08 bounds. For multiple workers, variables and transfer counts **must be zero**: Chrome contexts may share the system clipboard. Use the established single-session test for clipboard operations. Do not run even single-session clipboard fixtures on a person's active desktop. Run only one such harness per disposable test instance/host.
+
+Each cycle is one complete independent browser/context, authentication, unique owned workspace, stage plan, cleanup and sign-out. A worker runs one cycle at a time. No worker retries or shares owned IDs. The active duration is a monotonic **admission deadline**, not a hard process timeout; the cycle limit may finish earlier, and already admitted cycles may drain past the deadline. Pre-run warmup is an idle settling/observation period (no active browser warmup traffic); cooldown is idle after all admitted workers finish. Formal warmup load and deployed-duration boundaries remain for later approval.
+
+Call controller.abort() to stop admission and allow already admitted cycles to complete. A failed or ambiguous cycle stops all new admissions, lets its peers drain, preserves journals and does not infer or automatically replay work. A cancelled or failed workload is not a success. An abrupt process kill or ambiguous action can leave run-owned data and server sessions; follow the existing explicit recovery instructions, never delete by prefix. The existing per-action/browser timeouts still apply.
+
+An exclusive directory contains plan.json (numeric configuration and synthetic scenario, no target/credentials) and one exclusive worker-N-cycle-M.jsonl for each started workspace. WORKLOAD_START/PHASE/END and CYCLE_START/END events record phase, worker/cycle identity, cycle results and peak admitted concurrency; probe events retain their own runId, timing and ownership. No report of sustained capacity is implied. The real-image integration exercises two independent token-only cycles and checks both complete journals and unchanged unrelated records. Cancellation, failure and admission-deadline behavior are tested independently; no live destructive fault injection.
 
 ## Verification
 

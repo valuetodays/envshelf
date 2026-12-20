@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { performance } from 'node:perf_hooks'
+import { setTimeout as delay } from 'node:timers/promises'
+import { ProbeError } from './config.mjs'
+import { assertFixture } from './ownership.mjs'
+import { probe } from './probe.mjs'
+import { STAGES, scenarioPlan } from './scenario.mjs'
+
+const ranges = Object.freeze({
+  concurrency: [1, 2],
+  maxCyclesPerWorker: [1, 2],
+  durationMs: [1000, 120000],
+  warmupMs: [0, 5000],
+  cooldownMs: [0, 5000],
+})
+
+export function workloadPlan(options) {
+  const keys = [...Object.keys(ranges), 'scenario']
+  if (!options || Object.getPrototypeOf(options) !== Object.prototype ||
+      Object.keys(options).length !== keys.length || !keys.every(key => Object.hasOwn(options, key))) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
+  for (const [key, [min, max]] of Object.entries(ranges)) {
+    if (!Number.isInteger(options[key]) || options[key] < min || options[key] > max) {
+      throw new ProbeError('INVALID_WORKLOAD')
+    }
+  }
+  if (options.scenario === undefined) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
+  const plan = scenarioPlan(options.scenario)
+  // Chromium contexts can share the host clipboard; never race real copies.
+  // The sequential fixture still covers both clipboard scenarios.
+  if (options.concurrency > 1 && plan.stages.some(stage => ['variables', 'transfer'].includes(stage))) {
+    throw new ProbeError('CONCURRENT_CLIPBOARD_UNSUPPORTED')
+  }
+  const scenario = Object.freeze({ seed: plan.seed, paceMs: plan.paceMs,
+    counts: Object.freeze(Object.fromEntries(STAGES.map(stage => [stage, plan.stages.filter(value => value === stage).length]))) })
+  return Object.freeze({ ...Object.fromEntries(Object.keys(ranges).map(key => [key, options[key]])), scenario })
+}
+
+// Internal admission scheduler: no browser/API access. The deadline and
+// cancellation stop new cycles, never interrupt an in-flight mutation.
+export async function scheduleFixture(plan, cycle, {
+  signal, notify = () => {}, now = () => performance.now(), sleep = delay,
+} = {}) {
+  const startedAt = new Date().toISOString()
+  const start = now()
+  let active = 0
+  let peak = 0
+  let started = 0
+  let passed = 0
+  let failed = 0
+  let stopped = false
+  let reportingFailed = false
+  let reason = 'CYCLE_LIMIT'
+  function publish(event) {
+    try {
+      notify(event)
+    } catch {
+      reportingFailed = true
+      stopped = true
+    }
+  }
+  async function idle(ms) {
+    if (!signal?.aborted && ms > 0) {
+      try {
+        await sleep(ms, undefined, { signal })
+      } catch (error) {
+        if (!signal?.aborted) {
+          throw error
+        }
+      }
+    }
+  }
+  publish({ event: 'WORKLOAD_PHASE', phase: 'warmup', at: new Date().toISOString() })
+  await idle(plan.warmupMs)
+  const deadline = now() + plan.durationMs
+  publish({ event: 'WORKLOAD_PHASE', phase: 'active', at: new Date().toISOString() })
+
+  async function worker(workerIndex) {
+    for (let cycleIndex = 1; cycleIndex <= plan.maxCyclesPerWorker; cycleIndex += 1) {
+      if (signal?.aborted || stopped) {
+        return
+      }
+      if (now() >= deadline) {
+        reason = 'DURATION_LIMIT'
+        return
+      }
+      // Synchronous admission and accounting before yielding to another worker.
+      const identity = { workerIndex, cycleIndex }
+      active += 1
+      started += 1
+      peak = Math.max(peak, active)
+      const began = now()
+      publish({ event: 'CYCLE_START', ...identity, active, at: new Date().toISOString() })
+      let status = 'FAIL'
+      try {
+        if (reportingFailed) {
+          failed += 1
+          return
+        }
+        const result = await cycle(identity)
+        if (result?.status === 'PASS') {
+          status = 'PASS'
+          passed += 1
+        } else {
+          failed += 1
+          stopped = true
+        }
+      } catch {
+        // Never expose exception bodies or retry uncertain mutations.
+        failed += 1
+        stopped = true
+      } finally {
+        active -= 1
+        publish({ event: 'CYCLE_END', ...identity, active, status,
+          elapsedMs: Math.round(now() - began), at: new Date().toISOString() })
+      }
+    }
+  }
+
+  // Wait for all admitted sessions, including peers of failed sessions.
+  await Promise.all(Array.from({ length: plan.concurrency }, (_, index) => worker(index + 1)))
+  if (failed > 0) {
+    reason = 'CYCLE_FAILED'
+  } else if (signal?.aborted) {
+    reason = 'CANCELLED'
+  }
+  publish({ event: 'WORKLOAD_PHASE', phase: 'cooldown', at: new Date().toISOString() })
+  await idle(plan.cooldownMs)
+  if (signal?.aborted && failed === 0) {
+    reason = 'CANCELLED'
+  }
+  if (reportingFailed) {
+    reason = 'REPORTING_FAILED'
+  }
+  return { event: 'WORKLOAD_END', startedAt, endedAt: new Date().toISOString(),
+    elapsedMs: Math.round(now() - start), started, passed, failed, peakConcurrency: peak,
+    status: failed > 0 || started === 0 || reason === 'CANCELLED' || reportingFailed ? 'FAIL' : 'PASS', reason }
+}
+
+// Disposable loopback only, an exclusive directory and one journal per cycle.
+// Every probe owns its browser, context, run ID and ownership manifest.
+// This is not a deployed-target CLI or a resource measurement.
+export async function runFixtureWorkload(config, { journalDir, options, signal, emit = () => {} }) {
+  if (typeof journalDir !== 'string' || !journalDir.trim() ||
+      typeof config.username !== 'string' || typeof config.password !== 'string') {
+    throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+  assertFixture(config, journalDir)
+  if (signal !== undefined && !(signal instanceof AbortSignal)) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
+  const plan = workloadPlan(options)
+  const dir = resolve(journalDir)
+  await mkdir(dir, { mode: 0o700 }) // no reuse, no recursive creation
+  const workloadId = randomUUID()
+  await writeFile(join(dir, 'plan.json'), JSON.stringify({ workloadId, ...plan }) + '\n', { flag: 'wx', mode: 0o600 })
+  const notify = event => emit({ ...event, workloadId })
+  notify({ event: 'WORKLOAD_START', ...plan, startedAt: new Date().toISOString() })
+  const result = await scheduleFixture(plan, identity => probe(config, {
+    session: true,
+    workspaceJournal: join(dir, 'worker-' + identity.workerIndex + '-cycle-' + identity.cycleIndex + '.jsonl'),
+    scenario: plan.scenario,
+    emit: event => notify({ ...event, ...identity }),
+  }), { signal, notify })
+  notify(result)
+  return { ...result, workloadId }
+}
