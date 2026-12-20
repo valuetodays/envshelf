@@ -83,3 +83,126 @@ test('real Chrome: reject cross-origin final navigation even if it resembles Env
     })
   })
 })
+
+const fixtureUser = 'synthetic-user'
+const fixturePassword = ' Aa1 fixture password '
+const authHtml = `<h2>EnvShelf</h2><div id="screen"></div><script>
+const screen = document.getElementById('screen')
+function signedOut() {
+  screen.innerHTML = '<form><h1>Sign in</h1><label>Username<input name="username"></label><label>Password<input name="password" type="password"></label><button>Sign in</button></form>'
+  screen.querySelector('form').onsubmit = async e => {
+    e.preventDefault()
+    const r = await fetch('/api/v1/auth/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.fromEntries(new FormData(e.target)))})
+    if(r.ok) {
+      signedIn(await r.json())
+    }
+  }
+}
+function signedIn(user) {
+  screen.innerHTML = '<span data-testid="signed-in-user"></span><button>Sign out</button>'
+  screen.querySelector('span').textContent = user.username
+  screen.querySelector('button').onclick = async () => {
+    const r = await fetch('/api/v1/auth/logout', {method:'POST'})
+    if(r.ok) {
+      signedOut()
+    }
+  }
+}
+fetch('/api/v1/auth/me').then(async r => {
+  if(r.ok) {
+    signedIn(await r.json())
+  } else {
+    signedOut()
+  }
+})
+</script>`
+
+async function authFixture(task, { reject = 0, redirect = null, keepSession = false } = {}) {
+  let active = false
+  const calls = []
+  await fixture(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json')
+    if (req.url === '/api/v1/auth/me') {
+      calls.push('me')
+      res.statusCode = active && req.headers.cookie?.includes('fixture=active') ? 200 : 401
+      res.end(JSON.stringify({ username: fixtureUser }))
+    } else if (req.url === '/api/v1/auth/login' && req.method === 'POST') {
+      calls.push('login')
+      const body = []
+      for await (const chunk of req) {
+        body.push(chunk)
+      }
+      const supplied = JSON.parse(Buffer.concat(body))
+      if (redirect) {
+        res.writeHead(307, { Location: redirect })
+        res.end()
+      } else if (reject || supplied.username !== fixtureUser || supplied.password !== fixturePassword) {
+        res.statusCode = reject || 401
+        res.end('{}')
+      } else {
+        active = true
+        res.setHeader('Set-Cookie', 'fixture=active; Path=/; HttpOnly; SameSite=Strict')
+        res.end(JSON.stringify({ username: fixtureUser }))
+      }
+    } else if (req.url === '/api/v1/auth/logout' && req.method === 'POST') {
+      calls.push('logout')
+      if (!keepSession) {
+        active = false
+        res.setHeader('Set-Cookie', 'fixture=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict')
+      }
+      res.statusCode = 204
+      res.end()
+    } else {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(authHtml)
+    }
+  }, async url => {
+    const { parseSessionConfig } = await import('../src/config.mjs')
+    const opts = parseSessionConfig(['--target', url, '--channel', 'chrome', '--timeout-ms', '5000'], {
+      ENVSHELF_PERF_USERNAME: fixtureUser, ENVSHELF_PERF_PASSWORD: fixturePassword,
+    })
+    const events = []
+    const result = await probe(opts, { session: true, emit: event => events.push(event) })
+    assert.ok(!JSON.stringify(events).includes(fixtureUser))
+    assert.ok(!JSON.stringify(events).includes(fixturePassword))
+    await task(result, calls, events)
+  })
+}
+
+test('real Chrome: sign in, restore session, sign out and prove session gone', { timeout: 30000 }, async () => {
+  await authFixture((result, calls, events) => {
+    assert.equal(result.code, 'OK')
+    assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
+    assert.equal(events.filter(e => e.event === 'ACTION' && e.status === 'PASS').length, 4)
+  })
+})
+
+test('real Chrome: rejected and rate-limited login never retry', { timeout: 30000 }, async () => {
+  for (const [reject, expected] of [[401, 'LOGIN_REJECTED'], [429, 'RATE_LIMITED']]) {
+    await authFixture((result, calls) => {
+      assert.equal(result.code, expected)
+      assert.deepEqual(calls, ['me', 'login'])
+    }, { reject })
+  }
+})
+
+test('real Chrome: credential POST redirect never reaches other origin', { timeout: 30000 }, async () => {
+  let received = 0
+  await fixture((req, res) => {
+    received++
+    res.end('unexpected')
+  }, async other => {
+    await authFixture((result, calls) => {
+      assert.equal(result.code, 'REQUEST_BLOCKED')
+      assert.deepEqual(calls, ['me', 'login'])
+    }, { redirect: other })
+  })
+  assert.equal(received, 0)
+})
+
+test('real Chrome: reject logout that leaves session valid', { timeout: 30000 }, async () => {
+  await authFixture((result, calls) => {
+    assert.equal(result.code, 'SIGNOUT_NOT_VERIFIED')
+    assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
+  }, { keepSession: true })
+})

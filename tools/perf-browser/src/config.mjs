@@ -1,4 +1,4 @@
-// The probe never supplies a default target or accepts any credentials.
+// No default target or credentials are embedded.
 export class ProbeError extends Error {
   constructor(code) {
     super(code)
@@ -57,4 +57,28 @@ export function parseConfig(args, env = {}) {
     throw new ProbeError('INVALID_TARGET')
   }
   return Object.freeze({ target: url.origin + '/', origin: url.origin, channel, headless, timeoutMs })
+}
+
+// Credentials are accepted only from the driver environment, not CLI arguments.
+export function parseSessionConfig(args, env = {}) {
+  const config = parseConfig(args, env)
+  const username = env.ENVSHELF_PERF_USERNAME
+  const password = env.ENVSHELF_PERF_PASSWORD
+  if (typeof username !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$/.test(username)) {
+    throw new ProbeError('USERNAME_REQUIRED_OR_INVALID')
+  }
+  if (typeof password !== 'string' || !password.trim() || Buffer.byteLength(password, 'utf8') > 72 ||
+      [...password].length < 12 || /[\u0000-\u001f\u007f-\u009f]/u.test(password)) {
+    throw new ProbeError('PASSWORD_REQUIRED_OR_INVALID')
+  }
+  const url = new URL(config.target)
+  if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      env.ENVSHELF_PERF_ALLOW_HTTP !== 'true') {
+    throw new ProbeError('HTTP_CREDENTIALS_REQUIRE_OPT_IN')
+  }
+  // Keep credentials out of ordinary config serialization and object enumeration.
+  return Object.freeze(Object.defineProperties({ ...config }, {
+    username: { value: username },
+    password: { value: password },
+  }))
 }

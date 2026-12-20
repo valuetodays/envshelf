@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { ProbeError } from './config.mjs'
+import { runSession, sessionRequest } from './session.mjs'
 
 export function allowedRequest(url, method, origin) {
   try {
@@ -11,23 +12,47 @@ export function allowedRequest(url, method, origin) {
   }
 }
 
-export async function probe(config, { launch = options => chromium.launch(options), emit = () => {} } = {}) {
+export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false } = {}) {
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: session ? 'session' : 'probe' })
   let browser
   let context
   let status = 'FAIL'
   let code = 'BROWSER_LAUNCH_FAILED'
   let blocked = false
   let pageFault = false
+  let permitted = null
+  const authAttempts = new Set()
   try {
     browser = await launch({ headless: config.headless, channel: config.channel, timeout: config.timeoutMs })
     code = 'BROWSER_CONTEXT_FAILED'
     context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false })
     await context.route('**/*', async route => {
-      if (!allowedRequest(route.request().url(), route.request().method(), config.origin)) {
+      const request = route.request()
+      if (session && sessionRequest(request.url(), request.method(), config.origin, permitted) && !authAttempts.has(permitted)) {
+        authAttempts.add(permitted)
+        // Never follow credential-bearing redirects. Only the actual browser UI generates this POST.
+        try {
+          const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: config.timeoutMs })
+          try {
+            if (response.status() >= 300 && response.status() < 400) {
+              blocked = true
+              await route.abort('blockedbyclient')
+            } else {
+              await route.fulfill({ response })
+            }
+          } finally {
+            await response.dispose()
+          }
+        } catch {
+          blocked = true
+          await route.abort('failed').catch(() => {})
+        }
+        return
+      }
+      if (!allowedRequest(request.url(), request.method(), config.origin)) {
         blocked = true
         await route.abort('blockedbyclient')
         return
@@ -63,13 +88,24 @@ export async function probe(config, { launch = options => chromium.launch(option
     if (blocked || pageFault) {
       throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
     }
+    if (session) {
+      await runSession(page, config, {
+        permit: action => { permitted = action },
+        record: event => emit({ ...event, runId }),
+        verifySafe: () => {
+          if (blocked || pageFault) {
+            throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
+          }
+        },
+      })
+    }
     code = 'OK'
     status = 'PASS'
   } catch (error) {
-    if (error instanceof ProbeError) {
-      code = error.code
-    } else if (blocked) {
+    if (blocked) {
       code = 'REQUEST_BLOCKED'
+    } else if (error instanceof ProbeError) {
+      code = error.code
     }
   } finally {
     // Explicitly close both resources, even if the probe or context close failed.
