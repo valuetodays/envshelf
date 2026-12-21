@@ -139,3 +139,36 @@ test('duration report keeps more than 1024 actions, verifies each journal, and r
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+
+test('duration report capacity covers all concurrent workers without dropping records', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-concurrent-report-'))
+  try {
+    const collector = reportCollector({ execution: 'duration', concurrency: 2, maxCyclesPerWorker: 1 })
+    for (const phase of ['warmup', 'active', 'cooldown']) {
+      collector.collect({ event: 'WORKLOAD_PHASE', phase, at })
+    }
+    const runIds = [randomUUID(), randomUUID()]
+    for (const workerIndex of [1, 2]) {
+      const identity = { workerIndex, cycleIndex: 1, runId: runIds[workerIndex - 1] }
+      const emit = event => collector.collect({ ...identity, ...event })
+      emit({ event: 'CYCLE_START', at })
+      emit({ event: 'START' })
+      for (let actionIndex = 1; actionIndex <= 256; actionIndex += 1) {
+        emit({ event: 'ACTION', actionIndex, action: 'login', startedAt: at, endedAt: at, elapsedMs: 1, status: 'PASS' })
+      }
+      emit({ event: 'END', status: 'PASS' })
+      await writeFile(join(dir, 'worker-' + workerIndex + '-cycle-1.jsonl'),
+        [{ event: 'BEGIN', runId: identity.runId }, { event: 'COMPLETE', runId: identity.runId, remaining: 0 }].map(item => JSON.stringify(item)).join('\n') + '\n')
+      assert.equal(await collector.verifyCycle(dir, identity), true)
+      emit({ event: 'CYCLE_END', at, elapsedMs: 100, status: 'PASS' })
+    }
+    const report = await collector.finish({ ...result, started: 2, passed: 2, peakConcurrency: 2, reason: 'DURATION_LIMIT' }, dir, randomUUID())
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.actions.total, 512)
+    assert.equal(report.evidence.actionLimit, 512)
+    assert.equal(report.cleanup.COMPLETE, 2)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -74,7 +74,7 @@ async function cleanup(dir, cycle) {
 
 export function reportCollector(plan) {
   const durationMode = plan.execution === 'duration'
-  const actionLimit = durationMode ? plan.maxCyclesPerWorker * MAX_ACTIONS_PER_DURATION_CYCLE : MAX_ACTIONS
+  const actionLimit = durationMode ? plan.concurrency * plan.maxCyclesPerWorker * MAX_ACTIONS_PER_DURATION_CYCLE : MAX_ACTIONS
   const cycles = new Map()
   const records = []
   const phases = {}

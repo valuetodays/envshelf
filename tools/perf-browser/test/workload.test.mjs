@@ -165,7 +165,7 @@ test('duration mode accepts 5/15/30/60 minutes with explicit safe bounds only', 
     const input = { ...sustainedOptions, durationMs: minutes * 60000 }
     assert.deepEqual(workloadPlan(input), input)
   }
-  for (const invalid of [{ execution: 'other' }, { concurrency: 2 }, { durationMs: 3600001 },
+  for (const invalid of [{ execution: 'other' }, { concurrency: 11 }, { concurrency: 2 }, { durationMs: 3600001 },
     { warmupMs: 300001 }, { cooldownMs: 300001 }, { maxCyclesPerWorker: 241 },
     { scenario: { ...sustainedOptions.scenario, paceMs: 249 } }]) {
     assert.throws(() => workloadPlan({ ...sustainedOptions, ...invalid }), { code: 'INVALID_WORKLOAD' })
@@ -227,4 +227,86 @@ test('duration stops on failure and cancellation during inter-cycle wait', async
   })
   assert.deepEqual([cancelled.started, cancelled.passed, cancelled.reason, cancelled.status],
     [1, 1, 'CANCELLED', 'FAIL'])
+})
+
+test('duration concurrency allows 1–10 workers within the shared cycle budget, without clipboard races', () => {
+  for (const concurrency of [1, 2, 5, 10]) {
+    const input = { ...sustainedOptions, concurrency, maxCyclesPerWorker: Math.floor(240 / concurrency) }
+    assert.deepEqual(workloadPlan(input), input)
+  }
+  for (const stage of ['variables', 'transfer']) {
+    const plan = { ...sustainedOptions, concurrency: 2, maxCyclesPerWorker: 120,
+      scenario: { ...sustainedOptions.scenario, counts: { ...sustainedOptions.scenario.counts, [stage]: 1 } } }
+    assert.throws(() => workloadPlan(plan), { code: 'CONCURRENT_CLIPBOARD_UNSUPPORTED' })
+  }
+})
+
+test('duration admits ten peers, drains at deadline and never schedules a second cycle', async () => {
+  const plan = workloadPlan({ ...sustainedOptions, concurrency: 10, maxCyclesPerWorker: 24,
+    warmupMs: 0, cooldownMs: 0, durationMs: 1000 })
+  let time = 0
+  let release
+  const barrier = new Promise(resolve => { release = resolve })
+  const identities = []
+  const result = await scheduleFixture(plan, async identity => {
+    identities.push(identity)
+    if (identities.length === 10) {
+      time = 2000
+      release()
+    }
+    await barrier
+    return pass
+  }, { now: () => time })
+  assert.equal(new Set(identities.map(item => item.workerIndex)).size, 10)
+  assert.ok(identities.every(item => item.cycleIndex === 1))
+  assert.deepEqual([result.started, result.passed, result.failed, result.peakConcurrency, result.reason, result.status],
+    [10, 10, 0, 10, 'DURATION_LIMIT', 'PASS'])
+})
+
+test('a duration worker reaching its cap stops peers even if drain crosses the deadline', async () => {
+  const plan = workloadPlan({ ...sustainedOptions, concurrency: 2, maxCyclesPerWorker: 1,
+    warmupMs: 0, cooldownMs: 0, durationMs: 30000 })
+  let time = 0
+  let release
+  const peer = new Promise(resolve => { release = resolve })
+  const result = await scheduleFixture(plan, async ({ workerIndex }) => {
+    if (workerIndex === 2) {
+      await peer
+      time = 40000
+    }
+    return pass
+  }, { now: () => time, sleep: async ms => {
+    time += ms
+    // Release the peer only after the capped worker exits its interval.
+    setImmediate(release)
+  } })
+  assert.deepEqual([result.started, result.passed, result.failed, result.peakConcurrency, result.reason, result.status],
+    [2, 2, 0, 2, 'CYCLE_LIMIT', 'FAIL'])
+})
+
+test('concurrent duration failure and cancellation stop every subsequent admission', async () => {
+  const plan = workloadPlan({ ...sustainedOptions, concurrency: 2, maxCyclesPerWorker: 120,
+    warmupMs: 0, cooldownMs: 0 })
+  for (const cancelled of [false, true]) {
+    const controller = new AbortController()
+    let release
+    const peer = new Promise(resolve => { release = resolve })
+    const result = await scheduleFixture(plan, async ({ workerIndex, cycleIndex }) => {
+      assert.equal(cycleIndex, 1)
+      if (workerIndex === 1) {
+        await peer
+        return pass
+      }
+      if (cancelled) {
+        controller.abort()
+      }
+      return { status: cancelled ? 'PASS' : 'FAIL' }
+    }, { signal: controller.signal, now: () => 0, notify: event => {
+      if (event.event === 'CYCLE_END' && event.workerIndex === 2) {
+        release()
+      }
+    } })
+    assert.deepEqual([result.started, result.passed, result.failed, result.peakConcurrency, result.reason, result.status],
+      [2, cancelled ? 2 : 1, cancelled ? 0 : 1, 2, cancelled ? 'CANCELLED' : 'CYCLE_FAILED', 'FAIL'])
+  }
 })

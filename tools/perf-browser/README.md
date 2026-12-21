@@ -223,7 +223,7 @@ The normal Docker bridge network accesses the configured DNS name/IP; no publish
 
 After completion, read `../../local-reports/perf-browser/run-001/report.json` and retain the matching plan/journals. Ctrl+C requests graceful drain; abrupt container termination can leave records or sessions, so preserve journals and reconcile before another run. The container is removed by `--rm` but the bind-mounted reports remain. Delete the local driver image if no longer needed using `docker image rm envshelf-perf:local`. The real target needs separate owner authorization.
 
-## Sustained single-worker workload (PERF-02.01)
+## Sustained workloads (PERF-02.01/02.02)
 
 The original pilot remains the default. Use the separate checked-in
 `duration.example.json` to opt in to duration-based admission. Keep all
@@ -249,16 +249,16 @@ The existing millisecond-based configuration is preserved.
 | Field | Duration-mode bounds / meaning |
 | --- | --- |
 | execution | Exactly duration (omit for the original pilot) |
-| concurrency | Exactly 1; no new parallel workload scope |
+| concurrency | 1–10 independent browser workers; start with 1 or 2 |
 | durationMs | 1000–3600000, monotonic admission window |
 | warmupMs / cooldownMs | 0–300000 each, idle |
-| maxCyclesPerWorker | 1–240 explicit safety cap; example 240 |
+| maxCyclesPerWorker | 1–240; concurrency × maxCyclesPerWorker must be at most 240 |
 | scenario.paceMs | 250–1000 minimum delay between timed actions |
 
 Other scenario rules, origin confirmation, and mutation permits are unchanged.
 Each admitted cycle starts a fresh browser/session and owns unique synthetic
 data; stage order stays deterministic. Start subsequent cycles no sooner than
-15 seconds after the previous cycle began, and only after browser close,
+15 seconds after the previous cycle of that worker began, and only after browser close,
 successful operations and verification of the exact journal's COMPLETE state.
 No retries, rate-limit bypass or concurrent clipboard use. The admission
 deadline stops new cycles, not an in-flight mutation. Allow the final cycle
@@ -267,7 +267,7 @@ container kill can leave objects that require manual reconciliation.
 
 A duration-mode PASS requires reaching the admission deadline
 (`DURATION_LIMIT`) with at least one successful cycle, no failures and
-complete evidence. An earlier cap (`CYCLE_LIMIT`), failure or cancellation
+complete evidence. Any worker exhausting its cap before the deadline stops new admissions globally. An earlier cap (`CYCLE_LIMIT`), failure or cancellation
 is not a completed duration test, even if all admitted cycles cleaned up.
 The report retains schema version 1 and all action records, with a bounded
 256 actions per cycle and 61,440 total at the maximum plan size. The
@@ -283,8 +283,31 @@ and cooldown timestamps and preserve the report. Unit tests simulate all
 duration bounds including a one-hour schedule; hosted integration uses
 short disposable scenarios, not an actual hour-long service benchmark.
 The owner must separately run/accept real sustained tests. No automatic
-Prometheus collection, additional concurrency or server changes in this
-increment.
+Prometheus collection or server changes in these increments.
+
+### Concurrent sustained example (PERF-02.02)
+
+`concurrent.example.json` uses two workers, the same five-minute admission
+window and idle observation periods, and comparison/token stages only. Each
+worker launches its own browser, context, session and exact-ID journal per
+cycle. Clipboard-dependent variables and transfer stages are rejected for
+any plan with multiple workers, including the short pilot. The single-worker
+example is unchanged. All workers share the configured test account; do not
+assume this account provides data isolation. No rate-limit bypass or retries.
+
+```sh
+PERF_PLAN_FILE=concurrent.example.json PERF_UID=$(id -u) PERF_GID=$(id -g) PERF_RUN_ID=run-$(date -u +%Y%m%dT%H%M%SZ) docker compose run --rm envshelf-perf
+```
+
+For later separately approved runs, clone the example and set concurrency
+to 5 or 10 and maxCyclesPerWorker to at most 48 or 24 respectively. The
+aggregate cycle budget remains 240. A long test may hit that budget early
+and correctly return FAIL rather than claim sustained success. Increase
+concurrency gradually, watch driver-host CPU/memory separately, and compare
+with a one-worker run using the same clipboard-free scenario. Ten workers
+is a configuration ceiling, not proven capacity. The hosted real-browser
+Compose check uses two workers; ten-worker scheduling is unit-tested.
+No production or shared target, parallel harnesses or automatic recovery.
 
 ## Verification
 
