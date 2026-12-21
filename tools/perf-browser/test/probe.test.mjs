@@ -58,3 +58,35 @@ test('authentication permits only the current exact same-origin POST action', as
   assert.ok(!sessionRequest('https://other.example.com/api/v1/auth/login', 'POST', config.origin, 'login'))
   assert.ok(!sessionRequest(config.origin + '/api/v1/users', 'POST', config.origin, 'login'))
 })
+
+test('network observer classifies only target API requests, bounds and redacts records', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { observeNetwork, NETWORK_LIMIT } = await import('../src/network.mjs')
+  const context = new EventEmitter()
+  let clock = 0
+  const finish = observeNetwork(context, config.origin, { now: () => clock, utc: () => '2026-12-21T00:00:00.000Z' })
+  const req = (url, method = 'GET') => ({ url: () => url, method: () => method })
+  const secret = req(config.origin + '/api/v1/folders/72/compare?private=secret', 'POST')
+  context.emit('request', secret)
+  clock = 50
+  context.emit('response', { request: () => secret, status: () => 200 })
+  context.emit('requestfinished', secret)
+  const aborted = req(config.origin + '/api/v1/tokens/99')
+  context.emit('request', aborted)
+  context.emit('requestfailed', aborted)
+  context.emit('request', req('https://other.example.com/api/v1/auth/me'))
+  context.emit('request', req(config.origin + '/assets/app.js'))
+  for (let i = 0; i < NETWORK_LIMIT; i++) {
+    context.emit('request', req(config.origin + '/api/v1/unknown-secret'))
+  }
+  const evidence = finish()
+  assert.equal(evidence.records.length, 2)
+  assert.equal(evidence.records[0].group, 'compare')
+  assert.equal(evidence.records[0].elapsedMs, 50)
+  assert.equal(evidence.records[0].outcome, '2xx')
+  assert.equal(evidence.records[1].outcome, 'failed')
+  assert.equal(evidence.unfinished, NETWORK_LIMIT - 2)
+  assert.equal(evidence.dropped, 2)
+  assert.equal(context.listenerCount('request'), 0)
+  assert.doesNotMatch(JSON.stringify(evidence), /secret|example.com|\/api\/|72|99/)
+})

@@ -5,6 +5,7 @@ import { ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
 import { assertFixture, assertDeployment, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
+import { observeNetwork } from './network.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
 
 export function allowedRequest(url, method, origin) {
@@ -41,6 +42,7 @@ export async function probe(config, { launch = options => chromium.launch(option
   let actionIndex = 0
   let browser
   let context
+  let finishNetwork
   let status = 'FAIL'
   let code = 'BROWSER_LAUNCH_FAILED'
   let blocked = false
@@ -51,6 +53,9 @@ export async function probe(config, { launch = options => chromium.launch(option
     browser = await launch({ headless: config.headless, channel: config.channel, timeout: config.timeoutMs })
     code = 'BROWSER_CONTEXT_FAILED'
     context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
+    if (workspaceJournal !== undefined) {
+      finishNetwork = observeNetwork(context, config.origin)
+    }
     await context.route('**/*', async route => {
       const request = route.request()
       if (session && !blocked && !pageFault && !authAttempts.has(permitted) && (sessionRequest(request.url(), request.method(), config.origin, permitted) ||
@@ -147,6 +152,9 @@ export async function probe(config, { launch = options => chromium.launch(option
     } catch {
       status = 'FAIL'
       code = 'CLEANUP_FAILED'
+    }
+    if (finishNetwork) {
+      emit({ event: 'NETWORK', runId, ...finishNetwork() })
     }
     try {
       await browser?.close()

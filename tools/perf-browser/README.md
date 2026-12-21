@@ -313,7 +313,7 @@ No production or shared target, parallel harnesses or automatic recovery.
 
 Keep the existing private EnvShelf settings in `.env.perf`. Append the
 following (example addresses only; use the existing Prometheus query API,
-not EnvShelf's /metrics endpoint and not Grafana):
+not EnvShelf's /metrics endpoint; Grafana's datasource proxy is also supported):
 
 ```ini
 ENVSHELF_PERF_PROMETHEUS_URL=http://prometheus.example.internal:9090
@@ -339,6 +339,25 @@ in the same private file. Omit unused auth variables (do not set empty
 placeholders). Use HTTPS for credentials; HTTP authentication requires
 explicit `ENVSHELF_PERF_PROMETHEUS_ALLOW_HTTP=true` on a trusted test
 network. Protect monitoring access; never commit .env.perf.
+
+### Grafana HTTPS-only access
+
+If Prometheus is private and Grafana HTTPS is reachable, use a Grafana service
+account with Viewer access and permission to query the Prometheus datasource.
+Create a service account token, then locate the datasource UID in Grafana's
+datasource settings/URL (not its display name). In the private env file:
+
+```ini
+ENVSHELF_PERF_PROMETHEUS_URL=https://grafana.example.test/api/datasources/proxy/uid/PROMETHEUS_UID
+ENVSHELF_PERF_PROMETHEUS_BEARER_TOKEN=REPLACE_WITH_PRIVATE_SERVICE_ACCOUNT_TOKEN
+ENVSHELF_PERF_PROMETHEUS_JOB=envshelf
+ENVSHELF_PERF_PROMETHEUS_INSTANCE=envshelf.example.internal:8080
+```
+
+Replace placeholders; the job/instance are the exact labels in Grafana Explore
+(e.g. query `up{job="envshelf"}`). The driver appends /api/v1/query_range.
+Keep token private; do not open the Prometheus port just for this tool. This
+path was successfully exercised by the owner.
 
 Run the same Compose command with duration.example.json or
 concurrent.example.json. No new service, dependency or EnvShelf settings.
@@ -371,6 +390,74 @@ workload skips queries. Prefer duration plans with sufficient idle windows;
 the short pilot may not yield a sample in each phase. Retain both reports,
 the plan and journals. No live Prometheus deployment was accessed during
 development; validate against your own dedicated test setup after CI.
+
+## Timing separation (PERF-02.04)
+
+Existing `report.json` actionRecords/byAction are end-to-end browser action
+durations, including UI waits/assertions. The additional `network` section
+has per-request UTC observations, outcome class, method, fixed API operation
+group and elapsed milliseconds (monotonic driver clock between Playwright
+request and requestfinished/requestfailed events). It reports 2xx-only latency
+percentiles, counts of all outcomes, per-group/method summaries and raw
+**redacted timing** records. Requests on the same origin under /api/v1/ only;
+no URLs, IDs, query strings, headers, bodies or raw errors are persisted.
+The 512 request budget per cycle includes unfinished requests (maximum
+122,880 retained records for 240 cycles). Dropped, unfinished and invalid
+evidence are counted; missing evidence is UNAVAILABLE, truncated evidence is
+PARTIAL. Browser functional PASS/FAIL is unchanged; timing evidence is
+independent. A network failure is different from HTTP 4xx/5xx; unknown
+response status is reported separately.
+
+The observation includes browser/driver routing, including the existing
+route.fetch/fulfill bridge for protected requests, the network, response
+transfer and scheduling; not pure wire latency. Compare records against
+action intervals and cycle IDs, not by assigning background/overlapping
+requests to an arbitrary action. No request policy or payloads are changed.
+
+Optional `metrics.json.serverTiming` contains three new read-only historical
+queries: HTTP handler requests/second, mean duration in seconds, and
+histogram-estimated P95 seconds. They use the existing
+envshelf_http_request_duration_seconds_count/sum/bucket series, exact instance
+and job, freshness and UP checks; the rate window is max(120, 2 × maxAge)
+seconds. Rate windows may overlap phases. These are service-wide observations,
+including unrelated traffic (excluding /metrics), not API/action-specific
+measurements. Zero request rate implies undefined mean/P95 (null with
+NO_TRAFFIC); gaps are null, not zero. Timing evidence has its own status and
+does not change the existing 11-resource-metric status/exit semantics.
+A phase's mean of sampled rates/quantiles is not a whole-phase weighted
+mean or quantile. Histogram accuracy depends on the exported buckets.
+
+Do not subtract these three different populations to estimate network-only
+or UI-only latency. Use them to identify a candidate layer for subsequent
+targeted measurement. No service instrumentation or image upgrade is needed.
+
+### New Ubuntu host build troubleshooting
+
+If the default driver image cannot build, test access to the Debian package
+and Playwright browser download endpoints from that machine/container. A
+reachable distribution mirror may help; slim bases can lack CA certificates
+so provide trusted CA roots before using HTTPS package repositories (do not
+disable TLS or APT signature verification). If Chromium's large download is
+blocked, an optional local-only alternative is an official version-matched
+Playwright image containing the browser and libraries, with the pinned
+Node 24.24.0 runtime from node:24.24.0-bookworm-slim. Keep the Playwright
+package and browser image revision matched (1.66.0 here), use the pinned npm
+version and npm ci, and preserve the non-root user and existing Compose
+restrictions. Do not commit local mirror overrides or change the default
+Dockerfile for a machine-specific network issue.
+
+Before first Compose run, from tools/perf-browser, ensure the host report
+directory exists and is owned by the invoking user. If Docker previously
+created this dedicated directory as root:
+
+```sh
+mkdir -p ../../local-reports/perf-browser
+sudo chown "$(id -u):$(id -g)" ../../local-reports/perf-browser
+ls -ldn ../../local-reports/perf-browser
+```
+
+Do not recursively change ownership of unrelated directories or run the
+driver as root. Use a fresh run ID.
 
 ## Verification
 

@@ -213,7 +213,9 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
   const collector = reportCollector(plan)
   const notify = event => {
     collector.collect(event)
-    emit({ ...event, workloadId })
+    if (event.event !== 'NETWORK') {
+      emit({ ...event, workloadId })
+    }
   }
   notify({ event: 'WORKLOAD_START', ...plan, startedAt: new Date().toISOString() })
   const result = await scheduleFixture(plan, async identity => {
