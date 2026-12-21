@@ -17,13 +17,14 @@ const ranges = Object.freeze({
   cooldownMs: [0, 5000],
 })
 
-// Duration mode is opt-in and single-worker until PERF-02.02. Keep the
-// original pilot limits and defaults unchanged.
-const durationRanges = Object.freeze({ ...ranges, concurrency: [1, 1],
+// Duration mode is opt-in. Preserve the aggregate evidence budget and
+// original pilot limits and defaults.
+const durationRanges = Object.freeze({ ...ranges, concurrency: [1, 10],
   maxCyclesPerWorker: [1, 240], durationMs: [1000, 3600000],
   warmupMs: [0, 300000], cooldownMs: [0, 300000],
 })
 const MIN_CYCLE_INTERVAL_MS = 15000
+const MAX_DURATION_CYCLES = 240
 
 export function workloadPlan(options) {
   const sustained = options?.execution === 'duration'
@@ -42,7 +43,7 @@ export function workloadPlan(options) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   const plan = scenarioPlan(options.scenario)
-  if (sustained && plan.paceMs < 250) {
+  if (sustained && (plan.paceMs < 250 || options.concurrency * options.maxCyclesPerWorker > MAX_DURATION_CYCLES)) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   // Chromium contexts can share the host clipboard; never race real copies.
@@ -70,6 +71,7 @@ export async function scheduleFixture(plan, cycle, {
   let stopped = false
   let reportingFailed = false
   let reason = 'CYCLE_LIMIT'
+  let capped = false
   function publish(event) {
     try {
       notify(event)
@@ -139,12 +141,21 @@ export async function scheduleFixture(plan, cycle, {
         await idle(Math.max(0, Math.min(deadline, began + MIN_CYCLE_INTERVAL_MS) - now()))
       }
     }
+    // One exhausted worker before the deadline means the requested
+    // concurrency cannot be sustained. Stop admission for all peers.
+    if (plan.execution === 'duration' && !stopped && !signal?.aborted && now() < deadline) {
+      capped = true
+      stopped = true
+    }
   }
 
   // Wait for all admitted sessions, including peers of failed sessions.
   await Promise.all(Array.from({ length: plan.concurrency }, (_, index) => worker(index + 1)))
-  if (plan.execution === 'duration' && now() >= deadline) {
+  if (plan.execution === 'duration' && !capped && now() >= deadline) {
     reason = 'DURATION_LIMIT'
+  }
+  if (capped) {
+    reason = 'CYCLE_LIMIT'
   }
   if (failed > 0) {
     reason = 'CYCLE_FAILED'

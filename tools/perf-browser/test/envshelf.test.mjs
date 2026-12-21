@@ -389,10 +389,10 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       await copyFile(fileURLToPath(new URL('../docker-compose.yml', import.meta.url)), composeFile)
       await copyFile(driverEnvFile, join(composeDir, '.env.perf'))
       // The full pilot already ran above. Use a one-second admission
-      // window for duration-mode Compose CI; the admitted comparison cycle
+      // window for concurrent duration-mode Compose CI; both admitted comparison cycles
       // must drain beyond that window and return a successful duration result.
       await writeFile(join(composeDir, 'duration-ci.json'), JSON.stringify({
-        execution: 'duration', concurrency: 1, maxCyclesPerWorker: 240,
+        execution: 'duration', concurrency: 2, maxCyclesPerWorker: 120,
         durationMs: 1000, warmupMs: 0, cooldownMs: 0,
         scenario: { seed: 42, paceMs: 250, counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 0 } },
       }))
@@ -411,10 +411,12 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
         const composeReport = JSON.parse(await readFile(join(composeOutput, 'compose-run', 'report.json'), 'utf8'))
         assert.equal(composeReport.status, 'PASS')
         assert.equal(composeReport.reason, 'DURATION_LIMIT')
-        assert.equal(composeReport.scheduler.started, 1)
+        assert.equal(composeReport.scheduler.started, 2)
+        assert.equal(composeReport.scheduler.peakConcurrency, 2)
+        assert.equal(new Set(composeReport.cycles.map(cycle => cycle.runId)).size, 2)
         assert.equal(composeReport.evidence.complete, true)
-        assert.equal(composeReport.cleanup.COMPLETE, 1)
-        assert.equal(composeReport.byAction.compare_environments.total, 1)
+        assert.equal(composeReport.cleanup.COMPLETE, 2)
+        assert.equal(composeReport.byAction.compare_environments.total, 2)
         assert.ok(!composeRun.stdout.includes(env.ENVSHELF_PASSWORD) &&
           !composeRun.stdout.includes(env.ENVSHELF_USERNAME))
         assert.deepEqual(await fixtureApi('folders'), baseline)
