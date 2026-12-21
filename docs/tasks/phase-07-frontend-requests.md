@@ -8,3 +8,11 @@ On 2026-12-21 the owner approved recording the [timing baseline](../testing/phas
 - Test affected request counts and observable UI state, including failure paths. Run typecheck/build and cumulative browser CI. Compare the same owner plan after deployment, normalizing by completed cycles.
 
 Deferred: F04 session checks, F05 aggregated endpoint, F06 owner comparison, PERF-02.05 and later work. No API, schema, release, tag or resource gate changes.
+
+## Candidate implementation and validation
+
+Workspace retains full refresh for mount, manual refresh, project navigation, structural changes and imports. Scoped reads page through the current project's environments and check membership before reading variable metadata. Recompute aggregate counts, never increment revision locally. Missing membership or a not-found race triggers one full reconciliation with no replacement selected. Other project names and concurrent project renames may remain stale until full refresh. Re-selecting the active idle tab resets selection, search and reveals without a request. Comparison exit still reloads.
+
+Tokens defer resource reads to grant dialogs and skip them for zero-grant detail. Concurrent access shares pending work. Later opens fetch fresh names. On resource failure, editors stay closed and detail can fall back to grant IDs for revocation. No credential or resource persistence. The per-project fan-out for grant dialogs remains until separately scoped work.
+
+Local Node 24.24.0 checks passed: npm run typecheck, npm run build, node --check on both updated tests, and a temporary Vue setup harness using synthetic API responses (counts, revision changes, masking, switching, missing membership, duplicate clicks, errors, retry and zero grants). The installed Chromium launcher had no executable, so the local browser run could not start. Added assertions to the cumulative browser tests for variable mutations, tab reselection, exiting comparison, token list, grant loading and zero-grant detail. Hosted checks and owner acceptance remain separate. Compare requests per completed cycle on the same plan. No measured reduction claimed.

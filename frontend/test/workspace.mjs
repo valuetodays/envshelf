@@ -177,9 +177,23 @@ export async function workspace(page, lan, paste, signIn, restart) {
     data.setData('text/plain', text)
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true }))
   }, exact)
+  const reads = []
+  const observeRead = req => {
+    if (req.method() !== 'GET') {
+      return
+    }
+    const path = new URL(req.url()).pathname
+    if (/^\/api\/v1\/(folders|folders\/\d+\/collections|collections\/\d+\/variables)$/.test(path)) {
+      reads.push(path.split('/').at(-1))
+    }
+  }
+  page.on('request', observeRead)
+  const assertScopedReads = () => assert.deepEqual(reads.splice(0), ['collections', 'variables'])
   const sent = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/variables'))
   await save()
   assert.ok((await sent).postDataJSON().value === exact)
+  assertScopedReads()
+  assert.equal(await root.locator('.environment-tab[aria-current=true] small').innerText(), '1')
   await masked()
   if (!lan) {
     await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-rejected-export'))
@@ -206,6 +220,7 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Edit metadata')
   await editor.fill('description')
   await save()
+  assertScopedReads()
   assert.equal(fetches, 0)
   await click('Reveal')
   await button('Hide').waitFor()
@@ -219,6 +234,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   const patch = page.waitForRequest(req => req.method() === 'PATCH')
   await save()
   assert.ok((await patch).postDataJSON().value === exact + 'x')
+  assertScopedReads()
+  page.off('request', observeRead)
   await click('Edit value')
   await editor.waitFor()
   await page.keyboard.press('Escape')
@@ -255,7 +272,13 @@ export async function workspace(page, lan, paste, signIn, restart) {
     }
     delete window.restoreClipboardWrite
   })
+  page.on('request', observeRead)
   await create('Add variable', 'BETA')
+  assertScopedReads()
+  assert.equal(await root.locator('.environment-tab[aria-current=true] small').innerText(), '2')
+  await root.locator('.environment-tab[aria-current=true]').click()
+  await masked()
+  assert.deepEqual(reads, [])
   await checkGeometry(page, root, exact + 'x')
   await click('Reveal all')
   await root.getByText('(empty)', { exact: true }).waitFor()
@@ -272,6 +295,9 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Delete selected')
   await save('Delete')
   assert.equal(await values.count(), 1)
+  assertScopedReads()
+  page.off('request', observeRead)
+  assert.equal(await root.locator('.environment-tab[aria-current=true] small').innerText(), '1')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await create('Copy environment', 'Copy')
   const beforeCompare = fetches
@@ -324,7 +350,11 @@ export async function workspace(page, lan, paste, signIn, restart) {
   await click('Copy ALPHA in Copy')
   await verifyCopy('Copy value', exact + 'x', 'Copied.')
   assert.ok(!(await page.content()).includes(probe))
+  page.on('request', observeRead)
   await root.getByRole('button', { name: /^Copy\s+\d+$/ }).click()
+  await masked()
+  assertScopedReads()
+  page.off('request', observeRead)
   assert.equal(await page.evaluate(async id => (await fetch('/api/v1/collections/' + id, {
     method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ variableCount: 0 }),
   })).status, extra.id), 204)
