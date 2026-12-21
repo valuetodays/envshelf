@@ -366,7 +366,7 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       // through Compose to verify the distinct configuration and launch path.
       await copyFile(pilotPlan, join(composeDir, 'pilot.example.json'))
       await writeFile(overrideFile, 'services:\n  envshelf-perf:\n    image: ' + driverTag +
-        '\n    network_mode: host\n', { mode: 0o600 })
+        '\n    build: !reset null\n    pull_policy: never\n    network_mode: host\n', { mode: 0o600 })
       const project = 'envshelf-perf-ci-' + randomBytes(12).toString('hex')
       const composeArgs = ['compose', '--project-name', project, '-f', composeFile, '-f', overrideFile]
       const composeEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
@@ -375,7 +375,7 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       try {
         await dockerCommand([...composeArgs, 'config', '--quiet'], composeEnv)
         const composeRun = await promisify(execFile)('docker',
-          [...composeArgs, 'run', '--rm', '--no-build', '--no-deps', '-T', 'envshelf-perf'],
+          [...composeArgs, 'run', '--rm', '--no-deps', '-T', 'envshelf-perf'],
           { env: composeEnv, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
         const composeReport = JSON.parse(await readFile(join(composeOutput, 'compose-run', 'report.json'), 'utf8'))
         assert.equal(composeReport.status, 'PASS')
