@@ -155,3 +155,76 @@ test('wrapper rejects remote targets, refuses journal reuse and creates a secret
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+const sustainedOptions = { ...options, execution: 'duration', concurrency: 1, maxCyclesPerWorker: 240,
+  durationMs: 300000, warmupMs: 60000, cooldownMs: 300000,
+  scenario: { ...options.scenario, paceMs: 250 } }
+
+test('duration mode accepts 5/15/30/60 minutes with explicit safe bounds only', () => {
+  for (const minutes of [5, 15, 30, 60]) {
+    const input = { ...sustainedOptions, durationMs: minutes * 60000 }
+    assert.deepEqual(workloadPlan(input), input)
+  }
+  for (const invalid of [{ execution: 'other' }, { concurrency: 2 }, { durationMs: 3600001 },
+    { warmupMs: 300001 }, { cooldownMs: 300001 }, { maxCyclesPerWorker: 241 },
+    { scenario: { ...sustainedOptions.scenario, paceMs: 249 } }]) {
+    assert.throws(() => workloadPlan({ ...sustainedOptions, ...invalid }), { code: 'INVALID_WORKLOAD' })
+  }
+})
+
+test('one-hour duration runs bounded serial cycles, spaces admissions, and includes observation windows', async () => {
+  let time = 0
+  const starts = []
+  const plan = workloadPlan({ ...sustainedOptions, durationMs: 3600000 })
+  const result = await scheduleFixture(plan, async ({ cycleIndex }) => {
+    starts.push(time)
+    assert.equal(cycleIndex, starts.length)
+    time += 2000
+    return pass
+  }, { now: () => time, sleep: async ms => { time += ms } })
+  assert.equal(result.started, 240)
+  assert.equal(result.passed, 240)
+  assert.equal(starts[0], 60000)
+  assert.equal(starts.at(-1), 60000 + 239 * 15000)
+  assert.equal(result.elapsedMs, 3960000)
+  assert.equal(result.reason, 'DURATION_LIMIT')
+  assert.equal(result.status, 'PASS')
+})
+
+test('duration drains the final cycle; early cycle cap is not a duration pass', async () => {
+  const base = { ...sustainedOptions, durationMs: 30000, warmupMs: 0, cooldownMs: 0 }
+  let time = 0
+  const clock = { now: () => time, sleep: async ms => { time += ms } }
+  const drain = await scheduleFixture(workloadPlan(base), async () => {
+    time += 18000
+    return pass
+  }, clock)
+  assert.deepEqual([drain.started, drain.passed, drain.elapsedMs, drain.reason, drain.status],
+    [2, 2, 36000, 'DURATION_LIMIT', 'PASS'])
+  time = 0
+  const capped = await scheduleFixture(workloadPlan({ ...base, maxCyclesPerWorker: 1 }), async () => {
+    time += 2000
+    return pass
+  }, clock)
+  assert.deepEqual([capped.started, capped.passed, capped.reason, capped.status], [1, 1, 'CYCLE_LIMIT', 'FAIL'])
+})
+
+test('duration stops on failure and cancellation during inter-cycle wait', async () => {
+  const base = workloadPlan({ ...sustainedOptions, warmupMs: 0, cooldownMs: 0 })
+  let time = 0
+  const clock = { now: () => time, sleep: async ms => { time += ms } }
+  const failed = await scheduleFixture(base, async ({ cycleIndex }) => {
+    if (cycleIndex === 2) {
+      return { status: 'FAIL' }
+    }
+    return pass
+  }, clock)
+  assert.deepEqual([failed.started, failed.passed, failed.failed, failed.reason, failed.status],
+    [2, 1, 1, 'CYCLE_FAILED', 'FAIL'])
+  const controller = new AbortController()
+  const cancelled = await scheduleFixture(base, async () => pass, {
+    signal: controller.signal, now: () => 0, sleep: async () => { controller.abort() },
+  })
+  assert.deepEqual([cancelled.started, cancelled.passed, cancelled.reason, cancelled.status],
+    [1, 1, 'CANCELLED', 'FAIL'])
+})
