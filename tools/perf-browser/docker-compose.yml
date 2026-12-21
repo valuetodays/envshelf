@@ -23,7 +23,7 @@ services:
 
     volumes:
       # Read-only workload plan; reports stay on the driver host.
-      - ./pilot.example.json:/config/pilot.json:ro
+      - ./${PERF_PLAN_FILE:-pilot.example.json}:/config/pilot.json:ro
       - ../../local-reports/perf-browser:/reports
 
     command:
