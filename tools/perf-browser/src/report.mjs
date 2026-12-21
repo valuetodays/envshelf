@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
+import { NETWORK_LIMIT, NETWORK_GROUPS, NETWORK_METHODS, NETWORK_OUTCOMES } from './network.mjs'
 import { STAGES } from './scenario.mjs'
 
 const MAX_ACTIONS = 1024
@@ -78,6 +79,11 @@ export function reportCollector(plan) {
   const cycles = new Map()
   const records = []
   const phases = {}
+  const network = []
+  let networkRejected = 0
+  const networkSeen = new Set()
+  let dropped = 0
+  let unfinished = 0
   let rejected = 0
   function collect(event) {
     if (event.event === 'WORKLOAD_PHASE') {
@@ -85,6 +91,28 @@ export function reportCollector(plan) {
         rejected += 1
       } else {
         phases[event.phase] = event.at
+      }
+      return
+    }
+    if (event.event === 'NETWORK') {
+      const cycle = cycles.get(event.workerIndex + ':' + event.cycleIndex)
+      if (!cycle || !cycle.runId || cycle.probeStatus || cycle.status || event.runId !== cycle.runId ||
+          networkSeen.has(cycle.runId) || !Array.isArray(event.records) || event.records.length > NETWORK_LIMIT ||
+          !durationValid(event.dropped) || !durationValid(event.unfinished) ||
+          event.records.length + event.unfinished > NETWORK_LIMIT ||
+          !event.records.every(r => r && NETWORK_GROUPS.includes(r.group) && NETWORK_METHODS.includes(r.method) &&
+            NETWORK_OUTCOMES.includes(r.outcome) && durationValid(r.elapsedMs) &&
+            utcValid(r.startedAt) && utcValid(r.endedAt))) {
+        networkRejected += 1
+        return
+      }
+      networkSeen.add(cycle.runId)
+      dropped += event.dropped
+      unfinished += event.unfinished
+      for (const r of event.records) {
+        network.push({ workerIndex: cycle.workerIndex, cycleIndex: cycle.cycleIndex, runId: cycle.runId,
+          group: r.group, method: r.method, outcome: r.outcome, elapsedMs: r.elapsedMs,
+          startedAt: r.startedAt, endedAt: r.endedAt })
       }
       return
     }
@@ -154,6 +182,10 @@ export function reportCollector(plan) {
       entries.filter(item => item.status === 'FAIL').length === result.failed &&
       passed.every(item => item.probeStatus === 'PASS' && item.actionCount > 0 && item.cleanup.status === 'COMPLETE') &&
       records.every(record => !passedRunIds.has(record.runId) || record.status === 'PASS')
+    const networkStats = rows => ({
+      outcomes: Object.fromEntries(NETWORK_OUTCOMES.map(outcome => [outcome, rows.filter(r => r.outcome === outcome).length])),
+      ...actionStats(rows.map(r => ({ elapsedMs: r.elapsedMs, status: r.outcome === '2xx' ? 'PASS' : 'FAIL' }))),
+    })
     return { schemaVersion: 1, workloadId, startedAt: result.startedAt, endedAt: result.endedAt,
       elapsedMs: result.elapsedMs, status: complete ? result.status : 'FAIL',
       reason: complete ? result.reason : 'REPORT_EVIDENCE_INVALID',
@@ -165,6 +197,13 @@ export function reportCollector(plan) {
         [name, actionStats(records.filter(record => record.action === name))])),
       cleanup: Object.fromEntries(['COMPLETE', 'RECOVERY_REQUIRED', 'MISSING', 'UNCERTAIN', 'INVALID'].map(status =>
         [status, entries.filter(item => item.cleanup.status === status).length])),
+      network: { status: networkSeen.size === entries.length && entries.length > 0 && network.length > 0 &&
+          dropped === 0 && unfinished === 0 && networkRejected === 0 ? 'COMPLETE' : network.length ? 'PARTIAL' : 'UNAVAILABLE',
+        observedCycles: networkSeen.size, expectedCycles: entries.length, dropped, unfinished, rejected: networkRejected,
+        perCycleLimit: NETWORK_LIMIT, ...networkStats(network),
+        byOperation: Object.fromEntries([...new Set(network.map(r => r.method + ' ' + r.group))].sort().map(key =>
+          [key, networkStats(network.filter(r => r.method + ' ' + r.group === key))])),
+        records: network },
       cycles: entries, actionRecords: records }
   }
   return { collect, verifyCycle, finish }

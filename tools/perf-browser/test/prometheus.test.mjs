@@ -51,7 +51,7 @@ test('query historical range, exact labels, phase assignments and summaries with
     seen.push(url.searchParams.get('query'))
     return json(result(samples, { job: 'envshelf', instance: 'fixture:8080', private: 'private-label' }))
   } })
-  assert.equal(seen.length, 11)
+  assert.equal(seen.length, 14)
   assert.equal(observed.status, 'COMPLETE')
   assert.deepEqual(observed.metrics.rss.points.map(x => x.phase), ['warmup', 'active', 'cooldown'])
   assert.deepEqual(observed.metrics.rss.summary.active, { expected: 1, samples: 1, missing: 0, min: 1, max: 1, mean: 1, last: 1 })
@@ -128,7 +128,7 @@ test('actual HTTP query uses explicit basic credentials and never follows redire
       [P+'USERNAME']: 'user', [P+'PASSWORD']: 'synthetic', [P+'ALLOW_HTTP']: 'true' })
     const observed = await collectPrometheus(config, report)
     assert.equal(observed.status, 'FAILED')
-    assert.equal(requests, 11)
+    assert.equal(requests, 14)
     assert.equal(redirected, 0)
   } finally {
     server.closeAllConnections()
@@ -153,10 +153,38 @@ test('actual HTTP success maps numeric samples to the UTC grid', async () => {
     const config = prometheusConfig({ ...env, [P+'URL']: 'http://127.0.0.1:' + server.address().port })
     const observed = await collectPrometheus(config, report)
     assert.equal(observed.status, 'COMPLETE')
-    assert.equal(requests, 11)
+    assert.equal(requests, 14)
     assert.equal(observed.metrics.rss.summary.active.samples, 1)
   } finally {
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
   }
+})
+
+test('handler queries use existing histogram and report zero traffic without invented latency', async () => {
+  const config = prometheusConfig(env)
+  assert.match(metricQuery(config, 'requestsPerSecond'), /rate\(envshelf_http_request_duration_seconds_count/)
+  assert.match(metricQuery(config, 'meanSeconds'), /rate\(envshelf_http_request_duration_seconds_sum/)
+  assert.match(metricQuery(config, 'p95Seconds'), /histogram_quantile\(0.95, .*_bucket/)
+  const observed = await collectPrometheus(config, report, { fetcher: async url => {
+    const q = url.searchParams.get('query')
+    if (q.includes('histogram_quantile') || q.includes('envshelf_http_request_duration_seconds_sum')) {
+      return json(result([[start + 30, '0.004']]))
+    }
+    if (q.includes('envshelf_http_request_duration_seconds_count')) {
+      return json(result([[start, '0'], [start + 30, '2'], [start + 60, '0']]))
+    }
+    return json(result())
+  } })
+  assert.equal(observed.status, 'COMPLETE')
+  assert.equal(observed.serverTiming.status, 'COMPLETE')
+  assert.deepEqual(observed.serverTiming.metrics.meanSeconds.points.map(p => p.value), [null, 0.004, null])
+  assert.equal(observed.serverTiming.metrics.meanSeconds.points[0].reason, 'NO_TRAFFIC')
+})
+test('missing handler timing leaves resource evidence independent', async () => {
+  const observed = await collectPrometheus(prometheusConfig(env), report, { fetcher: async url =>
+    json(url.searchParams.get('query').includes('envshelf_http_request_duration_seconds') ?
+      { status: 'success', data: { resultType: 'matrix', result: [] } } : result()) })
+  assert.equal(observed.status, 'COMPLETE')
+  assert.equal(observed.serverTiming.status, 'UNAVAILABLE')
 })

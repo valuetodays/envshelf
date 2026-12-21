@@ -172,3 +172,41 @@ test('duration report capacity covers all concurrent workers without dropping re
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('network timing evidence is separate, bounded and redacted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-network-report-'))
+  try {
+    const runId = randomUUID()
+    const collector = reportCollector(plan)
+    const emit = event => collector.collect({ ...identity, runId, ...event })
+    for (const phase of ['warmup', 'active', 'cooldown']) {
+      emit({ event: 'WORKLOAD_PHASE', phase, at })
+    }
+    emit({ event: 'CYCLE_START', at })
+    emit({ event: 'START' })
+    emit({ event: 'ACTION', actionIndex: 1, action: 'login', startedAt: at, endedAt: at,
+      elapsedMs: 100, status: 'PASS' })
+    const records = [
+      { group: 'auth', method: 'POST', outcome: '2xx', elapsedMs: 25, startedAt: at, endedAt: at, url: 'private-secret' },
+      { group: 'auth', method: 'GET', outcome: '4xx', elapsedMs: 40, startedAt: at, endedAt: at },
+    ]
+    emit({ event: 'NETWORK', records, dropped: 1, unfinished: 0 })
+    emit({ event: 'NETWORK', records, dropped: 0, unfinished: 0 })
+    emit({ event: 'END', status: 'PASS' })
+    emit({ event: 'CYCLE_END', status: 'PASS', at, elapsedMs: 100 })
+    await writeFile(join(dir, 'worker-1-cycle-1.jsonl'),
+      [{ event: 'BEGIN', runId }, { event: 'COMPLETE', runId, remaining: 0 }].map(r => JSON.stringify(r)).join('\n') + '\n')
+    const report = await collector.finish(result, dir, randomUUID())
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.network.status, 'PARTIAL')
+    assert.equal(report.network.rejected, 1)
+    assert.equal(report.network.dropped, 1)
+    assert.equal(report.network.byOperation['POST auth'].latencyMs.p95, 25)
+    assert.equal(report.network.byOperation['GET auth'].outcomes['4xx'], 1)
+    assert.equal(report.network.byOperation['GET auth'].latencyMs.samples, 0)
+    assert.equal(report.actions.latencyMs.p95, 100)
+    assert.doesNotMatch(JSON.stringify(report), /private-secret/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

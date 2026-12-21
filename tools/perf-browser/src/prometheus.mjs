@@ -16,6 +16,11 @@ const METRICS = Object.freeze({
   gcCount: ['go_gc_duration_seconds_count', 'count'],
   gcPause: ['go_gc_duration_seconds_sum', 'seconds'],
 })
+const HANDLER_METRICS = Object.freeze({
+  requestsPerSecond: 'requests_per_second',
+  meanSeconds: 'seconds',
+  p95Seconds: 'seconds',
+})
 const PHASES = ['warmup', 'active', 'cooldown']
 
 export function prometheusConfig(env) {
@@ -61,11 +66,24 @@ export function prometheusConfig(env) {
 
 // Exact labels, never caller-supplied expressions or regex matchers.
 export function metricQuery(config, key) {
-  const [name] = METRICS[key]
   const selector = '{job=' + JSON.stringify(config.job) + ',instance=' + JSON.stringify(config.instance) + '}'
-  const metric = name + selector
   const up = 'up' + selector
   const fresh = series => '(' + series + ' and (time() - timestamp(' + series + ') <= ' + config.maxAge + '))'
+  if (Object.hasOwn(HANDLER_METRICS, key)) {
+    const histogram = 'envshelf_http_request_duration_seconds'
+    const window = Math.max(120, config.maxAge * 2)
+    const rate = suffix => {
+      const series = histogram + suffix + selector
+      return '(rate(' + series + '[' + window + 's]) and ' + fresh(series) + ')'
+    }
+    const count = rate('_count')
+    const positive = '(' + count + ' > 0)'
+    const value = key === 'requestsPerSecond' ? count : key === 'meanSeconds' ?
+      '(' + rate('_sum') + ' / ' + positive + ')' :
+      '(histogram_quantile(0.95, ' + rate('_bucket') + ') and ' + positive + ')'
+    return '(' + value + ') and on(job,instance) (' + fresh(up) + ' == 1)'
+  }
+  const metric = METRICS[key][0] + selector
   if (key === 'up') {
     return fresh(up)
   }
@@ -183,11 +201,32 @@ export async function collectPrometheus(config, report, { signal, fetcher = fetc
     metrics[key] = { unit, code: result.code, points,
       summary: Object.fromEntries(PHASES.map(phase => [phase, summarize(points, phase)])) }
   }
+  // Independent timing evidence: zero traffic has no defined latency.
+  const handlerMetrics = {}
+  for (const [key, unit] of Object.entries(HANDLER_METRICS)) {
+    const result = signal?.aborted ? { code: 'CANCELLED', values: new Map() } :
+      await range(config, key, grid, signal, fetcher)
+    const points = grid.points.map(({ t, phase }, index) => {
+      const count = handlerMetrics.requestsPerSecond?.points[index].value
+      const noTraffic = key !== 'requestsPerSecond' && count === 0 && up.get(t) === 1
+      const value = up.get(t) === 1 && (key === 'requestsPerSecond' || count > 0) ? result.values.get(t) ?? null : null
+      return { at: new Date(t * 1000).toISOString(), phase, value,
+        ...(noTraffic ? { reason: 'NO_TRAFFIC' } : {}) }
+    })
+    handlerMetrics[key] = { unit, code: result.code, points,
+      summary: Object.fromEntries(PHASES.map(phase => [phase, summarize(points, phase)])) }
+  }
+  const timingComplete = Object.values(handlerMetrics).every(metric =>
+    ['OK', 'NO_DATA'].includes(metric.code) &&
+    metric.points.every(point => point.value !== null || point.reason === 'NO_TRAFFIC'))
+  const timingAny = Object.values(handlerMetrics).some(metric => metric.points.some(point => point.value !== null))
+  const serverTiming = { status: timingComplete ? 'COMPLETE' : timingAny ? 'PARTIAL' : 'UNAVAILABLE',
+    rateWindowSeconds: Math.max(120, config.maxAge * 2), metrics: handlerMetrics }
   const all = Object.values(metrics)
   const complete = all.every(metric => metric.code === 'OK' &&
     metric.points.every(point => point.value !== null) &&
     PHASES.every(phase => metric.summary[phase].samples > 0))
   const any = all.some(metric => metric.points.some(point => point.value !== null))
   return { ...base, status: complete ? 'COMPLETE' : any ? 'PARTIAL' : 'FAILED',
-    reason: signal?.aborted ? 'CANCELLED' : complete ? 'OK' : 'MISSING_OR_INVALID_SAMPLES', metrics }
+    reason: signal?.aborted ? 'CANCELLED' : complete ? 'OK' : 'MISSING_OR_INVALID_SAMPLES', metrics, serverTiming }
 }
