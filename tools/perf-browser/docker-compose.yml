@@ -1,0 +1,33 @@
+services:
+  envshelf-perf:
+    image: envshelf-perf:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    init: true
+    user: "${PERF_UID:-1000}:${PERF_GID:-1000}"
+    env_file:
+      - path: .env.perf
+        format: raw
+
+    # Restrict the standalone driver container.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    shm_size: 256m
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m
+
+    volumes:
+      # Read-only workload plan; reports stay on the driver host.
+      - ./pilot.example.json:/config/pilot.json:ro
+      - ../../local-reports/perf-browser:/reports
+
+    command:
+      - --plan
+      - /config/pilot.json
+      - --journal-dir
+      - /reports/${PERF_RUN_ID:-run-001}
