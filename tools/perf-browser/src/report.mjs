@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { STAGES } from './scenario.mjs'
 
 const MAX_ACTIONS = 1024
+const MAX_ACTIONS_PER_DURATION_CYCLE = 256
 const MAX_JOURNAL_BYTES = 1024 * 1024
 const actions = new Set([
   'login', 'session_reload', 'logout', 'signed_out_reload',
@@ -72,6 +73,8 @@ async function cleanup(dir, cycle) {
 }
 
 export function reportCollector(plan) {
+  const durationMode = plan.execution === 'duration'
+  const actionLimit = durationMode ? plan.maxCyclesPerWorker * MAX_ACTIONS_PER_DURATION_CYCLE : MAX_ACTIONS
   const cycles = new Map()
   const records = []
   const phases = {}
@@ -114,7 +117,7 @@ export function reportCollector(plan) {
       statusValid(event.status) && durationValid(event.elapsedMs) && utcValid(event.startedAt) && utcValid(event.endedAt) &&
       (event.stage === undefined && event.stageIndex === undefined ||
         STAGES.includes(event.stage) && Number.isInteger(event.stageIndex) && event.stageIndex >= 1 && event.stageIndex <= 6) &&
-      records.length < MAX_ACTIONS) {
+      records.length < actionLimit && (!durationMode || cycle.actionCount < MAX_ACTIONS_PER_DURATION_CYCLE)) {
       cycle.actionCount += 1
       records.push({ workerIndex, cycleIndex, runId: cycle.runId, actionIndex: event.actionIndex,
         action: event.action, status: event.status, startedAt: event.startedAt, endedAt: event.endedAt,
@@ -131,23 +134,32 @@ export function reportCollector(plan) {
     }
     rejected += 1
   }
+  // Called only after the browser has drained. A missing or ambiguous
+  // journal, rejected evidence, or failed action prevents further admission.
+  async function verifyCycle(dir, { workerIndex, cycleIndex }) {
+    const cycle = cycles.get(workerIndex + ':' + cycleIndex)
+    return rejected === 0 && !!cycle && cycle.probeStatus === 'PASS' && cycle.actionCount > 0 &&
+      records.every(record => record.runId !== cycle.runId || record.status === 'PASS') &&
+      (await cleanup(dir, cycle)).status === 'COMPLETE'
+  }
   async function finish(result, dir, workloadId) {
     const entries = []
     for (const cycle of cycles.values()) {
       entries.push({ ...cycle, cleanup: await cleanup(dir, cycle) })
     }
     const passed = entries.filter(item => item.status === 'PASS')
+    const passedRunIds = new Set(passed.map(item => item.runId))
     const complete = rejected === 0 && Object.keys(phases).length === 3 &&
       entries.length === result.started && passed.length === result.passed &&
       entries.filter(item => item.status === 'FAIL').length === result.failed &&
       passed.every(item => item.probeStatus === 'PASS' && item.actionCount > 0 && item.cleanup.status === 'COMPLETE') &&
-      records.every(record => !passed.some(item => item.runId === record.runId) || record.status === 'PASS')
+      records.every(record => !passedRunIds.has(record.runId) || record.status === 'PASS')
     return { schemaVersion: 1, workloadId, startedAt: result.startedAt, endedAt: result.endedAt,
       elapsedMs: result.elapsedMs, status: complete ? result.status : 'FAIL',
       reason: complete ? result.reason : 'REPORT_EVIDENCE_INVALID',
       scheduler: { status: result.status, reason: result.reason, started: result.started,
         passed: result.passed, failed: result.failed, peakConcurrency: result.peakConcurrency },
-      phases, evidence: { complete, rejected, actionLimit: MAX_ACTIONS },
+      phases, evidence: { complete, rejected, actionLimit },
       actions: actionStats(records),
       byAction: Object.fromEntries([...new Set(records.map(record => record.action))].sort().map(name =>
         [name, actionStats(records.filter(record => record.action === name))])),
@@ -155,5 +167,5 @@ export function reportCollector(plan) {
         [status, entries.filter(item => item.cleanup.status === status).length])),
       cycles: entries, actionRecords: records }
   }
-  return { collect, finish }
+  return { collect, verifyCycle, finish }
 }
