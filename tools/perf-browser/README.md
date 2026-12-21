@@ -309,6 +309,69 @@ is a configuration ceiling, not proven capacity. The hosted real-browser
 Compose check uses two workers; ten-worker scheduling is unit-tested.
 No production or shared target, parallel harnesses or automatic recovery.
 
+## Automatic Prometheus evidence (PERF-02.03)
+
+Keep the existing private EnvShelf settings in `.env.perf`. Append the
+following (example addresses only; use the existing Prometheus query API,
+not EnvShelf's /metrics endpoint and not Grafana):
+
+```ini
+ENVSHELF_PERF_PROMETHEUS_URL=http://prometheus.example.internal:9090
+ENVSHELF_PERF_PROMETHEUS_JOB=envshelf
+ENVSHELF_PERF_PROMETHEUS_INSTANCE=envshelf.example.internal:8080
+ENVSHELF_PERF_PROMETHEUS_STEP_SECONDS=30
+ENVSHELF_PERF_PROMETHEUS_MAX_AGE_SECONDS=90
+```
+
+The instance must exactly match the Prometheus `instance` label, not the
+browser target. Use an endpoint reachable from inside the driver container;
+localhost there refers to the driver itself. URL supports an optional reverse
+proxy path prefix; do not include /api/v1/query_range, a query, fragment or
+embedded credentials. Omit all monitoring variables to disable collection
+(the default). JOB defaults to envshelf, STEP_SECONDS to 30 (15–120),
+MAX_AGE_SECONDS to max(90, 2 × step), configurable from step to 300. Choose
+the step and freshness threshold according to the actual scrape interval.
+
+For authenticated Prometheus, optionally set either
+`ENVSHELF_PERF_PROMETHEUS_BEARER_TOKEN` or both
+`ENVSHELF_PERF_PROMETHEUS_USERNAME` and `ENVSHELF_PERF_PROMETHEUS_PASSWORD`
+in the same private file. Omit unused auth variables (do not set empty
+placeholders). Use HTTPS for credentials; HTTP authentication requires
+explicit `ENVSHELF_PERF_PROMETHEUS_ALLOW_HTTP=true` on a trusted test
+network. Protect monitoring access; never commit .env.perf.
+
+Run the same Compose command with duration.example.json or
+concurrent.example.json. No new service, dependency or EnvShelf settings.
+After the browser workload has drained and the original report is written,
+the driver sends a fixed set of read-only GET range queries to Prometheus,
+one at a time (10-second client timeout, 512 KiB response limit, at most
+two-hour UTC observation window, no redirects or retry). It samples scrape
+health, uptime, CPU percent of one logical core, RSS, heap, goroutines, DB/WAL,
+in-flight HTTP handlers, cumulative GC count and pause seconds. Only exact
+job/instance labels are selected; unexpected/multiple series are rejected.
+Scrape freshness is checked using timestamp() and the configured threshold;
+non-UP samples mask other metrics. This identifies stale data beyond the
+threshold, not every missed scrape. CPU rate uses max(120, 2 × maxAge)
+seconds and can include work before the phase boundary. Gauges are evaluated
+on the query grid, not raw scrape timestamps. No causal attribution.
+
+The new private `metrics.json` is written in the same unique run directory
+with the same workload ID and phase timestamps. Each metric has aligned UTC
+samples, null gaps, per-phase sample/missing counts, min/max/mean/last and a
+fixed diagnostic code. No endpoint, instance label, credentials, raw server
+messages or Prometheus response bodies are persisted. The original
+report.json and its PASS/FAIL meaning are unchanged. COMPLETE means all
+configured metrics have values at every evaluation point and each phase
+has samples; PARTIAL/FAILED indicate missing or invalid evidence (including
+older images missing uptime, very short phase windows or a cancelled run).
+No null is converted to zero. A failed browser workload exits 1; a successful
+workload with incomplete enabled monitoring exits 2; both successful exit 0.
+A monitoring error never reruns or modifies browser operations. Cancelled
+workload skips queries. Prefer duration plans with sufficient idle windows;
+the short pilot may not yield a sample in each phase. Retain both reports,
+the plan and journals. No live Prometheus deployment was accessed during
+development; validate against your own dedicated test setup after CI.
+
 ## Verification
 
 ```sh

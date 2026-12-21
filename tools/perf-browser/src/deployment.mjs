@@ -1,4 +1,6 @@
-import { open } from 'node:fs/promises'
+import { open, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { prometheusConfig, collectPrometheus } from './prometheus.mjs'
 import { parseSessionConfig, ProbeError } from './config.mjs'
 import { authorizeDeployment } from './ownership.mjs'
 import { workloadPlan, runDeploymentWorkload } from './workload.mjs'
@@ -65,5 +67,14 @@ async function readPlan(path) {
 export async function deployment(args, env, { signal, emit } = {}) {
   const { config, grant, planPath, journalDir } = deploymentArgs(args, env)
   const options = await readPlan(planPath)
-  return runDeploymentWorkload(config, { journalDir, options, signal, emit }, grant)
+  const monitoring = prometheusConfig(env)
+  const result = await runDeploymentWorkload(config, { journalDir, options, signal, emit }, grant)
+  if (!monitoring) {
+    return result
+  }
+  const report = JSON.parse(await readFile(join(journalDir, 'report.json'), 'utf8'))
+  const metrics = await collectPrometheus(monitoring, report, { signal })
+  await writeFile(join(journalDir, 'metrics.json'), JSON.stringify(metrics, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  emit?.({ event: 'METRICS_END', workloadId: report.workloadId, status: metrics.status, reason: metrics.reason })
+  return { ...result, metricsStatus: metrics.status }
 }
