@@ -279,6 +279,32 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const workloadEvidence = JSON.stringify(workloadEvents)
     assert.ok(!workloadEvidence.includes(env.ENVSHELF_PASSWORD) && !workloadEvidence.includes('esat_'))
+    // Duration mode admits repeated serial real-browser cycles. Deliberately
+    // hit a small cycle cap before the long deadline: clean cycles are not
+    // sufficient to report a completed duration. No owner service is touched.
+    const durationDir = join(dir, 'duration-capped-run')
+    const repeated = await runFixtureWorkload(sessionConfig, {
+      journalDir: durationDir,
+      options: { execution: 'duration', concurrency: 1, maxCyclesPerWorker: 2,
+        durationMs: 3600000, warmupMs: 0, cooldownMs: 0,
+        scenario: { seed: 42, paceMs: 250, counts: { variables: 0, transfer: 0, comparison: 0, token_activity: 1 } } },
+    })
+    assert.deepEqual([repeated.status, repeated.reason, repeated.started, repeated.passed, repeated.failed, repeated.peakConcurrency],
+      ['FAIL', 'CYCLE_LIMIT', 2, 2, 0, 1])
+    const repeatedReport = JSON.parse(await readFile(join(durationDir, 'report.json'), 'utf8'))
+    assert.equal(repeatedReport.evidence.complete, true)
+    assert.equal(repeatedReport.cleanup.COMPLETE, 2)
+    assert.equal(repeatedReport.byAction.login.total, 2)
+    assert.equal(repeatedReport.byAction.create_token.total, 2)
+    assert.equal(repeatedReport.actions.failed, 0)
+    assert.equal(new Set(repeatedReport.cycles.map(cycle => cycle.runId)).size, 2)
+    assert.ok(!JSON.stringify(repeatedReport).includes(env.ENVSHELF_PASSWORD) && !JSON.stringify(repeatedReport).includes('esat_'))
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+
     // Exercise the actual deployment command against the disposable service,
     // with the same explicit origin confirmation required of an operator.
     const pilotPlan = join(dir, 'pilot.json')
@@ -362,16 +388,21 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       const overrideFile = join(composeDir, 'ci.override.yml')
       await copyFile(fileURLToPath(new URL('../docker-compose.yml', import.meta.url)), composeFile)
       await copyFile(driverEnvFile, join(composeDir, '.env.perf'))
-      // The full example already ran above; run a bounded comparison cycle
-      // through Compose to verify the distinct configuration and launch path.
-      await copyFile(pilotPlan, join(composeDir, 'pilot.example.json'))
+      // The full pilot already ran above. Use a one-second admission
+      // window for duration-mode Compose CI; the admitted comparison cycle
+      // must drain beyond that window and return a successful duration result.
+      await writeFile(join(composeDir, 'duration-ci.json'), JSON.stringify({
+        execution: 'duration', concurrency: 1, maxCyclesPerWorker: 240,
+        durationMs: 1000, warmupMs: 0, cooldownMs: 0,
+        scenario: { seed: 42, paceMs: 250, counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 0 } },
+      }))
       await writeFile(overrideFile, 'services:\n  envshelf-perf:\n    image: ' + driverTag +
         '\n    build: !reset null\n    pull_policy: never\n    network_mode: host\n', { mode: 0o600 })
       const project = 'envshelf-perf-ci-' + randomBytes(12).toString('hex')
       const composeArgs = ['compose', '--project-name', project, '-f', composeFile, '-f', overrideFile]
       const composeEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
         !/^(COMPOSE_|PERF_|ENVSHELF_)/i.test(name))),
-        PERF_UID: String(uid), PERF_GID: String(gid), PERF_RUN_ID: 'compose-run' }
+        PERF_UID: String(uid), PERF_GID: String(gid), PERF_RUN_ID: 'compose-run', PERF_PLAN_FILE: 'duration-ci.json' }
       try {
         await dockerCommand([...composeArgs, 'config', '--quiet'], composeEnv)
         const composeRun = await promisify(execFile)('docker',
@@ -379,6 +410,9 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
           { env: composeEnv, timeout: 120000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
         const composeReport = JSON.parse(await readFile(join(composeOutput, 'compose-run', 'report.json'), 'utf8'))
         assert.equal(composeReport.status, 'PASS')
+        assert.equal(composeReport.reason, 'DURATION_LIMIT')
+        assert.equal(composeReport.scheduler.started, 1)
+        assert.equal(composeReport.evidence.complete, true)
         assert.equal(composeReport.cleanup.COMPLETE, 1)
         assert.equal(composeReport.byAction.compare_environments.total, 1)
         assert.ok(!composeRun.stdout.includes(env.ENVSHELF_PASSWORD) &&
