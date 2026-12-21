@@ -17,13 +17,23 @@ const ranges = Object.freeze({
   cooldownMs: [0, 5000],
 })
 
+// Duration mode is opt-in and single-worker until PERF-02.02. Keep the
+// original pilot limits and defaults unchanged.
+const durationRanges = Object.freeze({ ...ranges, concurrency: [1, 1],
+  maxCyclesPerWorker: [1, 240], durationMs: [1000, 3600000],
+  warmupMs: [0, 300000], cooldownMs: [0, 300000],
+})
+const MIN_CYCLE_INTERVAL_MS = 15000
+
 export function workloadPlan(options) {
-  const keys = [...Object.keys(ranges), 'scenario']
+  const sustained = options?.execution === 'duration'
+  const bounds = sustained ? durationRanges : ranges
+  const keys = [...Object.keys(bounds), 'scenario', ...(sustained ? ['execution'] : [])]
   if (!options || Object.getPrototypeOf(options) !== Object.prototype ||
       Object.keys(options).length !== keys.length || !keys.every(key => Object.hasOwn(options, key))) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
-  for (const [key, [min, max]] of Object.entries(ranges)) {
+  for (const [key, [min, max]] of Object.entries(bounds)) {
     if (!Number.isInteger(options[key]) || options[key] < min || options[key] > max) {
       throw new ProbeError('INVALID_WORKLOAD')
     }
@@ -32,6 +42,9 @@ export function workloadPlan(options) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   const plan = scenarioPlan(options.scenario)
+  if (sustained && plan.paceMs < 250) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
   // Chromium contexts can share the host clipboard; never race real copies.
   // The sequential fixture still covers both clipboard scenarios.
   if (options.concurrency > 1 && plan.stages.some(stage => ['variables', 'transfer'].includes(stage))) {
@@ -39,7 +52,7 @@ export function workloadPlan(options) {
   }
   const scenario = Object.freeze({ seed: plan.seed, paceMs: plan.paceMs,
     counts: Object.freeze(Object.fromEntries(STAGES.map(stage => [stage, plan.stages.filter(value => value === stage).length]))) })
-  return Object.freeze({ ...Object.fromEntries(Object.keys(ranges).map(key => [key, options[key]])), scenario })
+  return Object.freeze({ ...Object.fromEntries(Object.keys(bounds).map(key => [key, options[key]])), scenario, ...(sustained ? { execution: 'duration' } : {}) })
 }
 
 // Internal admission scheduler: no browser/API access. The deadline and
@@ -120,11 +133,19 @@ export async function scheduleFixture(plan, cycle, {
         publish({ event: 'CYCLE_END', ...identity, active, status,
           elapsedMs: Math.round(now() - began), at: new Date().toISOString() })
       }
+      // Bound repeated logins even for very fast scenarios. The wait is
+      // cancellable, and never extends the admission window.
+      if (plan.execution === 'duration' && !stopped && !signal?.aborted) {
+        await idle(Math.max(0, Math.min(deadline, began + MIN_CYCLE_INTERVAL_MS) - now()))
+      }
     }
   }
 
   // Wait for all admitted sessions, including peers of failed sessions.
   await Promise.all(Array.from({ length: plan.concurrency }, (_, index) => worker(index + 1)))
+  if (plan.execution === 'duration' && now() >= deadline) {
+    reason = 'DURATION_LIMIT'
+  }
   if (failed > 0) {
     reason = 'CYCLE_FAILED'
   } else if (signal?.aborted) {
@@ -140,7 +161,8 @@ export async function scheduleFixture(plan, cycle, {
   }
   return { event: 'WORKLOAD_END', startedAt, endedAt: new Date().toISOString(),
     elapsedMs: Math.round(now() - start), started, passed, failed, peakConcurrency: peak,
-    status: failed > 0 || started === 0 || reason === 'CANCELLED' || reportingFailed ? 'FAIL' : 'PASS', reason }
+    status: failed > 0 || started === 0 || reason === 'CANCELLED' || reportingFailed ||
+      (plan.execution === 'duration' && reason !== 'DURATION_LIMIT') ? 'FAIL' : 'PASS', reason }
 }
 
 // Disposable loopback only, an exclusive directory and one journal per cycle.
@@ -183,13 +205,21 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
     emit({ ...event, workloadId })
   }
   notify({ event: 'WORKLOAD_START', ...plan, startedAt: new Date().toISOString() })
-  const result = await scheduleFixture(plan, identity => probe(config, {
-    session: true,
-    workspaceJournal: join(dir, 'worker-' + identity.workerIndex + '-cycle-' + identity.cycleIndex + '.jsonl'),
-    scenario: plan.scenario,
-    deploymentGrant,
-    emit: event => notify({ ...event, ...identity }),
-  }), { signal, notify })
+  const result = await scheduleFixture(plan, async identity => {
+    const cycle = await probe(config, {
+      session: true,
+      workspaceJournal: join(dir, 'worker-' + identity.workerIndex + '-cycle-' + identity.cycleIndex + '.jsonl'),
+      scenario: plan.scenario,
+      deploymentGrant,
+      emit: event => notify({ ...event, ...identity }),
+    })
+    // In duration mode, reconcile this cycle before admitting another.
+    if (plan.execution === 'duration' && cycle.status === 'PASS' &&
+        !await collector.verifyCycle(dir, identity)) {
+      return { status: 'FAIL' }
+    }
+    return cycle
+  }, { signal, notify })
   const report = await collector.finish(result, dir, workloadId)
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   const outcome = { ...result, status: report.status, reason: report.reason }
