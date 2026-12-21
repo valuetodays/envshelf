@@ -87,3 +87,30 @@ test('deployment validates bounded plan before evidence creation; cancellation n
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+
+test('optional monitoring config is validated before workload and cancellation writes separate evidence without network', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-deploy-monitoring-'))
+  try {
+    const planFile = join(dir, 'pilot.json')
+    const run = join(dir, 'run')
+    await writeFile(planFile, JSON.stringify(plan))
+    const argv = ['--plan', planFile, '--journal-dir', run, ...confirmation]
+    const controller = new AbortController()
+    controller.abort()
+    const monitoring = { ...env, ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test' }
+    await assert.rejects(deployment(argv, monitoring, { signal: controller.signal }), { code: 'INVALID_PROMETHEUS_CONFIG' })
+    assert.deepEqual(await readdir(dir), ['pilot.json'])
+    const outcome = await deployment(argv, { ...monitoring, ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'fixture:8080' },
+      { signal: controller.signal })
+    assert.equal(outcome.status, 'FAIL')
+    assert.equal(outcome.metricsStatus, 'FAILED')
+    const report = JSON.parse(await readFile(join(run, 'report.json'), 'utf8'))
+    const metrics = JSON.parse(await readFile(join(run, 'metrics.json'), 'utf8'))
+    assert.equal(metrics.workloadId, report.workloadId)
+    assert.equal(metrics.reason, 'CANCELLED')
+    assert.ok(!JSON.stringify(metrics).includes('monitor.example'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
