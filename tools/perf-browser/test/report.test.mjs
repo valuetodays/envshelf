@@ -85,3 +85,57 @@ test('missing, incomplete and recovery journals cannot produce a clean pass', as
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('duration report keeps more than 1024 actions, verifies each journal, and rejects per-cycle overflow', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-duration-report-'))
+  try {
+    const durationPlan = { execution: 'duration', concurrency: 1, maxCyclesPerWorker: 6 }
+    const collector = reportCollector(durationPlan)
+    for (const phase of ['warmup', 'active', 'cooldown']) {
+      collector.collect({ event: 'WORKLOAD_PHASE', phase, at })
+    }
+    for (let cycleIndex = 1; cycleIndex <= 6; cycleIndex += 1) {
+      const runId = randomUUID()
+      const identity = { workerIndex: 1, cycleIndex }
+      const emit = event => collector.collect({ ...identity, runId, ...event })
+      emit({ event: 'CYCLE_START', at })
+      emit({ event: 'START' })
+      for (let actionIndex = 1; actionIndex <= 200; actionIndex += 1) {
+        emit({ event: 'ACTION', actionIndex, action: 'login', startedAt: at, endedAt: at,
+          elapsedMs: actionIndex, status: 'PASS', password: 'private-secret' })
+      }
+      emit({ event: 'END', status: 'PASS' })
+      assert.equal(await collector.verifyCycle(dir, identity), false)
+      await writeFile(join(dir, 'worker-1-cycle-' + cycleIndex + '.jsonl'),
+        [{ event: 'BEGIN', runId }, { event: 'COMPLETE', runId, remaining: 0 }].map(item => JSON.stringify(item)).join('\n') + '\n')
+      assert.equal(await collector.verifyCycle(dir, identity), true)
+      emit({ event: 'CYCLE_END', at, elapsedMs: 100, status: 'PASS' })
+    }
+    const report = await collector.finish({ ...result, started: 6, passed: 6, reason: 'DURATION_LIMIT' }, dir, randomUUID())
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.cleanup.COMPLETE, 6)
+    assert.equal(report.actions.total, 1200)
+    assert.equal(report.actionRecords.length, 1200)
+    assert.equal(report.evidence.actionLimit, 1536)
+    assert.ok(!JSON.stringify(report).includes('private-secret'))
+
+    const overflow = reportCollector(durationPlan)
+    const runId = randomUUID()
+    const emit = event => overflow.collect({ ...identity, runId, ...event })
+    emit({ event: 'CYCLE_START', at })
+    emit({ event: 'START' })
+    for (let actionIndex = 1; actionIndex <= 257; actionIndex += 1) {
+      emit({ event: 'ACTION', actionIndex, action: 'login', startedAt: at, endedAt: at,
+        elapsedMs: 1, status: 'PASS' })
+    }
+    emit({ event: 'END', status: 'PASS' })
+    assert.equal(await overflow.verifyCycle(dir, identity), false)
+    emit({ event: 'CYCLE_END', at, elapsedMs: 100, status: 'PASS' })
+    const invalid = await overflow.finish(result, dir, randomUUID())
+    assert.equal(invalid.actions.total, 256)
+    assert.equal(invalid.evidence.rejected, 1)
+    assert.equal(invalid.status, 'FAIL')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
