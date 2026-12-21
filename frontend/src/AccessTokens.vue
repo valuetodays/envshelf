@@ -136,7 +136,7 @@ async function refresh(nextOffset = offset.value) {
   }
 }
 
-let resourcesPromise: Promise<void> | undefined
+let resourcesPromise: Promise<boolean> | undefined
 
 async function fetchPages<T>(path: string): Promise<T[]> {
   const result: T[] = []
@@ -151,12 +151,15 @@ async function fetchPages<T>(path: string): Promise<T[]> {
   }
 }
 
-function loadResources(force = false): Promise<void> {
-  if (resourcesPromise && !force) {
+// Only grant dialogs need project names. Share an in-flight load, but
+// revalidate on each later opening so moved or renamed grants stay current.
+function loadResources(): Promise<boolean> {
+  if (resourcesPromise) {
     return resourcesPromise
   }
   const sequence = ++resourceSequence.value
   resourceLoading.value = true
+  error.value = ''
   const work = (async () => {
     try {
       const folders = await fetchPages<Folder>('folders')
@@ -176,6 +179,7 @@ function loadResources(force = false): Promise<void> {
       }))
       if (sequence === resourceSequence.value) {
         groups.value = next
+        return true
       }
     } catch (problem) {
       if (sequence === resourceSequence.value) {
@@ -186,6 +190,7 @@ function loadResources(force = false): Promise<void> {
         resourceLoading.value = false
       }
     }
+    return false
   })()
   resourcesPromise = work
   void work.finally(() => {
@@ -253,7 +258,9 @@ function expiryValue(): string | null {
 }
 
 async function openCreate() {
-  await loadResources(true)
+  if (busy.value || resourceLoading.value || !await loadResources()) {
+    return
+  }
   mode.value = 'create'
   editToken.value = undefined
   editorName.value = ''
@@ -272,8 +279,15 @@ async function openDetail(id: number) {
   busy.value = true
   error.value = ''
   try {
-    await loadResources(true)
     const value = validateDetail(await request<TokenDetail>('tokens/' + id))
+    if (detailDialog.value && value.collectionIds.length && !await loadResources()) {
+      // Preserve the ability to revoke when grant names are unavailable.
+      // Display only the IDs from this detail response, never old names.
+      groups.value = []
+    }
+    if (!detailDialog.value) {
+      return
+    }
     detail.value = value
     detailDialog.value?.showModal()
   } catch (problem) {
@@ -284,10 +298,17 @@ async function openDetail(id: number) {
 }
 
 async function openEdit() {
-  if (!detail.value) {
+  if (!detail.value || busy.value) {
     return
   }
-  await loadResources(true)
+  busy.value = true
+  try {
+    if (!await loadResources() || !detail.value) {
+      return
+    }
+  } finally {
+    busy.value = false
+  }
   mode.value = 'edit'
   editToken.value = detail.value
   editorName.value = detail.value.name
@@ -521,7 +542,6 @@ function displayTime(value: string | null): string {
 
 onMounted(() => {
   void refresh(0)
-  void loadResources()
 })
 
 onBeforeUnmount(() => {
@@ -534,13 +554,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="token-management" :aria-busy="busy || loading">
+  <div class="token-management" :aria-busy="busy || loading || resourceLoading">
     <div class="row">
       <div>
         <h2>{{ t('tokens.title') }}</h2>
         <p>{{ t('tokens.description') }}</p>
       </div>
-      <NButton type="primary" :disabled="busy" @click="openCreate">{{ t('tokens.create') }}</NButton>
+      <NButton type="primary" :disabled="busy || resourceLoading" @click="openCreate">{{ t('tokens.create') }}</NButton>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="token-toolbar">
@@ -575,7 +595,7 @@ onBeforeUnmount(() => {
             <td class="table-number">{{ item.revision }}</td>
             <td class="table-time">{{ displayTime(item.expiresAt).replace(/\.\d{3} UTC$/, '') }}</td>
             <td>{{ t(item.ipWhitelistEnabled ? 'active' : 'disabled') }}</td>
-            <td class="table-actions"><NButton size="small" :disabled="busy" @click="openDetail(item.id)">{{ t('tokens.view') }}</NButton></td>
+            <td class="table-actions"><NButton size="small" :disabled="busy || resourceLoading" @click="openDetail(item.id)">{{ t('tokens.view') }}</NButton></td>
           </tr>
         </tbody>
       </table>
@@ -689,7 +709,7 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions">
         <NButton :disabled="busy" @click="clearDetail">{{ t('cancel') }}</NButton>
-        <NButton :disabled="busy" @click="openEdit">{{ t('tokens.edit') }}</NButton>
+        <NButton :disabled="busy || resourceLoading" @click="openEdit">{{ t('tokens.edit') }}</NButton>
         <NButton v-if="detail.status !== 'revoked'" type="warning" :disabled="busy" @click="revokeToken">{{ t('tokens.revoke') }}</NButton>
         <NButton v-if="detail.status !== 'active'" type="error" :disabled="busy" @click="deleteToken">{{ t('tokens.delete') }}</NButton>
       </div>

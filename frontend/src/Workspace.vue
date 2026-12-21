@@ -188,7 +188,19 @@ async function pages<T>(path: string, current: () => boolean) {
   return all
 }
 
-function load(folderId = 0, collectionId = 0, saved = false) {
+function selectEnvironment(target: Collection) {
+  if (!pending.value && !comparing.value && activeCollection.value?.id === target.id) {
+    // Preserve the masking/reset behavior of reselecting the current tab.
+    close()
+    selected.value = []
+    filter.value = ''
+    return
+  }
+  return load(target.folderId, target.id, false, 'project')
+}
+
+function load(folderId = 0, collectionId = 0, saved = false, scope: 'all' | 'project' = 'all'): Promise<void> {
+  const reuseProject = scope === 'project' && activeFolder.value?.id === folderId
   close()
   comparing.value = false
   compareIds.value = []
@@ -200,12 +212,37 @@ function load(folderId = 0, collectionId = 0, saved = false) {
   activeCollection.value = activeFolder.value = undefined
   collections.value = []
   return run(async current => {
-    const loadedFolders = await pages<Folder>('folders', current)
+    const loadedFolders = reuseProject ? folders.value : await pages<Folder>('folders', current)
     const folder = loadedFolders.find(f => f.id === folderId)
-    const list = folder ? await pages<Collection>('folders/' + folder.id + '/collections', current) : []
-    const collection = list.find(c => c.id === collectionId)
-    const variables = collection && current() ? await request<Variable[]>('collections/' + collection.id + '/variables') : []
+    // The collection list supplies revisions and counts. Never guess them
+    // from a local write or fetch variables before verifying membership.
+    let list: Collection[] = []
+    let collection: Collection | undefined
+    let variables: Variable[] = []
+    try {
+      if (folder) {
+        list = await pages<Collection>('folders/' + folder.id + '/collections', current)
+      }
+      collection = list.find(c => c.id === collectionId && c.folderId === folderId)
+      if (reuseProject && current() && !collection) {
+        return load(folderId, 0)
+      }
+      if (collection && current()) {
+        variables = await request<Variable[]>('collections/' + collection.id + '/variables')
+      }
+    } catch (problem) {
+      if (reuseProject && current() && problem instanceof Error && problem.message === 'not_found') {
+        // A concurrent removal can invalidate either read. Reconcile once,
+        // without selecting a replacement or repeating the original mutation.
+        return load(folderId, 0)
+      }
+      throw problem
+    }
     if (current()) {
+      if (reuseProject && folder) {
+        folder.collectionCount = list.length
+        folder.variableCount = list.reduce((total, item) => total + item.variableCount, 0)
+      }
       folders.value = loadedFolders
       activeFolder.value = folder
       collections.value = sortEnvironments(list)
@@ -318,6 +355,7 @@ function save() {
     const title = { name: name.value }
     const target = { ...title, folderId: parent.value }
     const metadata = { key: name.value, remark: remark.value }
+    const variableWrite = ['add', 'edit', 'editValue', 'bulk'].includes(mode.value ?? '')
     switch (mode.value) {
       case 'folder':
         f = (await request<Folder>('folders', 'POST', title)).id
@@ -363,7 +401,7 @@ function save() {
         return
     }
     if (current()) {
-      await load(f, c, true)
+      await load(f, c, true, variableWrite ? 'project' : 'all')
     }
   })
 }
@@ -493,7 +531,7 @@ function revealAll() {
         <nav class="environment-nav" :aria-label="t('ws.environments')">
           <button v-for="c in collections" :key="c.id" class="environment-tab"
             :aria-current="activeCollection?.id === c.id"
-            @click="load(c.folderId, c.id)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
+            @click="selectEnvironment(c)"><FileText /><span :title="c.name">{{ c.name }}</span><small>{{ c.variableCount }}</small></button>
           <button class="new" @click="open('collection')"><Plus />{{ t('ws.collection') }}</button>
           <button v-if="collections.length > 1" class="compare-entry" :title="t('ws.compareHint')" :aria-current="comparing" @click="startComparison">{{ t('ws.compare') }}</button>
         </nav>

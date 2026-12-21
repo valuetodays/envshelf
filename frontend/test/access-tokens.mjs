@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 
 export async function accessTokens(page, lan, loginOwner) {
   const nav = page.getByRole('button', { name: 'Settings', exact: true })
+  let resourceReads = 0
+  const observeResources = req => {
+    if (req.method() === 'GET' && /^\/api\/v1\/folders(?:\/\d+\/collections)?$/.test(new URL(req.url()).pathname)) {
+      resourceReads++
+    }
+  }
   await nav.click()
+  page.on('request', observeResources)
   await page.getByRole('button', { name: 'Access Tokens', exact: true }).click()
   const section = page.locator('.token-management')
   const failureText = 'Could not copy to the clipboard. Check browser clipboard permissions or use a secure connection.'
@@ -65,6 +72,8 @@ export async function accessTokens(page, lan, loginOwner) {
   }
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
 
+  await page.locator('.token-management[aria-busy=false]').waitFor()
+  assert.equal(resourceReads, 0, 'Listing tokens should not preload grants')
   const collections = await page.evaluate(async () => {
     const folderResponse = await fetch('/api/v1/folders', {
       method: 'POST',
@@ -99,6 +108,8 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token')
+  assert.ok(resourceReads >= 2)
+  page.off('request', observeResources)
   assert.equal(await dialog.getByRole('checkbox', { name: 'Enable token IP whitelist' }).isChecked(), false)
   const expirySelect = dialog.getByLabel('Expiration', { exact: true })
   assert.equal(await expirySelect.inputValue(), '90')
@@ -348,6 +359,13 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
   await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).waitFor()
   await assertSettingsTable(section.locator('.tokens-table'), ['Name', 'Status', 'Environments', 'Revision', 'Expires (UTC)', 'IP Whitelist', 'Actions'], page, 2)
+  resourceReads = 0
+  page.on('request', observeResources)
+  await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).getByRole('button', { name: 'View' }).click()
+  await page.getByTestId('token-detail-dialog').waitFor()
+  assert.equal(resourceReads, 0, 'Zero-grant detail needs no resource names')
+  page.off('request', observeResources)
+  await page.getByTestId('token-detail-dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
   const datedRow = section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-001-long-name' })
   assert.match(await datedRow.locator('.table-time').innerText(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
   assert.equal(await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).locator('.table-time').innerText(), 'Never')
