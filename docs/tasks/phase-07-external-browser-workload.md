@@ -1,6 +1,6 @@
 # Phase 07 — external browser workload and performance diagnosis (2026-12-19)
 
-Status: **owner-approved incremental plan, PERF-01.06 authorized on 2026-12-20**. Subsequent increments require the preceding PR CI to pass and actual main inclusion verified; actual deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
+Status: **PERF-01 implemented and first bounded owner deployment pilot verified (2026-12-21)**. PERF-02 follow-up is recorded for planning only; implementation and new workload bounds require separate owner authorization. Subsequent increments require preceding PR CI success and verified actual main inclusion; deployed workload execution remains separately authorized. This supplements the [Phase 07 resource proposal](phase-07-resource-proposal.md); no AC04/AC06 waiver, product/runtime change or image publication.
 
 ## Objective and boundary
 
@@ -124,3 +124,23 @@ PERF-01 env-file configuration [PR #53](https://github.com/valuetodays/envshelf/
 
 
 PR #54 first [scoped CI 50653667277](https://github.com/valuetodays/envshelf/actions/runs/50653667277) failed only at the new Compose invocation (`unknown flag: --no-build`); Windows and Ubuntu driver unit/browser checks passed, and the existing full Docker pilot reached completion before the Compose launch. [PR #53 post-merge main CI 50653411681](https://github.com/valuetodays/envshelf/actions/runs/50653411681) passed. Remove the unsupported run flag; the CI-only override explicitly resets the build attribute and sets pull_policy to never to reuse the already built uniquely tagged driver image. Keep all actual Compose runtime and evidence assertions. Revalidation pending.
+
+
+### PERF-01 bounded owner deployment pilot (2026-12-21)
+
+PR [#54](https://github.com/valuetodays/envshelf/pull/54) passed [scoped CI 50704463454](https://github.com/valuetodays/envshelf/actions/runs/50704463454) after the Compose compatibility correction, merged at `f3f706ac0de61e6cf438c5d919a98020cb9455e1`, verified actual main identical; [main CI 50705939501](https://github.com/valuetodays/envshelf/actions/runs/50705939501) passed. The owner ran the independent deployed pilot and provided the report/journal archive and Grafana screenshot. Report: PASS, 73/73 actions, 58.903 seconds overall, one worker/one cycle, cleanup COMPLETE (remaining 0). Review and limitations are recorded in [the first deployment pilot report](../testing/phase-07-perf-01-owner-pilot.md). Owner authorized archival. PERF-01 is verified for this scope; no formal resource acceptance or sustained workload claim.
+
+## PERF-02 follow-up proposal (2026-12-21)
+
+The owner requested recording the first pilot and the following next steps. These are proposed separately reviewed increments, not authorization to implement or execute them. Existing top-level PERF-02–07 roadmap remains authoritative: items involving scrape correlation/reporting belong to PERF-03, service instrumentation to PERF-04, profiling to PERF-05 and evidence-led optimization to PERF-07.
+
+| Proposed increment | Deliverable / evidence |
+| --- | --- |
+| PERF-02.01 | Duration-based repeated workloads (proposed 5, 15, 30, 60 minutes), finite safety and evidence budgets; define cycle admission vs drain/stop semantics, no automatic retry of ambiguous mutations. Unit tests for timing, cancellation, cycle limits and report capacity; cumulative browser CI. |
+| PERF-02.02 | Configurable concurrent isolated browser workers, explicit safe upper bounds and independent ownership per worker; preserve clipboard restrictions or demonstrate isolation before changing them. Test concurrent drain/failure/cleanup. |
+| PERF-02.03 | Automatic read-only Prometheus sampling and UTC alignment (PERF-03 integration); configurable endpoint/credentials and instance, idle/active/recovery windows, missing data and scrape gaps; no embedded address or secrets, no service changes. |
+| PERF-02.04 | Separate browser-observed action duration, browser network request duration and server handler metrics (PERF-03 evidence refinement); finite operation classification, no URLs, payloads, tokens or sensitive labels. Any server instrumentation is separately approved PERF-04 work. |
+| PERF-02.05 | Repeated and long-running stability experiments with baseline, load and recovery windows, trend analysis of RSS, heap, goroutines, GC, DB/WAL and failures; distinguish transient peaks, retained memory and normal audit growth. Profile only after PERF-05 approval. |
+| PERF-02.06 | Automatically generate a performance analysis report (PERF-03 reporting refinement) with run configuration, counts/percentiles and resource evidence, comparable baselines, missing-data limitations and candidate bottlenecks. No unsupported causal or capacity conclusions. |
+
+Implement one authorized increment per PR and verify actual CI/main before continuing. Preserve exact-ID ownership, synthetic fixtures, graceful drain, secret redaction, rate limits and fail-closed recovery. The existing pilot supports only 1–2 workers, 1–2 cycles per worker, 1–120 seconds of admission and bounded evidence; none of the proposed durations or greater concurrency is supported yet. Define and approve bounds (including journal/report capacity) before expanding them. Prefer single-operation measurements and controlled comparisons before mixed and sustained workloads. No service optimization before evidence identifies a bottleneck; no new application image/tag for documentation or driver-only changes.
