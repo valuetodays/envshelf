@@ -223,6 +223,69 @@ The normal Docker bridge network accesses the configured DNS name/IP; no publish
 
 After completion, read `../../local-reports/perf-browser/run-001/report.json` and retain the matching plan/journals. Ctrl+C requests graceful drain; abrupt container termination can leave records or sessions, so preserve journals and reconcile before another run. The container is removed by `--rm` but the bind-mounted reports remain. Delete the local driver image if no longer needed using `docker image rm envshelf-perf:local`. The real target needs separate owner authorization.
 
+## Sustained single-worker workload (PERF-02.01)
+
+The original pilot remains the default. Use the separate checked-in
+`duration.example.json` to opt in to duration-based admission. Keep all
+four private target/credential settings unchanged. Run only on an explicitly
+authorized dedicated test instance, not a shared or production instance.
+
+From `tools/perf-browser`, build the updated driver once and select the
+duration plan through the same Compose service:
+
+```sh
+docker compose build
+PERF_PLAN_FILE=duration.example.json PERF_UID=$(id -u) PERF_GID=$(id -g) PERF_RUN_ID=run-$(date -u +%Y%m%dT%H%M%SZ) docker compose run --rm envshelf-perf
+```
+
+The example has five minutes of active admission, one minute of idle
+baseline and five minutes of idle recovery observation. Use a new unique
+run directory. For 15, 30 or 60 minutes copy the example to a private plan
+and change `durationMs` to 900000, 1800000 or 3600000 respectively; select it
+using `PERF_PLAN_FILE` (a filename relative to this tool directory).
+The direct CLI can instead use `--plan duration.example.json`.
+The existing millisecond-based configuration is preserved.
+
+| Field | Duration-mode bounds / meaning |
+| --- | --- |
+| execution | Exactly duration (omit for the original pilot) |
+| concurrency | Exactly 1; no new parallel workload scope |
+| durationMs | 1000–3600000, monotonic admission window |
+| warmupMs / cooldownMs | 0–300000 each, idle |
+| maxCyclesPerWorker | 1–240 explicit safety cap; example 240 |
+| scenario.paceMs | 250–1000 minimum delay between timed actions |
+
+Other scenario rules, origin confirmation, and mutation permits are unchanged.
+Each admitted cycle starts a fresh browser/session and owns unique synthetic
+data; stage order stays deterministic. Start subsequent cycles no sooner than
+15 seconds after the previous cycle began, and only after browser close,
+successful operations and verification of the exact journal's COMPLETE state.
+No retries, rate-limit bypass or concurrent clipboard use. The admission
+deadline stops new cycles, not an in-flight mutation. Allow the final cycle
+to drain, then observe recovery. Ctrl+C stops admission and drains; an abrupt
+container kill can leave objects that require manual reconciliation.
+
+A duration-mode PASS requires reaching the admission deadline
+(`DURATION_LIMIT`) with at least one successful cycle, no failures and
+complete evidence. An earlier cap (`CYCLE_LIMIT`), failure or cancellation
+is not a completed duration test, even if all admitted cycles cleaned up.
+The report retains schema version 1 and all action records, with a bounded
+256 actions per cycle and 61,440 total at the maximum plan size. The
+legacy pilot retains its 1,024 total action limit. Each journal is still
+validated with the existing 1 MiB read limit; reserve adequate private disk
+space for up to 240 journals and the expanded JSON report. Evidence overflow
+or invalid cleanup stops progression and prevents a PASS; preserve journals
+on failure. No secrets, arbitrary payloads or metric labels are added.
+
+The five-minute example is about eleven minutes plus final-cycle drain and
+report generation. Watch Grafana around the explicit UTC warmup, active
+and cooldown timestamps and preserve the report. Unit tests simulate all
+duration bounds including a one-hour schedule; hosted integration uses
+short disposable scenarios, not an actual hour-long service benchmark.
+The owner must separately run/accept real sustained tests. No automatic
+Prometheus collection, additional concurrency or server changes in this
+increment.
+
 ## Verification
 
 ```sh
