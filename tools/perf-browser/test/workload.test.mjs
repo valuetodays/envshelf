@@ -310,3 +310,31 @@ test('concurrent duration failure and cancellation stop every subsequent admissi
       [2, cancelled ? 2 : 1, cancelled ? 0 : 1, 2, cancelled ? 'CANCELLED' : 'CYCLE_FAILED', 'FAIL'])
   }
 })
+
+test('persistent mode is explicit and finalization failure stops the duration schedule', async () => {
+  const plan = workloadPlan({ execution: 'duration', sessionMode: 'persistent',
+    concurrency: 1, maxCyclesPerWorker: 2, durationMs: 1000, warmupMs: 0, cooldownMs: 0,
+    scenario: { seed: 42, paceMs: 250, counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 1 } } })
+  assert.equal(plan.sessionMode, 'persistent')
+  assert.throws(() => workloadPlan({ ...plan, execution: undefined }), { code: 'INVALID_WORKLOAD' })
+  assert.throws(() => workloadPlan({ ...plan, sessionMode: 'invalid' }), { code: 'INVALID_WORKLOAD' })
+  let now = 0
+  let finalized = 0
+  const events = []
+  const result = await scheduleFixture(plan, async () => {
+    now += 1001
+    return { status: 'PASS' }
+  }, {
+    now: () => now, sleep: async ms => { now += ms }, notify: e => events.push(e),
+    finishWorker: async worker => {
+      assert.equal(worker, 1)
+      finalized += 1
+      assert.ok(!events.some(e => e.phase === 'cooldown'))
+      return false
+    },
+  })
+  assert.equal(finalized, 1)
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.reason, 'SESSION_FINALIZATION_FAILED')
+  assert.equal(result.passed, 1)
+})

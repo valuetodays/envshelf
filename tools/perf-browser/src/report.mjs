@@ -3,6 +3,25 @@ import { join } from 'node:path'
 import { FAILURE_KINDS, NETWORK_LIMIT, NETWORK_GROUPS, NETWORK_METHODS, NETWORK_OUTCOMES } from './network.mjs'
 import { STAGES } from './scenario.mjs'
 
+// Never persist arbitrary error strings, even if provided as a code.
+const diagnosticCodes = new Set([
+  'OK', 'BROWSER_CONTEXT_FAILED', 'BROWSER_LAUNCH_FAILED', 'CLEANUP_FAILED',
+  'CLIPBOARD_CLEANUP_FAILED', 'CLIPBOARD_MISMATCH', 'COMPARISON_NOT_MASKED', 'COMPARISON_RESPONSE_MISMATCH',
+  'COMPARISON_STATUS_MISMATCH', 'COMPARISON_VALUE_MISMATCH', 'DOWNLOAD_BYTES_MISMATCH', 'EXPORT_BYTES_MISMATCH',
+  'HTTP_FAILURE', 'IDENTITY_MISMATCH', 'IMPORT_APPLY_MISMATCH', 'IMPORT_CONTENT_MISMATCH',
+  'IMPORT_INPUT_NOT_CLEAR', 'IMPORT_PREVIEW_MISMATCH', 'LOGIN_FAILED', 'LOGIN_PAGE_NOT_FOUND',
+  'LOGIN_REJECTED', 'LOGOUT_FAILED', 'LOGOUT_REJECTED', 'MUTATION_REJECTED',
+  'NAVIGATION_FAILED', 'OWNERSHIP_MISMATCH', 'PAGE_ERROR', 'PROJECTS_LOAD_FAILED',
+  'RATE_LIMITED', 'REQUEST_BLOCKED', 'SESSION_INVALID', 'SIGNOUT_NOT_VERIFIED',
+  'TARGET_MISMATCH', 'TOKEN_ACTIVITY_MISMATCH', 'TOKEN_COMMAND_MISMATCH', 'TOKEN_CONFIRMATION_MISMATCH',
+  'TOKEN_DETAIL_MISMATCH', 'TOKEN_RECEIPT_MISMATCH', 'TOKEN_RECEIPT_NOT_CLEARED', 'VARIABLE_METADATA_MISMATCH',
+  'VARIABLE_NOT_MASKED', 'VARIABLE_VALUE_MISMATCH', 'WORKSPACE_ACTION_FAILED', 'WORKSPACE_FAILED',
+])
+const diagnosticCode = value => diagnosticCodes.has(value) ? value : 'UNKNOWN'
+const statusCodeValid = r => r.statusCode === undefined || (Number.isInteger(r.statusCode) &&
+  r.statusCode >= 100 && r.statusCode <= 599 &&
+  (r.outcome === 'failed' || r.outcome === Math.floor(r.statusCode / 100) + 'xx'))
+
 const MAX_ACTIONS = 1024
 const MAX_ACTIONS_PER_DURATION_CYCLE = 256
 const MAX_JOURNAL_BYTES = 1024 * 1024
@@ -101,7 +120,7 @@ export function reportCollector(plan) {
           !durationValid(event.dropped) || !durationValid(event.unfinished) ||
           event.records.length + event.unfinished > NETWORK_LIMIT ||
           !event.records.every(r => r && NETWORK_GROUPS.includes(r.group) && NETWORK_METHODS.includes(r.method) &&
-            NETWORK_OUTCOMES.includes(r.outcome) &&
+            NETWORK_OUTCOMES.includes(r.outcome) && statusCodeValid(r) &&
             (r.failureKind === undefined || (r.outcome === 'failed' && FAILURE_KINDS.includes(r.failureKind))) &&
             durationValid(r.elapsedMs) &&
             utcValid(r.startedAt) && utcValid(r.endedAt))) {
@@ -115,6 +134,7 @@ export function reportCollector(plan) {
         network.push({ workerIndex: cycle.workerIndex, cycleIndex: cycle.cycleIndex, runId: cycle.runId,
           ...(r.outcome === 'failed' ? { failureKind: r.failureKind ?? 'other' } : {}),
           group: r.group, method: r.method, outcome: r.outcome, elapsedMs: r.elapsedMs,
+          ...(r.statusCode === undefined ? {} : { statusCode: r.statusCode }),
           startedAt: r.startedAt, endedAt: r.endedAt })
       }
       return
@@ -151,12 +171,13 @@ export function reportCollector(plan) {
       records.length < actionLimit && (!durationMode || cycle.actionCount < MAX_ACTIONS_PER_DURATION_CYCLE)) {
       cycle.actionCount += 1
       records.push({ workerIndex, cycleIndex, runId: cycle.runId, actionIndex: event.actionIndex,
-        action: event.action, status: event.status, startedAt: event.startedAt, endedAt: event.endedAt,
+        action: event.action, status: event.status, code: diagnosticCode(event.code), startedAt: event.startedAt, endedAt: event.endedAt,
         elapsedMs: event.elapsedMs, ...(event.stage ? { stage: event.stage, stageIndex: event.stageIndex } : {}) })
       return
     }
     if (event.event === 'END' && cycle.runId && !cycle.probeStatus && event.runId === cycle.runId && statusValid(event.status)) {
       cycle.probeStatus = event.status
+      cycle.probeCode = diagnosticCode(event.code)
       return
     }
     if (event.event === 'CYCLE_END' && statusValid(event.status) && utcValid(event.at) && durationValid(event.elapsedMs)) {

@@ -309,6 +309,36 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
 
+    // Persistent mode keeps one authenticated context across two owned rounds.
+    // The early cap still fails duration acceptance, but both journals and the
+    // final UI logout must be verified. No changes to production auth limits.
+    const persistentDir = join(dir, 'persistent-capped-run')
+    const persistent = await runFixtureWorkload(sessionConfig, {
+      journalDir: persistentDir,
+      options: { execution: 'duration', sessionMode: 'persistent',
+        concurrency: 1, maxCyclesPerWorker: 2, durationMs: 3600000, warmupMs: 0, cooldownMs: 0,
+        scenario: { seed: 42, paceMs: 250, counts: { variables: 0, transfer: 0, comparison: 0, token_activity: 1 } } },
+    })
+    assert.deepEqual([persistent.status, persistent.reason, persistent.started, persistent.passed, persistent.failed],
+      ['FAIL', 'CYCLE_LIMIT', 2, 2, 0])
+    const persistentReport = JSON.parse(await readFile(join(persistentDir, 'report.json'), 'utf8'))
+    assert.equal(persistentReport.sessionMode, 'persistent')
+    assert.equal(persistentReport.byAction.login.total, 1)
+    assert.equal(persistentReport.byAction.create_token.total, 2)
+    assert.equal(persistentReport.byAction.logout, undefined)
+    assert.equal(persistentReport.cleanup.COMPLETE, 2)
+    assert.equal(persistentReport.sessionFinalizations.length, 1)
+    assert.equal(persistentReport.sessionFinalizations[0].status, 'PASS')
+    assert.deepEqual(persistentReport.sessionFinalizations[0].actions.map(a => a.action),
+      ['logout', 'signed_out_reload'])
+    assert.ok(persistentReport.sessionFinalizations[0].network.records.some(r =>
+      r.group === 'auth' && r.method === 'POST' && r.statusCode === 204))
+    assert.ok(!JSON.stringify(persistentReport).includes(env.ENVSHELF_PASSWORD) &&
+      !JSON.stringify(persistentReport).includes('esat_'))
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+
     // Exercise the actual deployment command against the disposable service,
     // with the same explicit origin confirmation required of an operator.
     const pilotPlan = join(dir, 'pilot.json')

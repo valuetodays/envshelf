@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ProbeError } from './config.mjs'
 import { assertFixture, assertDeployment } from './ownership.mjs'
-import { probe } from './probe.mjs'
+import { probe, persistentProbe } from './probe.mjs'
 import { reportCollector } from './report.mjs'
 import { collectTargetInfo } from './target-info.mjs'
 import { STAGES, scenarioPlan } from './scenario.mjs'
@@ -30,7 +30,11 @@ const MAX_DURATION_CYCLES = 240
 export function workloadPlan(options) {
   const sustained = options?.execution === 'duration'
   const bounds = sustained ? durationRanges : ranges
-  const keys = [...Object.keys(bounds), 'scenario', ...(sustained ? ['execution'] : [])]
+  const persistent = options?.sessionMode === 'persistent'
+  const keys = [...Object.keys(bounds), 'scenario', ...(sustained ? ['execution'] : []), ...(persistent ? ['sessionMode'] : [])]
+  if (persistent && !sustained) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
   if (!options || Object.getPrototypeOf(options) !== Object.prototype ||
       Object.keys(options).length !== keys.length || !keys.every(key => Object.hasOwn(options, key))) {
     throw new ProbeError('INVALID_WORKLOAD')
@@ -54,13 +58,13 @@ export function workloadPlan(options) {
   }
   const scenario = Object.freeze({ seed: plan.seed, paceMs: plan.paceMs,
     counts: Object.freeze(Object.fromEntries(STAGES.map(stage => [stage, plan.stages.filter(value => value === stage).length]))) })
-  return Object.freeze({ ...Object.fromEntries(Object.keys(bounds).map(key => [key, options[key]])), scenario, ...(sustained ? { execution: 'duration' } : {}) })
+  return Object.freeze({ ...Object.fromEntries(Object.keys(bounds).map(key => [key, options[key]])), scenario, ...(sustained ? { execution: 'duration' } : {}), ...(persistent ? { sessionMode: 'persistent' } : {}) })
 }
 
 // Internal admission scheduler: no browser/API access. The deadline and
 // cancellation stop new cycles, never interrupt an in-flight mutation.
 export async function scheduleFixture(plan, cycle, {
-  signal, notify = () => {}, now = () => performance.now(), sleep = delay,
+  signal, notify = () => {}, now = () => performance.now(), sleep = delay, finishWorker = async () => true,
 } = {}) {
   const startedAt = new Date().toISOString()
   const start = now()
@@ -71,6 +75,7 @@ export async function scheduleFixture(plan, cycle, {
   let failed = 0
   let stopped = false
   let reportingFailed = false
+  let finalizationFailed = false
   let reason = 'CYCLE_LIMIT'
   let capped = false
   function publish(event) {
@@ -151,7 +156,21 @@ export async function scheduleFixture(plan, cycle, {
   }
 
   // Wait for all admitted sessions, including peers of failed sessions.
-  await Promise.all(Array.from({ length: plan.concurrency }, (_, index) => worker(index + 1)))
+  await Promise.all(Array.from({ length: plan.concurrency }, async (_, index) => {
+    try {
+      await worker(index + 1)
+    } finally {
+      try {
+        if (!await finishWorker(index + 1)) {
+          finalizationFailed = true
+          stopped = true
+        }
+      } catch {
+        finalizationFailed = true
+        stopped = true
+      }
+    }
+  }))
   if (plan.execution === 'duration' && !capped && now() >= deadline) {
     reason = 'DURATION_LIMIT'
   }
@@ -160,6 +179,8 @@ export async function scheduleFixture(plan, cycle, {
   }
   if (failed > 0) {
     reason = 'CYCLE_FAILED'
+  } else if (finalizationFailed) {
+    reason = 'SESSION_FINALIZATION_FAILED'
   } else if (signal?.aborted) {
     reason = 'CANCELLED'
   }
@@ -173,7 +194,7 @@ export async function scheduleFixture(plan, cycle, {
   }
   return { event: 'WORKLOAD_END', startedAt, endedAt: new Date().toISOString(),
     elapsedMs: Math.round(now() - start), started, passed, failed, peakConcurrency: peak,
-    status: failed > 0 || started === 0 || reason === 'CANCELLED' || reportingFailed ||
+    status: failed > 0 || finalizationFailed || started === 0 || reason === 'CANCELLED' || reportingFailed ||
       (plan.execution === 'duration' && reason !== 'DURATION_LIMIT') ? 'FAIL' : 'PASS', reason }
 }
 
@@ -225,22 +246,46 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
     }
   }
   notify({ event: 'WORKLOAD_START', ...plan, startedAt: new Date().toISOString() })
+  const sessions = new Map()
+  const sessionFinalizations = []
   const result = await scheduleFixture(plan, async identity => {
-    const cycle = await probe(config, {
+    const inputs = {
       session: true,
       workspaceJournal: join(dir, 'worker-' + identity.workerIndex + '-cycle-' + identity.cycleIndex + '.jsonl'),
       scenario: plan.scenario,
       deploymentGrant,
       emit: event => notify({ ...event, ...identity }),
-    })
+    }
+    let cycle
+    if (plan.sessionMode === 'persistent') {
+      if (!sessions.has(identity.workerIndex)) {
+        sessions.set(identity.workerIndex, persistentProbe(config))
+      }
+      cycle = await sessions.get(identity.workerIndex).cycle(inputs)
+    } else {
+      cycle = await probe(config, inputs)
+    }
     // In duration mode, reconcile this cycle before admitting another.
     if (plan.execution === 'duration' && cycle.status === 'PASS' &&
         !await collector.verifyCycle(dir, identity)) {
       return { status: 'FAIL' }
     }
     return cycle
-  }, { signal, notify })
+  }, { signal, notify, finishWorker: async workerIndex => {
+    const session = sessions.get(workerIndex)
+    if (!session) {
+      return true
+    }
+    const end = await session.close()
+    sessionFinalizations.push({ workerIndex, ...end })
+    emit({ event: 'SESSION_FINALIZATION', workloadId, workerIndex, status: end.status, code: end.code })
+    return end.status === 'PASS'
+  } })
   const report = await collector.finish(result, dir, workloadId)
+  if (plan.sessionMode === 'persistent') {
+    report.sessionMode = 'persistent'
+    report.sessionFinalizations = sessionFinalizations.sort((a, b) => a.workerIndex - b.workerIndex)
+  }
   if (targetInfo !== undefined) {
     report.targetInfo = targetInfo
   }

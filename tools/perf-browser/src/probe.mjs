@@ -16,7 +16,11 @@ export function allowedRequest(url, method, origin) {
   }
 }
 
-export async function probe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}) {
+export async function probe(config, inputs = {}) {
+  return runProbe(config, inputs)
+}
+
+async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared) {
   if (scenario !== undefined && workspaceJournal === undefined) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
@@ -38,99 +42,109 @@ export async function probe(config, { launch = options => chromium.launch(option
   if (workspaceJournal !== undefined) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
-  const beforeAction = actionPacer(plan.paceMs)
+  const state = shared ?? newState()
+  const beforeAction = state.beforeAction ?? actionPacer(plan.paceMs)
+  state.beforeAction = beforeAction
   let actionIndex = 0
-  let browser
-  let context
   let finishNetwork
   let status = 'FAIL'
   let code = 'BROWSER_LAUNCH_FAILED'
-  let blocked = false
-  let pageFault = false
-  let permitted = null
-  const authAttempts = new Set()
+
   try {
-    browser = await launch({ headless: config.headless, channel: config.channel, timeout: config.timeoutMs })
-    code = 'BROWSER_CONTEXT_FAILED'
-    context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
-    if (workspaceJournal !== undefined) {
-      finishNetwork = observeNetwork(context, config.origin)
+    const fresh = !state.context
+    state.authAttempts.clear()
+    if (fresh) {
+      state.browser = await launch({ headless: config.headless, channel: config.channel, timeout: config.timeoutMs })
+      code = 'BROWSER_CONTEXT_FAILED'
+      state.context = await state.browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
+      if (workspaceJournal !== undefined) {
+        finishNetwork = observeNetwork(state.context, config.origin)
+      }
+    } else if (workspaceJournal !== undefined) {
+      finishNetwork = observeNetwork(state.context, config.origin)
     }
-    await context.route('**/*', async route => {
-      const request = route.request()
-      if (session && !blocked && !pageFault && !authAttempts.has(permitted) && (sessionRequest(request.url(), request.method(), config.origin, permitted) ||
-          (workspaceJournal && workspaceRequest(request, config.origin, permitted)))) {
-        authAttempts.add(permitted)
-        // Never follow credential-bearing redirects. Only the actual browser UI generates this POST.
-        try {
-          const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: config.timeoutMs })
+    if (fresh) {
+      await state.context.route('**/*', async route => {
+        const request = route.request()
+        if (session && !state.blocked && !state.pageFault && !state.authAttempts.has(state.permitted) && (sessionRequest(request.url(), request.method(), config.origin, state.permitted) ||
+            (workspaceJournal && workspaceRequest(request, config.origin, state.permitted)))) {
+          state.authAttempts.add(state.permitted)
+          // Never follow credential-bearing redirects. Only the actual browser UI generates this POST.
           try {
-            if (response.status() >= 300 && response.status() < 400) {
-              blocked = true
-              await route.abort('blockedbyclient')
-            } else {
-              await route.fulfill({ response })
+            const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: config.timeoutMs })
+            try {
+              if (response.status() >= 300 && response.status() < 400) {
+                state.blocked = true
+                await route.abort('blockedbyclient')
+              } else {
+                await route.fulfill({ response })
+              }
+            } finally {
+              await response.dispose()
             }
-          } finally {
-            await response.dispose()
+          } catch {
+            state.blocked = true
+            await route.abort('failed').catch(() => {})
           }
-        } catch {
-          blocked = true
-          await route.abort('failed').catch(() => {})
+          return
         }
-        return
+        if ((workspaceJournal && /^\/api\/v1\/collections\/[^/]+\/export\/?$/.test(new URL(request.url()).pathname)) ||
+            !allowedRequest(request.url(), request.method(), config.origin)) {
+          state.blocked = true
+          await route.abort('blockedbyclient')
+          return
+        }
+        await route.continue()
+      })
+      await state.context.routeWebSocket('**/*', async socket => {
+        state.blocked = true
+        await socket.close()
+      })
+      state.page = await state.context.newPage()
+      const page = state.page
+      page.on('pageerror', () => { state.pageFault = true })
+      code = 'NAVIGATION_FAILED'
+      const response = await page.goto(config.target, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs })
+      if (!response || !response.ok()) {
+        throw new ProbeError('HTTP_FAILURE')
       }
-      if ((workspaceJournal && /^\/api\/v1\/collections\/[^/]+\/export\/?$/.test(new URL(request.url()).pathname)) ||
-          !allowedRequest(request.url(), request.method(), config.origin)) {
-        blocked = true
-        await route.abort('blockedbyclient')
-        return
+      if (new URL(page.url()).origin !== config.origin) {
+        throw new ProbeError('TARGET_MISMATCH')
       }
-      await route.continue()
-    })
-    await context.routeWebSocket('**/*', async socket => {
-      blocked = true
-      await socket.close()
-    })
-    const page = await context.newPage()
-    page.on('pageerror', () => { pageFault = true })
-    code = 'NAVIGATION_FAILED'
-    const response = await page.goto(config.target, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs })
-    if (!response || !response.ok()) {
-      throw new ProbeError('HTTP_FAILURE')
+      code = 'LOGIN_PAGE_NOT_FOUND'
+      const options = { state: 'visible', timeout: config.timeoutMs }
+      await Promise.all([
+        page.getByText('EnvShelf', { exact: true }).waitFor(options),
+        page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor(options),
+        page.getByLabel('Username', { exact: true }).waitFor(options),
+        page.getByLabel('Password', { exact: true }).waitFor(options),
+        page.getByRole('button', { name: 'Sign in', exact: true }).waitFor(options),
+      ])
+      if (new URL(page.url()).origin !== config.origin) {
+        throw new ProbeError('TARGET_MISMATCH')
+      }
+      if (state.blocked || state.pageFault) {
+        throw new ProbeError(state.blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
+      }
     }
-    if (new URL(page.url()).origin !== config.origin) {
-      throw new ProbeError('TARGET_MISMATCH')
-    }
-    code = 'LOGIN_PAGE_NOT_FOUND'
-    const options = { state: 'visible', timeout: config.timeoutMs }
-    await Promise.all([
-      page.getByText('EnvShelf', { exact: true }).waitFor(options),
-      page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor(options),
-      page.getByLabel('Username', { exact: true }).waitFor(options),
-      page.getByLabel('Password', { exact: true }).waitFor(options),
-      page.getByRole('button', { name: 'Sign in', exact: true }).waitFor(options),
-    ])
-    if (new URL(page.url()).origin !== config.origin) {
-      throw new ProbeError('TARGET_MISMATCH')
-    }
-    if (blocked || pageFault) {
-      throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
-    }
+    const page = state.page
     if (session) {
+      code = 'SESSION_INVALID'
       const controls = {
-        permit: action => { permitted = action },
+        permit: action => { state.permitted = action },
         beforeAction,
         record: event => emit({ ...event, runId,
           ...(event.event === 'ACTION' ? { actionIndex: ++actionIndex } : {}) }),
         verifySafe: () => {
-          if (blocked || pageFault) {
-            throw new ProbeError(blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
+          if (state.blocked || state.pageFault) {
+            throw new ProbeError(state.blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
           }
         },
       }
       await runSession(page, config, {
         ...controls,
+        login: !shared || fresh,
+        logout: !shared,
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
           await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan })
@@ -140,27 +154,32 @@ export async function probe(config, { launch = options => chromium.launch(option
     code = 'OK'
     status = 'PASS'
   } catch (error) {
-    if (blocked) {
+    if (state.blocked) {
       code = 'REQUEST_BLOCKED'
     } else if (error instanceof ProbeError) {
       code = error.code
     }
   } finally {
-    // Explicitly close both resources, even if the probe or context close failed.
-    try {
-      await context?.close()
-    } catch {
-      status = 'FAIL'
-      code = 'CLEANUP_FAILED'
+    // Release per-cycle observer; persistent workers keep their context only between successful cycles.
+    state.permitted = null
+    if (!shared) {
+      try {
+        await state.context?.close()
+      } catch {
+        status = 'FAIL'
+        code = 'CLEANUP_FAILED'
+      }
     }
     if (finishNetwork) {
       emit({ event: 'NETWORK', runId, ...finishNetwork() })
     }
-    try {
-      await browser?.close()
-    } catch {
-      status = 'FAIL'
-      code = 'CLEANUP_FAILED'
+    if (!shared) {
+      try {
+        await state.browser?.close()
+      } catch {
+        status = 'FAIL'
+        code = 'CLEANUP_FAILED'
+      }
     }
   }
   const result = {
@@ -169,4 +188,88 @@ export async function probe(config, { launch = options => chromium.launch(option
   }
   emit(result)
   return result
+}
+
+function newState() {
+  return { blocked: false, pageFault: false, permitted: null, authAttempts: new Set() }
+}
+
+// One private context per worker. No cookie export, automatic re-login or
+// reuse after a failed cycle. Each admitted cycle still has its own run ID,
+// journal, exact mutation permits and network budget.
+export function persistentProbe(config) {
+  const state = newState()
+  let failed = false
+  let closed = false
+  let busy = false
+  return {
+    async cycle(inputs) {
+      if (failed || closed || busy || !inputs.workspaceJournal || !inputs.session) {
+        throw new ProbeError('WORKSPACE_SESSION_REQUIRED')
+      }
+      busy = true
+      try {
+        const result = await runProbe(config, inputs, state)
+        failed = result.status !== 'PASS'
+        return result
+      } catch (error) {
+        failed = true
+        throw error
+      } finally {
+        busy = false
+      }
+    },
+    async close() {
+      if (closed || busy) {
+        throw new ProbeError('WORKSPACE_SESSION_REQUIRED')
+      }
+      closed = true
+      const startedAt = new Date().toISOString()
+      const start = performance.now()
+      const actions = []
+      let finishNetwork
+      let status = 'FAIL'
+      let code = 'LOGOUT_FAILED'
+      try {
+        if (!failed && state.page && !state.blocked && !state.pageFault) {
+          finishNetwork = observeNetwork(state.context, config.origin)
+          state.authAttempts.clear()
+          await runSession(state.page, config, {
+            login: false, reload: false,
+            beforeAction: state.beforeAction,
+            permit: action => { state.permitted = action },
+            record: event => actions.push(event),
+            verifySafe: () => {
+              if (state.blocked || state.pageFault) {
+                throw new ProbeError(state.blocked ? 'REQUEST_BLOCKED' : 'PAGE_ERROR')
+              }
+            },
+          })
+          status = 'PASS'
+          code = 'OK'
+        } else {
+          // An ambiguous or failed cycle must not perform further writes.
+          code = 'SESSION_FINALIZATION_SKIPPED'
+        }
+      } catch (error) {
+        code = error instanceof ProbeError ? error.code : 'LOGOUT_FAILED'
+      } finally {
+        state.permitted = null
+        try {
+          await state.context?.close()
+        } catch {
+          status = 'FAIL'
+          code = 'CLEANUP_FAILED'
+        }
+        try {
+          await state.browser?.close()
+        } catch {
+          status = 'FAIL'
+          code = 'CLEANUP_FAILED'
+        }
+      }
+      return { startedAt, endedAt: new Date().toISOString(), elapsedMs: Math.round(performance.now() - start),
+        status, code, actions, network: finishNetwork?.() ?? null }
+    },
+  }
 }

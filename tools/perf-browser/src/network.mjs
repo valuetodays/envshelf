@@ -70,8 +70,11 @@ export function observeNetwork(context, origin, { now = () => performance.now(),
   const response = res => {
     const entry = pending.get(res.request())
     if (entry) {
-      const status = Math.floor(res.status() / 100) + 'xx'
-      entry.outcome = NETWORK_OUTCOMES.includes(status) ? status : 'unknown'
+      const statusCode = res.status()
+      if (Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599) {
+        entry.statusCode = statusCode
+        entry.outcome = Math.floor(statusCode / 100) + 'xx'
+      }
     }
   }
   const end = (request, failed) => {
