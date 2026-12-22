@@ -6,6 +6,8 @@ export ENVSHELF_USERNAME=smoke
 initial_password=Aa1$(openssl rand -hex 24)
 export ENVSHELF_PASSWORD="$initial_password"
 export ENVSHELF_ORIGIN=''
+export ENVSHELF_METRICS_ENABLED=true
+export ENVSHELF_METRICS_ALLOWED_IPS=''
 export ENVSHELF_MASTER_KEY_FILE="$scratch/key"
 openssl rand -base64 32 > "$ENVSHELF_MASTER_KEY_FILE"
 # The temporary parent is private. Allow the container UID to read the mount.
@@ -40,6 +42,21 @@ verify() {
     test "$(docker inspect -f '{{.Image}}' "$container_id")" = "$expected_image"
   fi
   test "$(curl -fsS http://127.0.0.1:8080/healthz)" = '{"status":"ok"}'
+  version=$("${compose[@]}" exec -T envshelf envshelf version)
+  curl -fsS http://127.0.0.1:8080/info | python3 -c '
+import json, re, sys
+from datetime import datetime
+info = json.load(sys.stdin)
+assert set(info) == {"version", "gitCommit", "startedAt", "uptimeSeconds", "goVersion", "os", "arch"}
+assert "EnvShelf " + info["version"] == sys.argv[1]
+assert info["gitCommit"] == "unknown" or re.fullmatch(r"[0-9a-f]{40}", info["gitCommit"])
+if sys.argv[2]:
+    assert info["gitCommit"] == sys.argv[2]
+assert datetime.fromisoformat(info["startedAt"]).utcoffset().total_seconds() == 0
+assert isinstance(info["uptimeSeconds"], (float, int)) and info["uptimeSeconds"] >= 0
+assert info["goVersion"].startswith("go") and info["os"] == "linux" and info["arch"]
+' "$version" "${ENVSHELF_SMOKE_GIT_COMMIT:-}"
+  echo 'Runtime info version, revision and process metadata verified.'
   test "$("${compose[@]}" exec -T envshelf id -u)" = 10001
   "${compose[@]}" exec -T envshelf test -s /data/envshelf.db
 }

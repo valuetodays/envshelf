@@ -121,7 +121,7 @@ services:
       # Optional: restrict header trust to actual trusted proxy peer IP/CIDR, not the client.
       # ENVSHELF_TRUSTED_PROXIES: "192.0.2.10"
 
-      # Optional: enable /metrics on the existing listener, independent of browser origin.
+      # Optional: enable /metrics and /info on the existing listener, independent of browser origin.
       # ENVSHELF_METRICS_ENABLED: "true"
       # Optional: comma-separated actual Prometheus source IP/CIDRs.
       # Empty with explicit enablement relies on global policy and network controls.
@@ -215,7 +215,7 @@ bash deploy/smoke.sh
 
 The Compose build (including the smoke test) inherits the exported GOPROXY. Unset it to restore the default. This setting is build-time only and does not change the runtime image configuration. Module download tracing is enabled; do not include credentials in the proxy URL. Go checksum database defaults, go.sum and go mod verify remain unchanged. If downloads or checksum lookups fail, inspect the detailed error rather than disabling integrity checks.
 
-Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. For a disposable recreation test, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
+Compose binds loopback and retains the named volume. Keep its project name stable. Do not remove the volume. For a disposable recreation test, ensure Python 3 is available for JSON validation, stop any service on port 8080 and run `bash deploy/smoke.sh`. It creates and removes its own test project and volume. See [verification evidence](docs/testing/phase-01-report.md).
 
 ### Network access
 
@@ -332,7 +332,31 @@ MIT. See [LICENSE](LICENSE).
 
 ### Optional Prometheus metrics
 
-Enable `GET /metrics` on the existing HTTP listener with `ENVSHELF_METRICS_ENABLED=true` in trial-03 or a later build containing the fix. Prometheus can target the private IP or service name and existing port directly, independent of the Web domain. `ENVSHELF_METRICS_ALLOWED_IPS` is optional; existing global IP policy still applies. Unset/empty switch preserves legacy auto-enablement with a nonempty allowlist; explicit false disables. Restrict monitoring to trusted networks, block public /metrics and keep normal Web origin checks. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring). Trial-03 supports this switch and origin-independent scraping; trial-02 does not.
+Enable `GET /metrics` on the existing HTTP listener with `ENVSHELF_METRICS_ENABLED=true` in trial-03 or a later build containing the fix. Prometheus can target the private IP or service name and existing port directly, independent of the Web domain. `ENVSHELF_METRICS_ALLOWED_IPS` is optional; existing global IP policy still applies. Unset/empty switch preserves legacy auto-enablement with a nonempty allowlist; explicit false disables. Restrict monitoring to trusted networks, block public /metrics and /info, and keep normal Web origin checks. See [configuration and metric definitions](docs/design/07-configuration.md#prometheus-monitoring). Trial-03 supports this switch and origin-independent scraping; trial-02 does not.
+
+#### Runtime information
+
+In builds containing the runtime-info endpoint, `GET /info` returns JSON on the same port and uses the same monitoring enablement, IP allowlist and global IP policy as `/metrics`. No new configuration, session or token is required.
+
+```bash
+curl -fsS http://192.0.2.20:8080/info
+```
+
+Example response (illustrative values):
+
+```json
+{
+  "version": "dev",
+  "gitCommit": "0123456789abcdef0123456789abcdef01234567",
+  "startedAt": "2026-12-22T07:00:00Z",
+  "uptimeSeconds": 1654.25,
+  "goVersion": "go1.26.12",
+  "os": "linux",
+  "arch": "amd64"
+}
+```
+
+Published images embed the exact Git tag in `version` and the full commit SHA in `gitCommit`. The version matches the Web footer and CLI, even when using a rolling or timestamped image alias. Native builds can use Go's VCS metadata; a build with no revision metadata reports `unknown`, never a guessed commit. For a local image, pass `--build-arg ENVSHELF_GIT_COMMIT="$(git rev-parse HEAD)"` to the Docker build from a clean checkout if exact source identification is required. Uptime uses the same process clock as `envshelf_uptime_seconds` and resets on restart. The endpoint does not expose environment variables, credentials, paths or user data, and is excluded from application HTTP request metrics. Block it on a public proxy alongside metrics.
 
 #### Grafana dashboard
 

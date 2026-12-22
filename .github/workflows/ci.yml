@@ -246,8 +246,9 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.docker == 'true' && steps.embedded.outcome == 'success' }}
         run: |
           image="envshelf-ci-smoke:$GITHUB_SHA"
-          docker build --platform linux/amd64 -f deploy/Dockerfile -t "$image" .
-          ENVSHELF_SMOKE_IMAGE="$image" bash deploy/smoke.sh
+          revision=$(git rev-parse HEAD)
+          docker build --platform linux/amd64 -f deploy/Dockerfile --build-arg "ENVSHELF_GIT_COMMIT=$revision" -t "$image" .
+          ENVSHELF_SMOKE_IMAGE="$image" ENVSHELF_SMOKE_GIT_COMMIT="$revision" bash deploy/smoke.sh
 
       - name: Require selected browser driver checks
         if: ${{ always() }}

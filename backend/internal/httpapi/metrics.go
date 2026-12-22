@@ -16,7 +16,7 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/ippolicy"
 )
 
-// MetricsConfig is startup-only. Enabled controls collection and scraping.
+// MetricsConfig is startup-only. Enabled controls collection, scraping and runtime info.
 // An empty allowlist leaves access to the global IP policy and network controls.
 type MetricsConfig struct {
 	Enabled    bool
@@ -39,8 +39,9 @@ type httpMetrics struct {
 	sum      float64
 }
 
-func metricsPath(path string) bool {
-	return path == "/metrics" || strings.HasPrefix(path, "/metrics/")
+func monitoringPath(path string) bool {
+	return path == "/metrics" || strings.HasPrefix(path, "/metrics/") ||
+		path == "/info" || strings.HasPrefix(path, "/info/")
 }
 
 type metricsWriter struct {
@@ -76,7 +77,7 @@ func (w *metricsWriter) Write(p []byte) (int, error) {
 
 func (m *httpMetrics) instrument(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if metricsPath(r.URL.Path) {
+		if monitoringPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -111,7 +112,7 @@ func (m *httpMetrics) instrument(next http.Handler) http.Handler {
 }
 
 func (m *httpMetrics) serve(w http.ResponseWriter, r *http.Request) {
-	if r.URL.EscapedPath() != "/metrics" {
+	if r.URL.EscapedPath() != "/metrics" && r.URL.EscapedPath() != "/info" {
 		http.NotFound(w, r)
 		return
 	}
@@ -130,6 +131,10 @@ func (m *httpMetrics) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid query", http.StatusBadRequest)
 		return
 	}
+	if r.URL.Path == "/info" {
+		serveInfo(w)
+		return
+	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	m.write(w)
 }
@@ -143,7 +148,7 @@ func (m *httpMetrics) write(w io.Writer) {
 	counts, buckets, sum := m.counts, m.buckets, m.sum
 	m.mu.Unlock()
 
-	fmt.Fprint(w, "# HELP envshelf_http_requests_total Completed HTTP requests by status class, excluding metrics.\n# TYPE envshelf_http_requests_total counter\n")
+	fmt.Fprint(w, "# HELP envshelf_http_requests_total Completed HTTP requests by status class, excluding monitoring endpoints.\n# TYPE envshelf_http_requests_total counter\n")
 	var total uint64
 	for i, count := range counts {
 		class := "other"
@@ -153,12 +158,12 @@ func (m *httpMetrics) write(w io.Writer) {
 		fmt.Fprintf(w, "envshelf_http_requests_total{status_class=%q} %d\n", class, count)
 		total += count
 	}
-	fmt.Fprint(w, "# HELP envshelf_http_request_duration_seconds HTTP handler duration in seconds, excluding metrics.\n# TYPE envshelf_http_request_duration_seconds histogram\n")
+	fmt.Fprint(w, "# HELP envshelf_http_request_duration_seconds HTTP handler duration in seconds, excluding monitoring endpoints.\n# TYPE envshelf_http_request_duration_seconds histogram\n")
 	for i, bound := range durationBounds {
 		fmt.Fprintf(w, "envshelf_http_request_duration_seconds_bucket{le=%q} %d\n", strconv.FormatFloat(bound, 'f', -1, 64), buckets[i])
 	}
 	fmt.Fprintf(w, "envshelf_http_request_duration_seconds_bucket{le=\"+Inf\"} %d\nenvshelf_http_request_duration_seconds_count %d\nenvshelf_http_request_duration_seconds_sum %g\n", total, total, sum)
-	metric(w, "envshelf_http_requests_in_flight", "Current HTTP handlers excluding metrics.", "gauge", m.inFlight.Load())
+	metric(w, "envshelf_http_requests_in_flight", "Current HTTP handlers excluding monitoring endpoints.", "gauge", m.inFlight.Load())
 
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)

@@ -13,7 +13,13 @@ COPY go.mod go.sum ./
 RUN GOPROXY="${GOPROXY}" go mod download -x && go mod verify
 COPY backend/ backend/
 COPY --from=ui /src/backend/internal/webui/dist backend/internal/webui/dist
-RUN GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -mod=readonly -trimpath -o /envshelf ./backend/cmd/envshelf
+ARG ENVSHELF_GIT_COMMIT=unknown
+RUN if [ "$ENVSHELF_GIT_COMMIT" != unknown ]; then \
+        test "${#ENVSHELF_GIT_COMMIT}" -eq 40 && printf '%s\n' "$ENVSHELF_GIT_COMMIT" | grep -Eq '^[0-9a-f]{40}$' || exit 1; \
+    fi \
+    && GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -mod=readonly -trimpath \
+        -ldflags "-X github.com/valuetodays/envshelf/backend/internal/httpapi.buildGitCommit=$ENVSHELF_GIT_COMMIT" \
+        -o /envshelf ./backend/cmd/envshelf
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN addgroup -g 10001 envshelf && adduser -D -H -u 10001 -G envshelf envshelf \

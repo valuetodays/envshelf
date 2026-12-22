@@ -79,16 +79,18 @@ jobs:
           dated="$tag-$timestamp"
           printf 'DATED_TAG=%s\n' "$dated" >> "$GITHUB_ENV"
           printf '%s\n' "$tag" > backend/internal/webui/version.txt
+          revision=$(git rev-parse HEAD)
           docker build --platform linux/amd64 -f deploy/Dockerfile \
+            --build-arg "ENVSHELF_GIT_COMMIT=$revision" \
             --label "org.opencontainers.image.version=$tag" \
-            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.revision=$revision" \
             --label "org.opencontainers.image.source=https://github.com/valuetodays/envshelf" \
             -t "$IMAGE:$tag" .
           test "$(docker run --rm "$IMAGE:$tag" version)" = "EnvShelf $tag"
           docker tag "$IMAGE:$tag" "$IMAGE:$dated"
           docker tag "$IMAGE:$tag" "$IMAGE:$CHANNEL"
       - name: Smoke test the exact versioned image before registry access
-        run: ENVSHELF_SMOKE_IMAGE="$IMAGE:$GITHUB_REF_NAME" bash deploy/smoke.sh
+        run: ENVSHELF_SMOKE_IMAGE="$IMAGE:$GITHUB_REF_NAME" ENVSHELF_SMOKE_GIT_COMMIT="$(git rev-parse HEAD)" bash deploy/smoke.sh
       - name: Check fixed tags
         run: |
           set -euo pipefail

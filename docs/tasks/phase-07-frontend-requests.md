@@ -28,3 +28,7 @@ Replace the per-project grant lookup with one session-only GET /api/v1/tokens/gr
 Keep F03 lazy loading and in-flight sharing. Require one grant lookup per create, granted detail or edit opening and zero for list and zero-grant detail. Reject unsafe or duplicate IDs and mismatched parents before editing. On resource failure keep detail ID fallback for revocation. Revalidate on later openings. No permission, write validation, storage or migration changes.
 
 Verify session and Bearer-only handling, query rejection, exact response shape, ordering, empty results, 1001 choices, browser request counts and invalid catalog recovery. The existing external tool groups the new request under tokens. Compare per-cycle counts on the same deployment before making performance claims.
+
+## F05 owner observation
+
+PR #64 and main CI passed; the owner ran the deployed trial-02 service. See [run evidence](../testing/phase-07-perf-02-04-owner-timing.md#f05-deployed-observation-2026-12-22-0727-utc). All 584 actions and eight cycles passed with no browser request failures. Exact version tag confirmed by the owner. The changed workload and bounded request classes preclude isolating F05 savings in this run; retain the matched-plan comparison as open evidence.
