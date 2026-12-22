@@ -207,3 +207,54 @@ test('deployment writes target info before workload starts; one real GET, no cre
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('Linux Docker wrapper records complete host execution and preserves failure status',
+  { skip: process.platform !== 'linux' }, async () => {
+  const { mkdir, copyFile, chmod } = await import('node:fs/promises')
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-wrapper-'))
+  try {
+    const tool = join(dir, 'tools', 'perf-browser')
+    const bin = join(dir, 'bin')
+    const reports = join(dir, 'local-reports', 'perf-browser')
+    await mkdir(join(tool, 'src'), { recursive: true })
+    await mkdir(bin)
+    await copyFile(fileURLToPath(new URL('../run-docker.sh', import.meta.url)), join(tool, 'run-docker.sh'))
+    const docker = join(bin, 'docker')
+    await writeFile(docker, '#!/usr/bin/env bash\nset -eu\n' +
+      'if [[ "$1" == image ]]; then\n  exit 0\nfi\n' +
+      '[[ "$*" == "compose run --rm -v $PWD/src:/opt/envshelf-perf/src:ro envshelf-perf" ]]\n' +
+      'echo synthetic-docker-stderr >&2\n' +
+      'if [[ "${MOCK_STATUS:-0}" == 0 ]]; then\n' +
+      '  mkdir -p "../../local-reports/perf-browser/$PERF_RUN_ID"\n' +
+      'fi\nexit "${MOCK_STATUS:-0}"\n')
+    await chmod(docker, 0o700)
+    const run = (id, status = '0') => spawnSync('bash', [join(tool, 'run-docker.sh')], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH,
+        PERF_RUN_ID: id, MOCK_STATUS: status },
+    })
+    const ok = run('run-success')
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stderr, /synthetic-docker-stderr/)
+    const evidence = JSON.parse(await readFile(join(reports, 'run-success', 'execution.json'), 'utf8'))
+    assert.equal(evidence.runId, 'run-success')
+    assert.equal(evidence.exitCode, 0)
+    assert.ok(Number.isFinite(evidence.elapsedSeconds) && evidence.elapsedSeconds >= 0)
+    assert.ok(Date.parse(evidence.endedAt) >= Date.parse(evidence.startedAt))
+    assert.equal(run('run-success').status, 2)
+    assert.deepEqual(JSON.parse(await readFile(join(reports, 'run-success', 'execution.json'), 'utf8')), evidence)
+
+    const failed = run('run-failed', '7')
+    assert.equal(failed.status, 7)
+    const fallback = JSON.parse(await readFile(join(reports, 'run-failed.execution.json'), 'utf8'))
+    assert.equal(fallback.exitCode, 7)
+    assert.ok(Number.isFinite(fallback.elapsedSeconds))
+    assert.ok(!(await readdir(reports)).includes('run-failed'))
+    assert.equal(run('../bad').status, 2)
+    assert.ok(!(await readdir(reports)).some(name => name.startsWith('.')))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
