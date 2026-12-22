@@ -149,7 +149,7 @@ ENVSHELF_METRICS_ENABLED=true
 ENVSHELF_METRICS_ALLOWED_IPS=192.0.2.10
 ```
 
-Omit the metrics allowlist for a trusted private network where access is already restricted. With an empty list and monitoring explicitly enabled, any client admitted by the global IP policy can scrape. A startup warning indicates this mode. Keep the internal listener restricted to trusted networks and **block the public reverse proxy path /metrics** when exposing the Web application publicly. For example, a public Nginx virtual host can contain `location = /metrics { return 404; }` alongside the normal Web proxy location. No session or access token is required; the metrics contain operational metadata but not variable values. HTTPS may be used for metrics over untrusted networks.
+Omit the metrics allowlist for a trusted private network where access is already restricted. With an empty list and monitoring explicitly enabled, any client admitted by the global IP policy can scrape. A startup warning indicates this mode. Keep the internal listener restricted to trusted networks and **block both public reverse proxy paths /metrics and /info** when exposing the Web application publicly. For example, a public Nginx virtual host can contain `location = /metrics { return 404; }` and `location = /info { return 404; }` alongside the normal Web proxy location. No session or access token is required; the metrics contain operational metadata but not variable values. HTTPS may be used for metrics over untrusted networks.
 
 If an IP allowlist is set, a specific private monitoring IP or tightly scoped CIDR is preferred. With the global IP whitelist enabled, the effective scraper IP must also be admitted by that policy. Behind a reverse proxy, use the effective client-IP mechanism described above; header-only mode depends on the administrator's network and header controls. Direct scrapes do not need a reverse proxy, a special Host header, DNS or browser authentication. Business routes retain all existing Host/Origin checks. Existing deployments with a nonempty metrics allowlist remain enabled if the explicit switch is unset/empty; explicit `false` disables collection and scraping even with a list present.
 
@@ -174,12 +174,26 @@ The example IP is reserved for documentation; use your reachable private service
 | `go_goroutines` | Current Go goroutine count. |
 | `go_memstats_heap_alloc_bytes` | Allocated Go heap bytes. |
 | `go_gc_duration_seconds` | Summary sum/count of GC stop-the-world pauses, no quantiles. |
-| `envshelf_http_requests_total` | Completed requests by bounded status class, including UI/API/health and rejected traffic; excludes metrics scrapes. |
-| `envshelf_http_request_duration_seconds` | Aggregate handler latency histogram (seconds), excluding scrapes. Not end-to-end network latency. |
-| `envshelf_http_requests_in_flight` | In-flight non-metrics HTTP handlers. |
+| `envshelf_http_requests_total` | Completed requests by bounded status class, including UI/API/health and rejected traffic; excludes monitoring requests. |
+| `envshelf_http_request_duration_seconds` | Aggregate handler latency histogram (seconds), excluding monitoring requests. Not end-to-end network latency. |
+| `envshelf_http_requests_in_flight` | In-flight non-monitoring HTTP handlers. |
 | `envshelf_db_size_bytes`, `envshelf_db_wal_size_bytes` | SQLite file sizes, not row counts; absent WAL is zero; other stat errors omit the sample. |
 
 No per-project, per-user, raw path, credential, or IP labels. Linux process metrics are omitted on non-Linux platforms. Runtime memory collection and file stat happen only when scraped; no database queries. Scraping is not a substitute for independent container memory, image size, cold startup, or boundary workload measurement.
 
 
 The optional [EnvShelf Overview Grafana dashboard](../../deploy/grafana/envshelf-dashboard.json) uses exactly these metric families plus Prometheus-generated `up`. See [import instructions](../../README.md#grafana-dashboard). It does not configure a scrape target or change any service/network settings.
+
+### Runtime info
+
+`GET /info` is a separate JSON endpoint, controlled by the same startup monitoring switch and optional IP allowlist as `GET /metrics`. Global IP admission remains mandatory. With monitoring disabled, it returns 404 to admitted clients. Only GET without a query is supported; noncanonical paths return 404, unsupported methods 405 and queries 400 (after admission). No browser Origin or session is required. Responses are not cached. Both endpoints, including their rejected requests, are excluded from the application HTTP histogram and counters.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Embedded application version; exact release/trial Git tag or dev, also used by the UI and CLI. |
+| `gitCommit` | Full 40-character Git SHA supplied at build time; native builds may fall back to Go VCS revision. Unknown metadata is the literal string `unknown`. A native or manual image revision identifies its source commit, not uncommitted modifications. |
+| `startedAt` | Process initialization instant, RFC3339 UTC, fractional seconds when present. |
+| `uptimeSeconds` | Monotonic elapsed seconds (fractional), same start as the uptime metric, resets after process restart. |
+| `goVersion`, `os`, `arch` | Go runtime version, target operating system and architecture. |
+
+The endpoint is read-only, with no database reads beyond existing global admission, no secrets, hostnames, filesystem paths, environment contents or dependency list. It identifies the running service, not the driver version or registry alias. Keep it on the same private monitoring boundary. See [README example](../../README.md#runtime-information).

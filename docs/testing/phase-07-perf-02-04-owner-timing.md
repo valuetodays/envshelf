@@ -42,3 +42,24 @@ Repeat the same plan on the second VM after the driver change. Check failed proj
 [PR #62](https://github.com/valuetodays/envshelf/pull/62) merged and [main CI](https://github.com/valuetodays/envshelf/actions/runs/50954568461) passed. The owner repeated the same plan on the second VM with the new failure categories present. PASS in 678.881 s, 22/22 cycles, 1122/1122 actions, 22 complete cleanups. Network and metrics evidence complete. All 374 project GETs returned 2xx. The first project read finished 260–753 ms before session reload in every cycle. No browser failures or 5xx across 3124 requests (142 per cycle), with 3080 successful responses and 44 expected signed-out auth reads in the 4xx class. Active mean CPU was 2.79% of one core, active mean RSS 20.76 MiB and final RSS 18.58 MiB.
 
 This verifies the driver wait in the observed run. The earlier failures remain consistent with navigation cancellation but lack direct reason codes. No application fix or resource gate closure is inferred.
+
+## F05 deployed observation, 2026-12-22 07:27 UTC
+
+[PR #64](https://github.com/valuetodays/envshelf/pull/64) merged and [main CI](https://github.com/valuetodays/envshelf/actions/runs/50987265848) passed. The owner confirmed the deployed Web footer was `v-trial-20261222-02`; that Git tag points to `80abe1577b713e5b1c8bbb91569e8f0683aa59fc`. This is owner-confirmed version evidence, not a runtime-reported revision or image digest. The supplied run archive was `run-20261222T072733Z.zip`. UTC 07:27:34.674 to 07:38:37.415, 662.741 s. One worker, 60 s warmup, 300 s admission plus drain, 300 s cooldown, seed 42 and 250 ms pacing; variable, transfer, comparison and token-activity scenarios enabled. PASS, 8/8 cycles, 584/584 actions, 8 complete cleanups. Network and metrics evidence complete.
+
+| Measurement | Observed |
+| --- | ---: |
+| API requests | 1336 (167 per cycle) |
+| HTTP 2xx / 4xx | 1320 / 16 (expected signed-out auth checks) |
+| HTTP 5xx / browser request failures | 0 / 0 |
+| Browser API mean / P95 / P99 | 46.40 / 62 / 121 ms |
+| Browser action mean / P95 / P99 | 252.58 / 540 / 2134 ms |
+| RSS warmup / peak / final | 15.63 / 20.17 / 17.23 MiB |
+| CPU peak (one logical core) | 2.02% |
+| Heap peak / final | 2.65 / 0.61 MiB |
+| Goroutines initial / peak / final | 8 / 11 / 8 |
+| SQLite size initial / final | 524 / 556 KiB |
+
+GET projects 128, environments 344, variables 288, tokens 56. All categorized browser failures were zero. The plan differs from the earlier two-worker 51-action comparison; do not infer a before/after improvement from the 167 versus 142 requests per cycle. The driver groups the grant catalog under tokens rather than recording raw routes; this run verifies functional execution without transport failures, but aggregate counts do not separately prove F05 lookup savings. Compare matched plans and data with finer safe request grouping if needed. Exact driver commit was not recorded. No long-term or capacity gate closure.
+
+Owner build feedback: the existing driver image was built on Dec 21, but rebuilding after source/package changes triggered the expensive dependency layer. APT over the upstream mirror was slow; the attempted HTTPS TUNA mirror failed inside the slim image due to missing CA certificates; HTTP TUNA returned 403. Record as a separate driver build reproducibility follow-up. Do not bypass TLS or Debian signature checks. No driver Dockerfile change here.

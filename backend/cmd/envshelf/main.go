@@ -101,7 +101,7 @@ func run(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, "Warning: real IP header is trusted without a proxy allowlist. Ensure the proxy overwrites this header and restrict direct access; otherwise audit and IP admission can be spoofed.")
 		}
 		if cfg.MetricsEnabled && len(cfg.MetricsAllowed.Entries()) == 0 {
-			fmt.Fprintln(errOut, "Warning: metrics are enabled without a metrics-specific IP allowlist. Restrict access to trusted networks and block public scrapes.")
+			fmt.Fprintln(errOut, "Warning: metrics are enabled without a metrics-specific IP allowlist. Restrict access to trusted networks and block public /metrics and /info.")
 		}
 		maintenanceDone := make(chan struct{})
 		go func() {

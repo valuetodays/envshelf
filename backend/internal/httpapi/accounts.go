@@ -291,7 +291,7 @@ func HandlerWithResolver(db *sql.DB, s *auth.Service, origin string, cipher *cry
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), effectiveIPKey{}, ip))
-		if metricsPath(r.URL.Path) {
+		if monitoringPath(r.URL.Path) {
 			if metrics == nil {
 				http.NotFound(w, r)
 				return
