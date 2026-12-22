@@ -73,6 +73,13 @@ export async function runSession(page, config, { permit, record, verifySafe, wor
       throw new ProbeError('IDENTITY_MISMATCH')
     }
     await signOut.waitFor(visible)
+    // The shell renders before the paginated project read settles. Wait for
+    // the sidebar result (including an empty account) before any navigation.
+    const workspace = page.locator('.workspace')
+    await workspace.locator('aside .branch, aside > p, .feedback [role="alert"]').first().waitFor(visible)
+    if (await workspace.locator('.feedback [role="alert"]').isVisible()) {
+      throw new ProbeError('PROJECTS_LOAD_FAILED')
+    }
   }
 
   await action('login', 'LOGIN_FAILED', async () => {

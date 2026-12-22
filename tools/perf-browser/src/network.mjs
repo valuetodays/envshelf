@@ -5,6 +5,28 @@ export const NETWORK_GROUPS = ['auth', 'projects', 'environments', 'variables', 
 export const NETWORK_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER']
 export const NETWORK_OUTCOMES = ['1xx', '2xx', '3xx', '4xx', '5xx', 'unknown', 'failed']
 
+export const FAILURE_KINDS = ['aborted', 'timeout', 'dns', 'connection', 'tls', 'other']
+
+function failureKind(request) {
+  const code = request.failure()?.errorText
+  if (code === 'net::ERR_ABORTED') {
+    return 'aborted'
+  }
+  if (code === 'net::ERR_TIMED_OUT' || code === 'net::ERR_CONNECTION_TIMED_OUT') {
+    return 'timeout'
+  }
+  if (code === 'net::ERR_NAME_NOT_RESOLVED' || code?.startsWith('net::ERR_DNS_')) {
+    return 'dns'
+  }
+  if (code?.startsWith('net::ERR_CONNECTION_') || code === 'net::ERR_INTERNET_DISCONNECTED') {
+    return 'connection'
+  }
+  if (code?.startsWith('net::ERR_CERT_') || code?.startsWith('net::ERR_SSL_')) {
+    return 'tls'
+  }
+  return 'other'
+}
+
 export function classifyRequest(raw, method, origin) {
   let url
   try {
@@ -59,6 +81,9 @@ export function observeNetwork(context, origin, { now = () => performance.now(),
     }
     pending.delete(request)
     const { started, ...record } = entry
+    if (failed) {
+      record.failureKind = failureKind(request)
+    }
     records.push({ ...record, outcome: failed ? 'failed' : record.outcome,
       endedAt: utc(), elapsedMs: Math.max(0, Math.round(now() - started)) })
   }

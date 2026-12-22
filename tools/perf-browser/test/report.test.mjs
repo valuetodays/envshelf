@@ -189,7 +189,10 @@ test('network timing evidence is separate, bounded and redacted', async () => {
     const records = [
       { group: 'auth', method: 'POST', outcome: '2xx', elapsedMs: 25, startedAt: at, endedAt: at, url: 'private-secret' },
       { group: 'auth', method: 'GET', outcome: '4xx', elapsedMs: 40, startedAt: at, endedAt: at },
+      { group: 'projects', method: 'GET', outcome: 'failed', failureKind: 'aborted', elapsedMs: 300, startedAt: at, endedAt: at },
+      { group: 'projects', method: 'GET', outcome: 'failed', elapsedMs: 30, startedAt: at, endedAt: at },
     ]
+    emit({ event: 'NETWORK', records: [{ ...records[2], failureKind: 'private-secret' }], dropped: 0, unfinished: 0 })
     emit({ event: 'NETWORK', records, dropped: 1, unfinished: 0 })
     emit({ event: 'NETWORK', records, dropped: 0, unfinished: 0 })
     emit({ event: 'END', status: 'PASS' })
@@ -199,7 +202,12 @@ test('network timing evidence is separate, bounded and redacted', async () => {
     const report = await collector.finish(result, dir, randomUUID())
     assert.equal(report.status, 'PASS')
     assert.equal(report.network.status, 'PARTIAL')
-    assert.equal(report.network.rejected, 1)
+    assert.equal(report.network.rejected, 2)
+    assert.equal(report.network.failureKinds.aborted, 1)
+    assert.equal(report.network.failureKinds.other, 1)
+    assert.equal(report.network.byOperation['GET projects'].outcomes.failed, 2)
+    assert.equal(report.network.byOperation['GET projects'].failureKinds.aborted, 1)
+    assert.equal(report.network.records[2].failureKind, 'aborted')
     assert.equal(report.network.dropped, 1)
     assert.equal(report.network.byOperation['POST auth'].latencyMs.p95, 25)
     assert.equal(report.network.byOperation['GET auth'].outcomes['4xx'], 1)

@@ -17,3 +17,22 @@ Active CPU peak 4.51% of one logical core, final 0.021%. RSS 18.23 MiB initially
 All 160 create and 160 delete comparison-entry actions each included one project list, one environment list and one variable list read. All 160 environment switches had the same three reads. Each of 20 create-token actions (including entering Settings) included two project and ten environment reads. Each of 20 detail actions included one project and five environment reads. Attribution uses request start within a matching cycle/action window and code review. IDs and URLs were not recorded.
 
 The initial 1080-call saving estimate assumed both parent reads could be removed. Only the environment list supplies revision and current counts. Retaining it and removing 320 + 160 project reads plus 20 redundant six-request token preloads gives 600 candidate savings (17.4% of this fixed workload). Recheck normalized counts per cycle with the same dataset and plan. No measured speedup claimed.
+
+## F06 comparison and repeat, 2026-12-22 UTC
+
+After [PR #60](https://github.com/valuetodays/envshelf/pull/60) and [main CI](https://github.com/valuetodays/envshelf/actions/runs/50923174185), the owner supplied two further runs. The baseline used a different driver VM. Both repeats used the same second VM. Plans matched except for workload IDs. Compare counts per cycle across VMs. Timing differences cannot be attributed solely to frontend changes.
+
+| Measurement | Dec 21 baseline | Dec 22 01:24 | Dec 22 02:02 |
+|---|---:|---:|---:|
+| Completed cycles | 20 | 22 | 22 |
+| API requests per cycle | 172 | 142 | 142 |
+| GET projects per cycle | 42 | 17 | 17 |
+| GET environments per cycle | 50 | 46 | 46 |
+| GET variables per cycle | 28 | 27 | 27 |
+| Failed GET projects | 0 | 2 | 4 |
+| Active CPU, % of one core | 2.99 | 2.94 | 2.79 |
+| Active mean RSS, MiB | 21.01 | 20.72 | 20.96 |
+
+Both repeats passed 1122/1122 actions with 22 complete cleanups, 3124 API requests and no 5xx. The observed reduction was 30/172 (17.44%). Across both repeats the six failed project reads started during login and ended 39–51 ms after session reload began. The next project read succeeded each time. Navigation cancellation is plausible but the original evidence has no failure reason. Login POST means were 988 and 1019 ms. Token activity action means were 2223 and 2131 ms, including UI and driver work. Individual activity GETs averaged about 52 ms in both. Keep timing as observations only.
+
+Repeat the same plan on the second VM after the driver change. Check failed project GET counts, failure kinds, action outcomes and cleanup. Login and session reload now include project readiness, so their timing boundaries change. No resource acceptance or server diagnosis implied.

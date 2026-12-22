@@ -72,6 +72,7 @@ test('network observer classifies only target API requests, bounds and redacts r
   context.emit('response', { request: () => secret, status: () => 200 })
   context.emit('requestfinished', secret)
   const aborted = req(config.origin + '/api/v1/tokens/99')
+  aborted.failure = () => ({ errorText: 'net::ERR_ABORTED' })
   context.emit('request', aborted)
   context.emit('requestfailed', aborted)
   context.emit('request', req('https://other.example.com/api/v1/auth/me'))
@@ -85,8 +86,30 @@ test('network observer classifies only target API requests, bounds and redacts r
   assert.equal(evidence.records[0].elapsedMs, 50)
   assert.equal(evidence.records[0].outcome, '2xx')
   assert.equal(evidence.records[1].outcome, 'failed')
+  assert.equal(evidence.records[1].failureKind, 'aborted')
   assert.equal(evidence.unfinished, NETWORK_LIMIT - 2)
   assert.equal(evidence.dropped, 2)
   assert.equal(context.listenerCount('request'), 0)
   assert.doesNotMatch(JSON.stringify(evidence), /secret|example.com|\/api\/|72|99/)
+})
+
+test('network failure kinds are finite and distinct from HTTP responses', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { observeNetwork } = await import('../src/network.mjs')
+  const context = new EventEmitter()
+  const finish = observeNetwork(context, config.origin)
+  const request = { url: () => config.origin + '/api/v1/folders', method: () => 'GET' }
+  for (const errorText of ['net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_CONNECTION_RESET',
+    'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_CERT_INVALID', 'private-secret', null]) {
+    const item = { ...request, failure: () => errorText ? { errorText } : null }
+    context.emit('request', item)
+    context.emit('requestfailed', item)
+  }
+  context.emit('request', request)
+  context.emit('response', { request: () => request, status: () => 503 })
+  context.emit('requestfinished', request)
+  const { records } = finish()
+  assert.deepEqual(records.map(r => r.failureKind), ['timeout', 'connection', 'dns', 'tls', 'other', 'other', undefined])
+  assert.equal(records.at(-1).outcome, '5xx')
+  assert.doesNotMatch(JSON.stringify(records), /private-secret|net::/)
 })
