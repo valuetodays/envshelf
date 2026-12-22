@@ -492,3 +492,14 @@ An exclusive private `info.json` in the run directory contains the workload ID, 
 `COMPLETE` indicates a validated version and commit; `PARTIAL` indicates the service reports an unknown commit; `UNAVAILABLE` identifies an older deployment, access denial, redirect, timeout, non-JSON/invalid data or request failure via fixed reason codes; `SKIPPED` indicates cancellation. These statuses do not change workload PASS/FAIL or Prometheus evidence status. A missing snapshot cannot establish the target version. A snapshot identifies the process before warmup only; it does not prove the process or image remained unchanged throughout the run.
 
 No new environment variables or package dependencies are required. The existing target URL is reused; if the reverse proxy blocks /info, permit access only from the trusted monitoring/driver network if needed, rather than exposing it publicly. The disposable fixture scheduler does not perform this deployment preflight. Simple probe/session modes remain unchanged and do not create workload reports.
+
+### Linux host execution timing
+
+Use the host wrapper to reuse the existing local driver image, mount the current source read-only, and capture the complete Docker Compose command duration, including container startup/exit and optional monitoring collection. From an existing checkout:
+
+```bash
+cd tools/perf-browser
+PERF_PLAN_FILE=concurrent.example.json bash run-docker.sh
+```
+
+The wrapper defaults to the concurrent plan and current UID/GID, generating a unique UTC run ID (including the host shell PID) unless PERF_RUN_ID is explicitly supplied. It requires the already-built envshelf-perf:local image and does not run a build. It uses the existing .env.perf settings. An existing run ID is rejected, not overwritten. It prints the report path, start/end UTC instants, elapsed seconds and original Docker exit code. After a returned command (success or failure), the private execution.json in the run directory records schemaVersion, runId, startedAt, endedAt, elapsedSeconds (Bash elapsed time in seconds, millisecond precision; null if unavailable) and exitCode. If the container fails before creating its run directory, a sibling <runId>.execution.json records the failure. Abrupt termination of the host wrapper may prevent the final record. This is host command time, separate from workload phases and browser timings in report.json. Archive all files in the run directory together; no service changes or image rebuild are needed for this wrapper.
