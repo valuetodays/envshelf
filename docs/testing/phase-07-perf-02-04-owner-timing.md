@@ -36,3 +36,9 @@ After [PR #60](https://github.com/valuetodays/envshelf/pull/60) and [main CI](ht
 Both repeats passed 1122/1122 actions with 22 complete cleanups, 3124 API requests and no 5xx. The observed reduction was 30/172 (17.44%). Across both repeats the six failed project reads started during login and ended 39–51 ms after session reload began. The next project read succeeded each time. Navigation cancellation is plausible but the original evidence has no failure reason. Login POST means were 988 and 1019 ms. Token activity action means were 2223 and 2131 ms, including UI and driver work. Individual activity GETs averaged about 52 ms in both. Keep timing as observations only.
 
 Repeat the same plan on the second VM after the driver change. Check failed project GET counts, failure kinds, action outcomes and cleanup. Login and session reload now include project readiness, so their timing boundaries change. No resource acceptance or server diagnosis implied.
+
+## Driver verification, 2026-12-22 02:35 UTC
+
+[PR #62](https://github.com/valuetodays/envshelf/pull/62) merged and [main CI](https://github.com/valuetodays/envshelf/actions/runs/50954568461) passed. The owner repeated the same plan on the second VM with the new failure categories present. PASS in 678.881 s, 22/22 cycles, 1122/1122 actions, 22 complete cleanups. Network and metrics evidence complete. All 374 project GETs returned 2xx. The first project read finished 260–753 ms before session reload in every cycle. No browser failures or 5xx across 3124 requests (142 per cycle), with 3080 successful responses and 44 expected signed-out auth reads in the 4xx class. Active mean CPU was 2.79% of one core, active mean RSS 20.76 MiB and final RSS 18.58 MiB.
+
+This verifies the driver wait in the observed run. The earlier failures remain consistent with navigation cancellation but lack direct reason codes. No application fix or resource gate closure is inferred.

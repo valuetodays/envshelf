@@ -199,7 +199,14 @@ function selectEnvironment(target: Collection) {
   return load(target.folderId, target.id, false, 'project')
 }
 
-function load(folderId = 0, collectionId = 0, saved = false, scope: 'all' | 'project' = 'all'): Promise<void> {
+function selectProject(folderId: number) {
+  if (activeFolder.value?.id === folderId && collections.value.length) {
+    return selectEnvironment(collections.value[0])
+  }
+  return load(folderId, 'first')
+}
+
+function load(folderId = 0, collectionId: number | 'first' = 0, saved = false, scope: 'all' | 'project' = 'all'): Promise<void> {
   const reuseProject = scope === 'project' && activeFolder.value?.id === folderId
   close()
   comparing.value = false
@@ -221,9 +228,9 @@ function load(folderId = 0, collectionId = 0, saved = false, scope: 'all' | 'pro
     let variables: Variable[] = []
     try {
       if (folder) {
-        list = await pages<Collection>('folders/' + folder.id + '/collections', current)
+        list = sortEnvironments(await pages<Collection>('folders/' + folder.id + '/collections', current))
       }
-      collection = list.find(c => c.id === collectionId && c.folderId === folderId)
+      collection = list.find(c => c.folderId === folderId && (collectionId === 'first' || c.id === collectionId))
       if (reuseProject && current() && !collection) {
         return load(folderId, 0)
       }
@@ -231,7 +238,7 @@ function load(folderId = 0, collectionId = 0, saved = false, scope: 'all' | 'pro
         variables = await request<Variable[]>('collections/' + collection.id + '/variables')
       }
     } catch (problem) {
-      if (reuseProject && current() && problem instanceof Error && problem.message === 'not_found') {
+      if ((reuseProject || collectionId === 'first') && current() && problem instanceof Error && problem.message === 'not_found') {
         // A concurrent removal can invalidate either read. Reconcile once,
         // without selecting a replacement or repeating the original mutation.
         return load(folderId, 0)
@@ -245,7 +252,7 @@ function load(folderId = 0, collectionId = 0, saved = false, scope: 'all' | 'pro
       }
       folders.value = loadedFolders
       activeFolder.value = folder
-      collections.value = sortEnvironments(list)
+      collections.value = list
       activeCollection.value = collection
       remember(folder, collection)
       rows.value = variables
@@ -497,7 +504,7 @@ function revealAll() {
       <p v-else-if="!visibleFolders.length && !pending">{{ t('ws.noProjects') }}</p>
       <div v-for="f in visibleFolders" :key="f.id">
         <div class="tree-row" :class="{ selected: activeFolder?.id === f.id }">
-          <button class="branch" :aria-current="activeFolder?.id === f.id" @click="activeFolder?.id !== f.id && load(f.id)">
+          <button class="branch" :aria-current="activeFolder?.id === f.id" @click="selectProject(f.id)">
             <FolderIcon /><span :title="f.name">{{ f.name }}</span>
           </button>
           <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
