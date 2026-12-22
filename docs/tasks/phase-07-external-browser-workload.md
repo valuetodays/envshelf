@@ -180,3 +180,20 @@ Owner requested recording the target service's GET /info at the beginning of eac
 ### Host execution timing, owner authorization 2026-12-22
 
 Owner approved adding the outer Linux Docker command start/end UTC timestamps, total elapsed seconds and exit status to performance evidence. Add a standalone host wrapper under tools/perf-browser, using the existing driver image and current read-only source mount. Preserve the original Docker result and stderr; record execution.json without overwriting a previous run. Record a sibling file if Docker fails before the report directory exists; abrupt termination can prevent recording. Keep report.json workload timing separate. No dependency, runtime service, Dockerfile, package, tag, live workload or resource gate changes. Local shell syntax and 62 Node tests passed, including a simulated Docker success/failure, evidence and no overwrite. Actual Docker wrapper execution and scoped hosted CI remain pending.
+
+
+### PERF-03 capacity and sustained observation plan, owner authorization 2026-12-22
+
+The owner approved recording the matched F05 run, confirming host execution timing CI, and implementing PERF-03.01 only. Baseline `v-trial-20261222-03`; see [owner observation](../testing/phase-07-perf-02-04-owner-timing.md#f05-matched-plan-repeat-and-runtime-metadata-2026-12-22-0928-utc). PR #67 [CI](https://github.com/valuetodays/envshelf/actions/runs/51023269646) passed, merged at `4f3d5d937e647abf966261221b199000530e0609`, independently confirmed actual main. Post-merge CI [51026897413](https://github.com/valuetodays/envshelf/actions/runs/51026897413) must succeed before merging this increment.
+
+- PERF-03.01: sequential 1/2/5/10-worker Docker workload orchestration on the dedicated test target. Identical comparison/token scenario, seed/pacing and 60/300/300 s phases, existing 240-cycle budget split per worker, existing exact ownership and fail-closed runner. Reuse local image and current source; no build or host Node requirement. Distinct per-stage run IDs, private batch manifest with actual command status and UTC times, stop at first nonzero exit; no retries or overlapping matrix stages. Retain all per-stage evidence and partial batch state; no mutation beyond the existing explicitly confirmed workload. Exclusivity is local to matrix wrappers; do not run other workloads simultaneously. Ten is a driver configuration ceiling, not proven service capacity. CI uses synthetic orchestration tests and existing short fixtures, not actual 45-minute or ten-browser deployment loads.
+- PERF-03.02 (deferred): aggregate cross-stage normalized throughput, success, timings and resource evidence, validate target identity and comparable conditions; distinguish absent metrics.
+- PERF-03.03 (deferred): 30/60/120 minute stability design with safe bounded admissions; current single-run duration and cycle limits remain unchanged.
+- PERF-03.04 (deferred): larger synthetic datasets and pagination.
+- PERF-03.05 (deferred): SQLite and activity retention growth observation.
+- PERF-03.06 (deferred): evidence-led targeted profiling.
+- PERF-03.07 (deferred): justified optimization and matched regression.
+
+No owner-target execution by the assistant, service changes, image/tag, dependency, bounds increase, or resource gate closure. Later increments require separate owner approval.
+
+Candidate validation: shell and JS syntax passed, 64 local Node tests passed including matched plans, mock sequential Docker execution with real host timing wrapper, stale environment override, failure propagation and existing-ID/lock refusal. Hosted scoped CI and owner deployment matrix remain pending.

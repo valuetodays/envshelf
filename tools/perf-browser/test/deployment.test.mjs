@@ -258,3 +258,105 @@ test('Linux Docker wrapper records complete host execution and preserves failure
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+
+test('matrix stages preserve the matched scenario, timing and aggregate cycle budget', async () => {
+  const { workloadPlan } = await import('../src/workload.mjs')
+  const paths = ['matrix-1.example.json', 'concurrent.example.json', 'matrix-5.example.json', 'matrix-10.example.json']
+  const plans = await Promise.all(paths.map(async path => workloadPlan(JSON.parse(
+    await readFile(new URL('../' + path, import.meta.url), 'utf8')))))
+  assert.deepEqual(plans.map(p => p.concurrency), [1, 2, 5, 10])
+  for (const p of plans) {
+    assert.equal(p.concurrency * p.maxCyclesPerWorker, 240)
+    assert.equal(p.execution, 'duration')
+    assert.equal(p.warmupMs, 60000)
+    assert.equal(p.durationMs, 300000)
+    assert.equal(p.cooldownMs, 300000)
+    assert.deepEqual(p.scenario, { seed: 42, paceMs: 250,
+      counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 1 } })
+  }
+})
+
+test('Linux matrix runs sequential stages, retains host evidence and stops on failure',
+  { skip: process.platform !== 'linux' }, async () => {
+  const { mkdir, copyFile, chmod } = await import('node:fs/promises')
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-matrix-'))
+  try {
+    const tool = join(dir, 'tools', 'perf-browser')
+    const bin = join(dir, 'bin')
+    const reports = join(dir, 'local-reports', 'perf-browser')
+    await mkdir(join(tool, 'src'), { recursive: true })
+    await mkdir(bin)
+    for (const name of ['run-matrix.sh', 'run-docker.sh', 'concurrent.example.json',
+      'matrix-1.example.json', 'matrix-5.example.json', 'matrix-10.example.json']) {
+      await copyFile(fileURLToPath(new URL('../' + name, import.meta.url)), join(tool, name))
+    }
+    const docker = join(bin, 'docker')
+    await writeFile(docker, [
+      '#!/usr/bin/env bash',
+      'set -eu',
+      'if [[ "$1" == image ]]; then',
+      '  exit 0',
+      'fi',
+      '[[ "$*" == "compose run --rm -v $PWD/src:/opt/envshelf-perf/src:ro envshelf-perf" ]]',
+      '[[ -f "$PERF_PLAN_FILE" ]]',
+      'root=../../local-reports/perf-browser',
+      'mkdir "$root/mock-active"',
+      'trap \'rmdir "$root/mock-active"\' EXIT',
+      'printf "%s %s\\n" "$PERF_RUN_ID" "$PERF_PLAN_FILE" >> "$root/mock-calls"',
+      'if [[ "$PERF_PLAN_FILE" == "${MOCK_FAIL_PLAN:-none}" ]]; then',
+      '  exit 7',
+      'fi',
+      'mkdir "$root/$PERF_RUN_ID"',
+      '',
+    ].join('\n'))
+    await chmod(docker, 0o700)
+    const run = (id, fail = 'none') => spawnSync('bash', [join(tool, 'run-matrix.sh')], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, PERF_MATRIX_ID: id,
+        PERF_RUN_ID: 'stale-run', PERF_PLAN_FILE: 'stale-plan.json', MOCK_FAIL_PLAN: fail },
+    })
+    const readManifest = async id => (await readFile(join(reports, id, 'matrix.jsonl'), 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line))
+    const ok = run('matrix-ok')
+    assert.equal(ok.status, 0, ok.stderr)
+    const events = await readManifest('matrix-ok')
+    assert.deepEqual(events.map(x => x.event), ['MATRIX_START', 'STAGE_START', 'STAGE_END',
+      'STAGE_START', 'STAGE_END', 'STAGE_START', 'STAGE_END', 'STAGE_START', 'STAGE_END', 'MATRIX_END'])
+    assert.deepEqual(events.filter(x => x.event === 'STAGE_START').map(x => x.workers), [1, 2, 5, 10])
+    assert.equal(events.at(-1).status, 'COMPLETE')
+    for (const n of [1, 2, 5, 10]) {
+      const e = JSON.parse(await readFile(join(reports, 'matrix-ok-w' + n, 'execution.json'), 'utf8'))
+      assert.equal(e.exitCode, 0)
+      assert.equal(e.runId, 'matrix-ok-w' + n)
+    }
+    assert.equal(run('matrix-ok').status, 2)
+    assert.deepEqual(await readManifest('matrix-ok'), events)
+    const failed = run('matrix-fail', 'concurrent.example.json')
+    assert.equal(failed.status, 7, failed.stderr)
+    const stopped = await readManifest('matrix-fail')
+    assert.deepEqual(stopped.filter(x => x.event === 'STAGE_START').map(x => x.workers), [1, 2])
+    assert.equal(stopped.at(-1).status, 'STOPPED')
+    assert.equal(stopped.at(-1).completedStages, 1)
+    const fallback = JSON.parse(await readFile(join(reports, 'matrix-fail-w2.execution.json'), 'utf8'))
+    assert.equal(fallback.exitCode, 7)
+    assert.ok(!(await readdir(reports)).includes('matrix-fail-w5'))
+    assert.equal(run('../invalid').status, 2)
+    await mkdir(join(reports, '.matrix-lock'))
+    assert.equal(run('locked').status, 2)
+    await rm(join(reports, '.matrix-lock'), { recursive: true })
+    assert.ok(!(await readdir(reports)).includes('locked'))
+    await mkdir(join(reports, 'collision-w10'))
+    assert.equal(run('collision').status, 2)
+    assert.ok(!(await readdir(reports)).includes('collision-w1'))
+    const calls = (await readFile(join(reports, 'mock-calls'), 'utf8')).trim().split('\n')
+    assert.deepEqual(calls, ['matrix-ok-w1 matrix-1.example.json', 'matrix-ok-w2 concurrent.example.json',
+      'matrix-ok-w5 matrix-5.example.json', 'matrix-ok-w10 matrix-10.example.json',
+      'matrix-fail-w1 matrix-1.example.json', 'matrix-fail-w2 concurrent.example.json'])
+    assert.ok(!(await readdir(reports)).some(name => name.startsWith('.')))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

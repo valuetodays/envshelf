@@ -63,3 +63,27 @@ This verifies the driver wait in the observed run. The earlier failures remain c
 GET projects 128, environments 344, variables 288, tokens 56. All categorized browser failures were zero. The plan differs from the earlier two-worker 51-action comparison; do not infer a before/after improvement from the 167 versus 142 requests per cycle. The driver groups the grant catalog under tokens rather than recording raw routes; this run verifies functional execution without transport failures, but aggregate counts do not separately prove F05 lookup savings. Compare matched plans and data with finer safe request grouping if needed. Exact driver commit was not recorded. No long-term or capacity gate closure.
 
 Owner build feedback: the existing driver image was built on Dec 21, but rebuilding after source/package changes triggered the expensive dependency layer. APT over the upstream mirror was slow; the attempted HTTPS TUNA mirror failed inside the slim image due to missing CA certificates; HTTP TUNA returned 403. Record as a separate driver build reproducibility follow-up. Do not bypass TLS or Debian signature checks. No driver Dockerfile change here.
+
+
+## F05 matched-plan repeat and runtime metadata, 2026-12-22 09:28 UTC
+
+Owner archive `run-20261222T092833Z.zip` (workload ID `fd228a51-1e9f-4df3-8dc0-33c5eb2d74db`), UTC 09:28:41.252–09:39:58.983, 677.732 s workload time (not outer Docker time). Two workers, seed 42, 250 ms pace, comparison and token activity only, 60 s warmup, 300 s admission plus drain (317.602 s), 300 s cooldown. PASS at duration limit: 22/22 cycles, 1122/1122 browser actions, all 22 cleanups COMPLETE. Network and monitoring evidence COMPLETE. Runtime snapshot COMPLETE, equal in info.json and report.json: `v-trial-20261222-03`, commit `70c07a3303eca424b6276e1176222f8754b99621`, Go 1.26.12, linux/amd64, started at 09:25:55.344 UTC; uptime 165.902 s at capture. No outer execution.json in this archive. The owner approved recording this observation and using this Trial as the next baseline.
+
+| Measurement per completed cycle | Dec 21 baseline | F01–F03 driver repeat | F05 matched repeat |
+| --- | ---: | ---: | ---: |
+| API requests | 172 | 142 | 130 |
+| GET projects | 42 | 17 | 15 |
+| GET environments | 50 | 46 | 34 |
+| GET variables | 28 | 27 | 27 |
+
+Observed request count reduction: 12/142 (8.45%) since the prior matched repeat; 42/172 (24.42%) since the initial baseline. The initial driver VM differs; these are normalized workload counts, not causal timing or controlled server comparisons. 2860 requests, 2816 2xx, 44 GET auth 4xx (two per cycle, consistent with signed-out checks), no 5xx or transport failures, 330/330 successful project reads, zero rejected/dropped records. The broad request classes do not identify individual grant catalog URLs.
+
+| Timing layer | Mean (ms) | P95 (ms) | P99 (ms) |
+| --- | ---: | ---: | ---: |
+| Browser actions | 294.02 | 851 | 2165 |
+| Successful browser API requests | 49.96 | 65 | 199 |
+| HTTP handler (active window estimates) | 4.73 | ~9 | not measured |
+
+Active CPU mean 2.92% of one logical core, sampled peak 4.49%, final 0.019%. RSS warmup 14.75 MiB, active mean 19.13 MiB, sampled peak 20.94 MiB, final 17.26 MiB. Heap active peak 3.00 MiB (cooldown peak 3.08 MiB), final 0.60 MiB; goroutines 8→10→8; GC count +29 and cumulative pause +6.07 ms. SQLite 556→620 KiB, WAL sampled zero. All 23 aligned samples present for each metric; up=1 at every evaluation and uptime increased. Thirty-second evaluations and 180-second trailing CPU/HTTP windows may miss transients or cross phases. No observed large login memory spike, no established leak or capacity conclusion. Database growth is observational, not attributed to a particular table.
+
+Mean action timings: login 1374 ms, logout 870 ms, token activity 2151 ms. The 22 login POST requests averaged 1168 ms (max 3026 ms); logout POST averaged 64.68 ms. Individual activity GETs averaged 53.35 ms. UI and driver waits are included in action timings; the handler aggregates all traffic and is not the same request population. Do not infer a backend bottleneck by subtraction or lower authentication cost from this evidence. No formal resource gate closure.
