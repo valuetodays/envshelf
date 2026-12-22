@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 
 export async function accessTokens(page, lan, loginOwner) {
   const nav = page.getByRole('button', { name: 'Settings', exact: true })
-  let resourceReads = 0
+  const resourceReads = []
   const observeResources = req => {
-    if (req.method() === 'GET' && /^\/api\/v1\/folders(?:\/\d+\/collections)?$/.test(new URL(req.url()).pathname)) {
-      resourceReads++
+    const path = new URL(req.url()).pathname
+    if (req.method() === 'GET' && (path === '/api/v1/tokens/grant-resources' || /^\/api\/v1\/folders(?:\/\d+\/collections)?$/.test(path))) {
+      resourceReads.push(path)
     }
   }
   await nav.click()
@@ -73,7 +74,7 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.getByRole('heading', { name: 'Access Tokens', exact: true }).waitFor()
 
   await page.locator('.token-management[aria-busy=false]').waitFor()
-  assert.equal(resourceReads, 0, 'Listing tokens should not preload grants')
+  assert.equal(resourceReads.length, 0, 'Listing tokens should not preload grants')
   const collections = await page.evaluate(async () => {
     const folderResponse = await fetch('/api/v1/folders', {
       method: 'POST',
@@ -105,10 +106,20 @@ export async function accessTokens(page, lan, loginOwner) {
   assert.ok(Number.isSafeInteger(collection.id) && collection.id > 0)
   assert.ok(Number.isSafeInteger(secondCollection.id) && secondCollection.id > collection.id)
 
+  const assertGrantRead = () => assert.deepEqual(resourceReads.splice(0), ['/api/v1/tokens/grant-resources'])
+  // A mismatched parent must not open an editor with invalid grant choices.
+  await page.route('**/api/v1/tokens/grant-resources', route => route.fulfill({
+    json: [{ folder: { id: 1, name: 'A' }, collections: [{ id: 1, folderId: 2, name: 'dev' }] }],
+  }), { times: 1 })
+  await section.getByRole('button', { name: 'Create token', exact: true }).click()
+  await section.locator(':scope > [role=alert]').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assertGrantRead()
+
   await section.getByRole('button', { name: 'Create token', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token')
-  assert.ok(resourceReads >= 2)
+  assertGrantRead()
   page.off('request', observeResources)
   assert.equal(await dialog.getByRole('checkbox', { name: 'Enable token IP whitelist' }).isChecked(), false)
   const expirySelect = dialog.getByLabel('Expiration', { exact: true })
@@ -149,6 +160,7 @@ export async function accessTokens(page, lan, loginOwner) {
 
   await section.locator('.token-toolbar select').selectOption('active')
   const row = section.locator('.tokens-table tbody tr').filter({ hasText: 'browser-token' })
+  page.on('request', observeResources)
   await row.getByRole('button', { name: 'View', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByText('ID', { exact: true }).waitFor()
@@ -156,6 +168,8 @@ export async function accessTokens(page, lan, loginOwner) {
   await dialog.getByRole('list').getByText('Token E2E / browser-collection', { exact: true }).waitFor()
   await dialog.getByRole('list').getByText('Token E2E / browser-collection-2', { exact: true }).waitFor()
   assert.ok(!(await dialog.textContent()).includes(secret))
+  assertGrantRead()
+  page.off('request', observeResources)
   const command = await dialog.locator('pre').first().textContent()
   assert.ok(command.includes('$ENV_TOKEN'))
   assert.ok(command.includes('/api/v1/collections/' + collection.id + '/export'))
@@ -194,9 +208,12 @@ export async function accessTokens(page, lan, loginOwner) {
   assert.deepEqual(beforeEdit.ipWhitelist, { enabled: false, entries: [] })
   assert.deepEqual(beforeEdit.collectionIds, [collection.id, secondCollection.id])
 
+  page.on('request', observeResources)
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Token name').fill('browser-token-renamed')
+  assertGrantRead()
+  page.off('request', observeResources)
   await dialog.getByLabel('Expiration', { exact: true }).selectOption('30')
   await dialog.getByRole('checkbox', { name: 'browser-collection-2', exact: true }).uncheck()
   await dialog.getByRole('checkbox', { name: 'Enable token IP whitelist' }).check()
@@ -359,11 +376,11 @@ export async function accessTokens(page, lan, loginOwner) {
   await section.locator('.token-pagination').getByText('Page 1', { exact: true }).waitFor()
   await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).waitFor()
   await assertSettingsTable(section.locator('.tokens-table'), ['Name', 'Status', 'Environments', 'Revision', 'Expires (UTC)', 'IP Whitelist', 'Actions'], page, 2)
-  resourceReads = 0
+  resourceReads.length = 0
   page.on('request', observeResources)
   await section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-000' }).getByRole('button', { name: 'View' }).click()
   await page.getByTestId('token-detail-dialog').waitFor()
-  assert.equal(resourceReads, 0, 'Zero-grant detail needs no resource names')
+  assert.equal(resourceReads.length, 0, 'Zero-grant detail needs no resource names')
   page.off('request', observeResources)
   await page.getByTestId('token-detail-dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
   const datedRow = section.locator('.tokens-table tbody tr').filter({ hasText: 'pagination-001-long-name' })

@@ -294,6 +294,57 @@ func writeAudit(tx *sql.Tx, actor auth.User, now int64, source netip.Addr, actio
 	}).Write(tx)
 }
 
+type GrantFolder struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type GrantCollection struct {
+	ID       int64  `json:"id"`
+	FolderID int64  `json:"folderId"`
+	Name     string `json:"name"`
+}
+
+type GrantGroup struct {
+	Folder      GrantFolder       `json:"folder"`
+	Collections []GrantCollection `json:"collections"`
+}
+
+// GrantResources reads names in one authorized snapshot, including empty
+// folders. It neither reads variable data nor changes grant validation.
+func (s *Service) GrantResources(ctx context.Context, session string) ([]GrantGroup, error) {
+	groups := make([]GrantGroup, 0)
+	err := s.auth.AuthorizedContext(ctx, session, func(tx *sql.Tx, _ auth.User, _ int64) error {
+		rows, err := tx.QueryContext(ctx, `SELECT f.id, f.name, c.id, c.name
+			FROM folders f LEFT JOIN collections c ON c.folder_id = f.id
+			ORDER BY f.name, f.id, c.name, c.id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var folder GrantFolder
+			var id sql.NullInt64
+			var name sql.NullString
+			if err := rows.Scan(&folder.ID, &folder.Name, &id, &name); err != nil {
+				return err
+			}
+			if len(groups) == 0 || groups[len(groups)-1].Folder.ID != folder.ID {
+				groups = append(groups, GrantGroup{Folder: folder, Collections: []GrantCollection{}})
+			}
+			if id.Valid {
+				group := &groups[len(groups)-1]
+				group.Collections = append(group.Collections, GrantCollection{ID: id.Int64, FolderID: folder.ID, Name: name.String})
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
 func (s *Service) List(ctx context.Context, session string, query Query) ([]Metadata, error) {
 	if query.Limit < 1 || query.Limit > 200 || query.Offset < 0 {
 		return nil, ErrInvalid

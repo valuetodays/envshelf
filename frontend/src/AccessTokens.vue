@@ -138,17 +138,25 @@ async function refresh(nextOffset = offset.value) {
 
 let resourcesPromise: Promise<boolean> | undefined
 
-async function fetchPages<T>(path: string): Promise<T[]> {
-  const result: T[] = []
-  let nextOffset = 0
-  while (true) {
-    const page = await request<T[]>(path + '?limit=200&offset=' + nextOffset)
-    result.push(...page)
-    if (page.length < 200) {
-      return result
-    }
-    nextOffset += 200
+function validateResources(groups: Group[]) {
+  const folders = new Set<number>()
+  const collections = new Set<number>()
+  if (!Array.isArray(groups)) {
+    throw new Error('internal_error')
   }
+  for (const { folder, collections: items } of groups) {
+    if (!safePositive(folder.id) || folders.has(folder.id) || typeof folder.name !== 'string' || !Array.isArray(items)) {
+      throw new Error('internal_error')
+    }
+    folders.add(folder.id)
+    for (const item of items) {
+      if (!safePositive(item.id) || collections.has(item.id) || item.folderId !== folder.id || typeof item.name !== 'string') {
+        throw new Error('internal_error')
+      }
+      collections.add(item.id)
+    }
+  }
+  return groups
 }
 
 // Only grant dialogs need project names. Share an in-flight load, but
@@ -162,21 +170,7 @@ function loadResources(): Promise<boolean> {
   error.value = ''
   const work = (async () => {
     try {
-      const folders = await fetchPages<Folder>('folders')
-      for (const folder of folders) {
-        if (!safePositive(folder.id)) {
-          throw new Error('unsafe_integer')
-        }
-      }
-      const next = await Promise.all(folders.map(async folder => {
-        const collections = await fetchPages<Collection>('folders/' + folder.id + '/collections')
-        for (const collection of collections) {
-          if (!safePositive(collection.id) || collection.folderId !== folder.id) {
-            throw new Error('unsafe_integer')
-          }
-        }
-        return { folder, collections }
-      }))
+      const next = validateResources(await request<Group[]>('tokens/grant-resources'))
       if (sequence === resourceSequence.value) {
         groups.value = next
         return true
