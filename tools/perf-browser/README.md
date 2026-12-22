@@ -503,3 +503,42 @@ PERF_PLAN_FILE=concurrent.example.json bash run-docker.sh
 ```
 
 The wrapper defaults to the concurrent plan and current UID/GID, generating a unique UTC run ID (including the host shell PID) unless PERF_RUN_ID is explicitly supplied. It requires the already-built envshelf-perf:local image and does not run a build. It uses the existing .env.perf settings. An existing run ID is rejected, not overwritten. It prints the report path, start/end UTC instants, elapsed seconds and original Docker exit code. After a returned command (success or failure), the private execution.json in the run directory records schemaVersion, runId, startedAt, endedAt, elapsedSeconds (Bash elapsed time in seconds, millisecond precision; null if unavailable) and exitCode. If the container fails before creating its run directory, a sibling <runId>.execution.json records the failure. Abrupt termination of the host wrapper may prevent the final record. This is host command time, separate from workload phases and browser timings in report.json. Archive all files in the run directory together; no service changes or image rebuild are needed for this wrapper.
+
+
+## Sequential concurrency matrix (PERF-03.01)
+
+On a dedicated test instance, with the existing private `.env.perf` target,
+credentials, explicit target confirmation and Grafana/Prometheus settings,
+run from the existing checkout on the Linux driver host:
+
+```sh
+bash run-matrix.sh
+```
+
+This runs 1, 2, 5, then 10 independent browser workers sequentially using
+the same 51-action comparison/token scenario as `concurrent.example.json`,
+250 ms pacing, 60 s warmup, 300 s admission and 300 s recovery plus drain.
+The per-worker limits are 240, 120, 48 and 24 respectively (240 aggregate
+per stage). A safety limit, failed cycle, incomplete enabled monitoring,
+or other nonzero runner result stops the matrix immediately; no retry.
+Allow roughly 45–50 minutes if all stages complete. Monitor the driver host
+as well as EnvShelf; ten workers may exhaust driver CPU/memory/shared memory
+or encounter service rate limits. Do not relax protections to force success.
+
+No build, host Node or new credentials needed. The wrapper overrides
+`PERF_PLAN_FILE` and `PERF_RUN_ID` for each stage. Optionally choose a fresh
+`PERF_MATRIX_ID` (safe ASCII identifier, at most 76 characters). It prints
+the batch path; private `matrix.jsonl` records start/end UTC instants, stage
+IDs, plan names, worker counts and actual exit codes. Each stage has its
+own sibling run directory `<matrixId>-w1`, `-w2`, `-w5`, `-w10`,
+including existing plan, runtime info, workload and monitoring evidence
+when configured, and host execution records. Preserve the batch directory,
+all stage directories and any sibling failure execution records together.
+Existing IDs are rejected. A local matrix lock prevents concurrent matrix
+wrappers; do not run other harnesses simultaneously. If abruptly stopped,
+inspect container/cleanup state and the manifest before manually removing
+a stale lock. No automatic resume, deletion or recovery. A COMPLETE
+manifest means the four runner commands returned zero, not a capacity or
+resource acceptance result; optional monitoring/info may be unavailable.
+Confirm consistent service identity and plan/metric coverage before comparing
+stages. PERF-03.02 will add a cross-stage comparison report.
