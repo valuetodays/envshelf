@@ -32,6 +32,30 @@ func createTestToken(c client, cookie *http.Cookie, name string, expiry string, 
 	return result
 }
 
+func TestTokenGrantResources(t *testing.T) {
+	const path = "tokens/grant-resources"
+	c := api(t, lan)
+	session := c.login(loginBody, nil)
+	c.call("GET", path, "", nil, 401)
+	c.call("GET", path+"?limit=1", "", session, 400)
+	if got := c.call("GET", path, "", session, 200).Body.String(); strings.TrimSpace(got) != "[]" {
+		t.Fatal("expected empty grant catalog")
+	}
+	c.call("POST", "folders", `{"name":"Z"}`, session, 200)
+	c.call("POST", "folders", `{"name":"A"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"test"}`, session, 200)
+	c.call("POST", "folders/1/collections", `{"name":"dev"}`, session, 200)
+	c.call("POST", "collections/1/variables", `{"key":"PRIVATE_KEY","value":"private-value"}`, session, 200)
+	created := createTestToken(c, session, "catalog-test", "null", "[1]")
+	c.call("GET", path, "", nil, 401, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+created.Token)
+	})
+	want := `[{"folder":{"id":2,"name":"A"},"collections":[]},{"folder":{"id":1,"name":"Z"},"collections":[{"id":2,"folderId":1,"name":"dev"},{"id":1,"folderId":1,"name":"test"}]}]`
+	if got := c.call("GET", path, "", session, 200).Body.String(); strings.TrimSpace(got) != want {
+		t.Fatal("unexpected grant order, fields or membership")
+	}
+}
+
 func TestTokenLifecycleAndCascade(t *testing.T) {
 	c := api(t, lan)
 	session := c.login(loginBody, nil)
@@ -237,6 +261,13 @@ func TestTokenCapacityAndPagination(t *testing.T) {
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
+	}
+	var groups []struct {
+		Collections []struct{ ID int64 }
+	}
+	catalog := c.call("GET", "tokens/grant-resources", "", session, 200)
+	if err := json.Unmarshal(catalog.Body.Bytes(), &groups); err != nil || len(groups) != 1 || len(groups[0].Collections) != 1001 || groups[0].Collections[1000].ID != 1001 {
+		t.Fatal("catalog truncated by page or grant limits", err)
 	}
 	ids := make([]int, 1000)
 	for i := range ids {

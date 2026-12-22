@@ -261,6 +261,9 @@ func tokenPage(raw string) (tokens.Query, error) {
 }
 
 func (a *tokenAPI) routes(mux *http.ServeMux, origin string) {
+	mux.HandleFunc("GET /api/v1/tokens/grant-resources", a.wrap(origin, false, func(_ http.ResponseWriter, r *http.Request, session string) (any, error) {
+		return a.service.GrantResources(r.Context(), session)
+	}))
 	mux.HandleFunc("GET /api/v1/tokens", a.wrap(origin, true, func(_ http.ResponseWriter, r *http.Request, session string) (any, error) {
 		query, err := tokenPage(r.URL.RawQuery)
 		if err != nil {

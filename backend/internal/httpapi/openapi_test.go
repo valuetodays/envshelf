@@ -17,6 +17,8 @@ func TestTokenOpenAPIContractMatchesHandlers(t *testing.T) {
 	}
 	text := string(spec)
 	for _, required := range []string{
+		"  /tokens/grant-resources:",
+		"    TokenGrantGroup:",
 		"  /tokens:",
 		"  /tokens/{id}:",
 		"  /tokens/{id}/revoke:",
@@ -36,6 +38,7 @@ func TestTokenOpenAPIContractMatchesHandlers(t *testing.T) {
 		}
 	}
 	for _, route := range []string{
+		"GET /api/v1/tokens/grant-resources",
 		"GET /api/v1/tokens",
 		"POST /api/v1/tokens",
 		"GET /api/v1/tokens/{id}",
@@ -47,7 +50,7 @@ func TestTokenOpenAPIContractMatchesHandlers(t *testing.T) {
 			t.Errorf("handler route missing %q", route)
 		}
 	}
-	start := strings.Index(text, "  /tokens:")
+	start := strings.Index(text, "  /tokens/grant-resources:")
 	end := strings.Index(text, "  /collections/{id}/export:")
 	if start < 0 || end <= start || strings.Contains(text[start:end], "ExportCredential") {
 		t.Fatal("token management must remain cookie-session only")

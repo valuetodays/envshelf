@@ -20,3 +20,11 @@ Local Node 24.24.0 checks passed: npm run typecheck, npm run build, node --check
 ## F06 follow-up, 2026-12-22
 
 [Two owner repeats](../testing/phase-07-perf-02-04-owner-timing.md) measured 142 requests per completed cycle against 172 before F01–F03. Investigate the six interrupted reads first in the external driver. Frontend session changes and F05 remain deferred.
+
+## F05 owner approval, 2026-12-22
+
+Replace the per-project grant lookup with one session-only GET /api/v1/tokens/grant-resources. One ordered LEFT JOIN in the existing authorization transaction returns all projects (including empty ones) and their environments. Only identifiers, names and parent relationships are exposed. The catalog is independent of the 200-row list pages and 1000-grant write limit. Memory and response size still grow with the number of projects and environments.
+
+Keep F03 lazy loading and in-flight sharing. Require one grant lookup per create, granted detail or edit opening and zero for list and zero-grant detail. Reject unsafe or duplicate IDs and mismatched parents before editing. On resource failure keep detail ID fallback for revocation. Revalidate on later openings. No permission, write validation, storage or migration changes.
+
+Verify session and Bearer-only handling, query rejection, exact response shape, ordering, empty results, 1001 choices, browser request counts and invalid catalog recovery. The existing external tool groups the new request under tokens. Compare per-cycle counts on the same deployment before making performance claims.
