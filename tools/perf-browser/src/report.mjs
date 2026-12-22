@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { NETWORK_LIMIT, NETWORK_GROUPS, NETWORK_METHODS, NETWORK_OUTCOMES } from './network.mjs'
+import { FAILURE_KINDS, NETWORK_LIMIT, NETWORK_GROUPS, NETWORK_METHODS, NETWORK_OUTCOMES } from './network.mjs'
 import { STAGES } from './scenario.mjs'
 
 const MAX_ACTIONS = 1024
@@ -101,7 +101,9 @@ export function reportCollector(plan) {
           !durationValid(event.dropped) || !durationValid(event.unfinished) ||
           event.records.length + event.unfinished > NETWORK_LIMIT ||
           !event.records.every(r => r && NETWORK_GROUPS.includes(r.group) && NETWORK_METHODS.includes(r.method) &&
-            NETWORK_OUTCOMES.includes(r.outcome) && durationValid(r.elapsedMs) &&
+            NETWORK_OUTCOMES.includes(r.outcome) &&
+            (r.failureKind === undefined || (r.outcome === 'failed' && FAILURE_KINDS.includes(r.failureKind))) &&
+            durationValid(r.elapsedMs) &&
             utcValid(r.startedAt) && utcValid(r.endedAt))) {
         networkRejected += 1
         return
@@ -111,6 +113,7 @@ export function reportCollector(plan) {
       unfinished += event.unfinished
       for (const r of event.records) {
         network.push({ workerIndex: cycle.workerIndex, cycleIndex: cycle.cycleIndex, runId: cycle.runId,
+          ...(r.outcome === 'failed' ? { failureKind: r.failureKind ?? 'other' } : {}),
           group: r.group, method: r.method, outcome: r.outcome, elapsedMs: r.elapsedMs,
           startedAt: r.startedAt, endedAt: r.endedAt })
       }
@@ -183,6 +186,7 @@ export function reportCollector(plan) {
       passed.every(item => item.probeStatus === 'PASS' && item.actionCount > 0 && item.cleanup.status === 'COMPLETE') &&
       records.every(record => !passedRunIds.has(record.runId) || record.status === 'PASS')
     const networkStats = rows => ({
+      failureKinds: Object.fromEntries(FAILURE_KINDS.map(kind => [kind, rows.filter(r => r.failureKind === kind).length])),
       outcomes: Object.fromEntries(NETWORK_OUTCOMES.map(outcome => [outcome, rows.filter(r => r.outcome === outcome).length])),
       ...actionStats(rows.map(r => ({ elapsedMs: r.elapsedMs, status: r.outcome === '2xx' ? 'PASS' : 'FAIL' }))),
     })

@@ -393,6 +393,19 @@ development; validate against your own dedicated test setup after CI.
 
 ## Timing separation (PERF-02.04)
 
+Login and session reload include waiting for the Projects sidebar to show a
+project or the empty state within the configured wait timeout. A workspace
+load alert stops the run with `PROJECTS_LOAD_FAILED`. This prevents the
+scripted reload from interrupting a pending project list. No extra fetch,
+sleep or retry is added. Compare these action times with the same driver version.
+
+For Playwright request failures, `network.records[].failureKind` and the
+overall and per-operation `failureKinds` counters distinguish `aborted`,
+`timeout`, `dns`, `connection`, `tls` and `other`. An abort signal alone
+does not establish who cancelled the request. Unknown or missing reasons
+fall back to `other`. All still count as `failed`. Completed HTTP errors
+remain in their 4xx or 5xx class. Older reports lack these fields.
+
 Existing `report.json` actionRecords/byAction are end-to-end browser action
 durations, including UI waits/assertions. The additional `network` section
 has per-request UTC observations, outcome class, method, fixed API operation

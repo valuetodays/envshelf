@@ -16,3 +16,7 @@ Workspace retains full refresh for mount, manual refresh, project navigation, st
 Tokens defer resource reads to grant dialogs and skip them for zero-grant detail. Concurrent access shares pending work. Later opens fetch fresh names. On resource failure, editors stay closed and detail can fall back to grant IDs for revocation. No credential or resource persistence. The per-project fan-out for grant dialogs remains until separately scoped work.
 
 Local Node 24.24.0 checks passed: npm run typecheck, npm run build, node --check on both updated tests, and a temporary Vue setup harness using synthetic API responses (counts, revision changes, masking, switching, missing membership, duplicate clicks, errors, retry and zero grants). The installed Chromium launcher had no executable, so the local browser run could not start. Added assertions to the cumulative browser tests for variable mutations, tab reselection, exiting comparison, token list, grant loading and zero-grant detail. Hosted checks and owner acceptance remain separate. Compare requests per completed cycle on the same plan. No measured reduction claimed.
+
+## F06 follow-up, 2026-12-22
+
+[Two owner repeats](../testing/phase-07-perf-02-04-owner-timing.md) measured 142 requests per completed cycle against 172 before F01–F03. Investigate the six interrupted reads first in the external driver. Frontend session changes and F05 remain deferred.

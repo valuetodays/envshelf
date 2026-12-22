@@ -103,6 +103,15 @@ function signedOut() {
 function signedIn(user) {
   screen.innerHTML = '<span data-testid="signed-in-user"></span><button>Sign out</button>'
   screen.querySelector('span').textContent = user.username
+  screen.insertAdjacentHTML('beforeend', '<div class="workspace"><aside></aside><div class="feedback"></div></div>')
+  fetch('/api/v1/folders').then(async response => {
+    const rows = await response.json()
+    if (!response.ok) {
+      screen.querySelector('.feedback').innerHTML = '<p role="alert">Load failed</p>'
+      return
+    }
+    screen.querySelector('aside').innerHTML = rows.length ? '<button class="branch">A</button>' : '<p>No projects</p>'
+  })
   screen.querySelector('button').onclick = async () => {
     const r = await fetch('/api/v1/auth/logout', {method:'POST'})
     if(r.ok) {
@@ -119,12 +128,18 @@ fetch('/api/v1/auth/me').then(async r => {
 })
 </script>`
 
-async function authFixture(task, { reject = 0, redirect = null, keepSession = false } = {}) {
+async function authFixture(task, { reject = 0, redirect = null, keepSession = false, projectStatus = 200 } = {}) {
   let active = false
   const calls = []
   await fixture(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
-    if (req.url === '/api/v1/auth/me') {
+    if (req.url === '/api/v1/folders') {
+      res.writeHead(projectStatus)
+      res.flushHeaders()
+      await new Promise(resolve => setTimeout(resolve, 350))
+      calls.push('projects')
+      res.end(calls.filter(call => call === 'projects').length === 1 ? '[]' : '[{}]')
+    } else if (req.url === '/api/v1/auth/me') {
       calls.push('me')
       res.statusCode = active && req.headers.cookie?.includes('fixture=active') ? 200 : 401
       res.end(JSON.stringify({ username: fixtureUser }))
@@ -174,7 +189,7 @@ async function authFixture(task, { reject = 0, redirect = null, keepSession = fa
 test('real Chrome: sign in, restore session, sign out and prove session gone', { timeout: 90000 }, async () => {
   await authFixture((result, calls, events) => {
     assert.equal(result.code, 'OK')
-    assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
+    assert.deepEqual(calls, ['me', 'login', 'projects', 'me', 'projects', 'logout', 'me'])
     assert.equal(events.filter(e => e.event === 'ACTION' && e.status === 'PASS').length, 4)
   })
 })
@@ -205,6 +220,13 @@ test('real Chrome: credential POST redirect never reaches other origin', { timeo
 test('real Chrome: reject logout that leaves session valid', { timeout: 90000 }, async () => {
   await authFixture((result, calls) => {
     assert.equal(result.code, 'SIGNOUT_NOT_VERIFIED')
-    assert.deepEqual(calls, ['me', 'login', 'me', 'logout', 'me'])
+    assert.deepEqual(calls, ['me', 'login', 'projects', 'me', 'projects', 'logout', 'me'])
   }, { keepSession: true })
+})
+
+test('real Chrome: a project error stops login before reload', { timeout: 90000 }, async () => {
+  await authFixture((result, calls) => {
+    assert.equal(result.code, 'PROJECTS_LOAD_FAILED')
+    assert.deepEqual(calls, ['me', 'login', 'projects'])
+  }, { projectStatus: 503 })
 })
