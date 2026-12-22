@@ -85,6 +85,7 @@ test('network observer classifies only target API requests, bounds and redacts r
   assert.equal(evidence.records[0].group, 'compare')
   assert.equal(evidence.records[0].elapsedMs, 50)
   assert.equal(evidence.records[0].outcome, '2xx')
+  assert.equal(evidence.records[0].statusCode, 200)
   assert.equal(evidence.records[1].outcome, 'failed')
   assert.equal(evidence.records[1].failureKind, 'aborted')
   assert.equal(evidence.unfinished, NETWORK_LIMIT - 2)
@@ -111,5 +112,24 @@ test('network failure kinds are finite and distinct from HTTP responses', async 
   const { records } = finish()
   assert.deepEqual(records.map(r => r.failureKind), ['timeout', 'connection', 'dns', 'tls', 'other', 'other', undefined])
   assert.equal(records.at(-1).outcome, '5xx')
+  assert.equal(records.at(-1).statusCode, 503)
   assert.doesNotMatch(JSON.stringify(records), /private-secret|net::/)
+})
+
+test('persistent worker never retries a failed browser launch and reports skipped finalization', async () => {
+  const { persistentProbe } = await import('../src/probe.mjs')
+  const worker = persistentProbe({ ...config, origin: 'http://127.0.0.1:8080',
+    target: 'http://127.0.0.1:8080/', username: 'synthetic-user', password: 'Synthetic-pass-A1' })
+  let launches = 0
+  const inputs = { session: true, workspaceJournal: 'synthetic-journal.jsonl',
+    launch: async () => { launches += 1; throw new Error('private synthetic failure') } }
+  const first = await worker.cycle(inputs)
+  assert.equal(first.code, 'BROWSER_LAUNCH_FAILED')
+  await assert.rejects(worker.cycle(inputs), { code: 'WORKSPACE_SESSION_REQUIRED' })
+  const finalized = await worker.close()
+  assert.equal(finalized.status, 'FAIL')
+  assert.equal(finalized.code, 'SESSION_FINALIZATION_SKIPPED')
+  assert.equal(finalized.actions.length, 0)
+  assert.equal(launches, 1)
+  await assert.rejects(worker.close(), { code: 'WORKSPACE_SESSION_REQUIRED' })
 })

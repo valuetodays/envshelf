@@ -33,7 +33,7 @@ async function example(dir, journalKind, invalidAction = false, failed = false) 
   emit({ event: 'CYCLE_START', at })
   emit({ event: 'START' })
   emit({ event: 'ACTION', actionIndex: 1, action: 'login', startedAt: at, endedAt: at,
-    elapsedMs: 10, status: failed ? 'FAIL' : 'PASS', code: 'private-secret', password: 'private-secret' })
+    elapsedMs: 10, status: failed ? 'FAIL' : 'PASS', code: failed ? 'RATE_LIMITED' : 'private-secret', password: 'private-secret' })
   if (invalidAction) {
     emit({ event: 'ACTION', actionIndex: 2, action: 'private-secret', startedAt: at, endedAt: at, elapsedMs: 1, status: 'PASS' })
   }
@@ -54,6 +54,7 @@ test('report summarizes cycles, operation latency and ownership; no arbitrary fi
     assert.equal(report.status, 'PASS')
     assert.equal(report.evidence.complete, true)
     assert.equal(report.actions.total, 1)
+    assert.equal(report.actionRecords[0].code, 'UNKNOWN')
     assert.equal(report.byAction.login.latencyMs.p99, 10)
     assert.equal(report.cleanup.COMPLETE, 1)
     assert.ok(!JSON.stringify(report).includes('private-secret'))
@@ -78,6 +79,7 @@ test('missing, incomplete and recovery journals cannot produce a clean pass', as
     const failed = await example(dir, 'RECOVERY_REQUIRED', false, true)
     assert.equal(failed.status, 'FAIL')
     assert.equal(failed.actions.failed, 1)
+    assert.equal(failed.actionRecords[0].code, 'RATE_LIMITED')
     assert.equal(failed.actions.latencyMs.p99, null)
     assert.equal(failed.cycles[0].cleanup.knownRemaining.projects, 1)
     assert.ok(!JSON.stringify(failed).includes('private-secret'))
@@ -185,14 +187,15 @@ test('network timing evidence is separate, bounded and redacted', async () => {
     emit({ event: 'CYCLE_START', at })
     emit({ event: 'START' })
     emit({ event: 'ACTION', actionIndex: 1, action: 'login', startedAt: at, endedAt: at,
-      elapsedMs: 100, status: 'PASS' })
+      elapsedMs: 100, status: 'PASS', code: 'OK' })
     const records = [
-      { group: 'auth', method: 'POST', outcome: '2xx', elapsedMs: 25, startedAt: at, endedAt: at, url: 'private-secret' },
-      { group: 'auth', method: 'GET', outcome: '4xx', elapsedMs: 40, startedAt: at, endedAt: at },
+      { group: 'auth', method: 'POST', outcome: '2xx', statusCode: 200, elapsedMs: 25, startedAt: at, endedAt: at, url: 'private-secret' },
+      { group: 'auth', method: 'GET', outcome: '4xx', statusCode: 429, elapsedMs: 40, startedAt: at, endedAt: at },
       { group: 'projects', method: 'GET', outcome: 'failed', failureKind: 'aborted', elapsedMs: 300, startedAt: at, endedAt: at },
       { group: 'projects', method: 'GET', outcome: 'failed', elapsedMs: 30, startedAt: at, endedAt: at },
     ]
     emit({ event: 'NETWORK', records: [{ ...records[2], failureKind: 'private-secret' }], dropped: 0, unfinished: 0 })
+    emit({ event: 'NETWORK', records: [{ ...records[1], statusCode: 200 }], dropped: 0, unfinished: 0 })
     emit({ event: 'NETWORK', records, dropped: 1, unfinished: 0 })
     emit({ event: 'NETWORK', records, dropped: 0, unfinished: 0 })
     emit({ event: 'END', status: 'PASS' })
@@ -202,17 +205,20 @@ test('network timing evidence is separate, bounded and redacted', async () => {
     const report = await collector.finish(result, dir, randomUUID())
     assert.equal(report.status, 'PASS')
     assert.equal(report.network.status, 'PARTIAL')
-    assert.equal(report.network.rejected, 2)
+    assert.equal(report.network.rejected, 3)
     assert.equal(report.network.failureKinds.aborted, 1)
     assert.equal(report.network.failureKinds.other, 1)
     assert.equal(report.network.byOperation['GET projects'].outcomes.failed, 2)
     assert.equal(report.network.byOperation['GET projects'].failureKinds.aborted, 1)
+    assert.equal(report.network.records[0].statusCode, 200)
+    assert.equal(report.network.records[1].statusCode, 429)
     assert.equal(report.network.records[2].failureKind, 'aborted')
     assert.equal(report.network.dropped, 1)
     assert.equal(report.network.byOperation['POST auth'].latencyMs.p95, 25)
     assert.equal(report.network.byOperation['GET auth'].outcomes['4xx'], 1)
     assert.equal(report.network.byOperation['GET auth'].latencyMs.samples, 0)
     assert.equal(report.actions.latencyMs.p95, 100)
+    assert.equal(report.actionRecords[0].code, 'OK')
     assert.doesNotMatch(JSON.stringify(report), /private-secret/)
   } finally {
     await rm(dir, { recursive: true, force: true })

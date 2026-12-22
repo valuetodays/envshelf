@@ -542,3 +542,40 @@ manifest means the four runner commands returned zero, not a capacity or
 resource acceptance result; optional monitoring/info may be unavailable.
 Confirm consistent service identity and plan/metric coverage before comparing
 stages. PERF-03.02 will add a cross-stage comparison report.
+
+### Failure diagnostics and persistent sessions (PERF-03.01 F01/F02)
+
+New reports retain numeric HTTP `statusCode` when a response is observed,
+and finite allowlisted action `code` and cycle `probeCode` (unrecognized
+codes become UNKNOWN). No raw request/response body, URL, credentials or
+arbitrary exception text. A transport failure is still a transport failure
+even if a response status was observed.
+
+The default matrix remains a full login/work/logout lifecycle per cycle.
+For a dedicated test target, use the opt-in persistent-session matrix:
+
+```sh
+PERF_MATRIX_SESSION_MODE=persistent bash run-matrix.sh
+```
+
+The four `matrix-session-*.example.json` plans add
+`"sessionMode": "persistent"` to the matching duration plans. Each worker
+logs in once, keeps its own browser context, reloads and verifies identity
+for each subsequent business cycle, and performs UI logout and signed-out
+reload after its last successful cycle. No new login on expiry or failure,
+no cookie export, retries, or change to EnvShelf authentication policy.
+Each business cycle still owns exclusive synthetic data, a distinct journal
+and exact mutation permissions. A failed or ambiguous cycle stops admission;
+its browser context closes without further mutations, so its server session
+may remain until normal expiry. Healthy peers drain and finalize.
+
+`report.json.sessionFinalizations` records the separate per-worker final
+logout actions, network evidence, UTC timing and outcome. Finalization
+failure fails the workload even if all business cycles passed. Cycle-level
+action/request counts exclude finalization and idle time between cycles;
+monitoring still includes the actual active phase through finalization.
+The first cycle includes login, subsequent cycles do not. Compare business
+cycle throughput and resource evidence rather than raw request totals
+between session modes. The matrix manifest identifies the selected mode.
+No service image or local browser image rebuild is required for current
+source mounts. Verify on the dedicated test target only after hosted CI.

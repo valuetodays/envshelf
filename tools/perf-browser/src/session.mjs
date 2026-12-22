@@ -37,7 +37,7 @@ async function responseFor(page, config, action, trigger) {
   }
 }
 
-export async function runSession(page, config, { permit, record, verifySafe, work, beforeAction = async () => {} }) {
+export async function runSession(page, config, { permit, record, verifySafe, work, beforeAction = async () => {}, login = true, reload = true, logout = true }) {
   const visible = { state: 'visible', timeout: config.timeoutMs }
   const identity = page.getByTestId('signed-in-user')
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
@@ -82,23 +82,35 @@ export async function runSession(page, config, { permit, record, verifySafe, wor
     }
   }
 
-  await action('login', 'LOGIN_FAILED', async () => {
-    await page.getByLabel('Username', { exact: true }).fill(config.username, { timeout: config.timeoutMs })
-    await page.getByLabel('Password', { exact: true }).fill(config.password, { timeout: config.timeoutMs })
+  if (login) {
+    await action('login', 'LOGIN_FAILED', async () => {
+      await page.getByLabel('Username', { exact: true }).fill(config.username, { timeout: config.timeoutMs })
+      await page.getByLabel('Password', { exact: true }).fill(config.password, { timeout: config.timeoutMs })
+      checkOrigin(page, config)
+      verifySafe()
+      permit('login')
+      await responseFor(page, config, 'login', () => signIn.click({ timeout: config.timeoutMs }))
+      await verifyIdentity()
+    })
+  } else {
     checkOrigin(page, config)
     verifySafe()
-    permit('login')
-    await responseFor(page, config, 'login', () => signIn.click({ timeout: config.timeoutMs }))
     await verifyIdentity()
-  })
+  }
 
-  await action('session_reload', 'SESSION_INVALID', async () => {
-    await responseFor(page, config, 'me', () => page.reload({ waitUntil: 'domcontentloaded', timeout: config.timeoutMs }))
-    await verifyIdentity()
-  })
+  if (reload) {
+    await action('session_reload', 'SESSION_INVALID', async () => {
+      await responseFor(page, config, 'me', () => page.reload({ waitUntil: 'domcontentloaded', timeout: config.timeoutMs }))
+      await verifyIdentity()
+    })
+  }
 
   if (work) {
     await work()
+  }
+
+  if (!logout) {
+    return
   }
 
   await action('logout', 'LOGOUT_FAILED', async () => {

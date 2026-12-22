@@ -12,6 +12,12 @@ if [[ ! "$batch_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,75}$ ]]; then
 fi
 plans=(matrix-1.example.json concurrent.example.json matrix-5.example.json matrix-10.example.json)
 workers=(1 2 5 10)
+session_mode="${PERF_MATRIX_SESSION_MODE:-lifecycle}"
+case "$session_mode" in
+    lifecycle) ;;
+    persistent) plans=(matrix-session-1.example.json matrix-session-2.example.json matrix-session-5.example.json matrix-session-10.example.json) ;;
+    *) echo 'Invalid PERF_MATRIX_SESSION_MODE.' >&2; exit 2 ;;
+esac
 for plan in "${plans[@]}"; do
     if [[ ! -f "$plan" ]]; then
         echo 'Missing matrix plan.' >&2
@@ -47,8 +53,8 @@ manifest="$batch_dir/matrix.jsonl"
 utc_now() {
     date -u +%Y-%m-%dT%H:%M:%SZ
 }
-printf '{"event":"MATRIX_START","schemaVersion":1,"matrixId":"%s","startedAt":"%s","workers":[1,2,5,10]}\n' \
-    "$batch_id" "$(utc_now)" > "$manifest"
+printf '{"event":"MATRIX_START","schemaVersion":1,"matrixId":"%s","startedAt":"%s","workers":[1,2,5,10],"sessionMode":"%s"}\n' \
+    "$batch_id" "$(utc_now)" "$session_mode" > "$manifest"
 echo "Matrix evidence: $manifest"
 completed=0
 for i in "${!workers[@]}"; do
