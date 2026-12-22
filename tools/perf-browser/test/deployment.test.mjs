@@ -114,3 +114,96 @@ test('optional monitoring config is validated before workload and cancellation w
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+const runtimeInfo = {
+  version: 'v-trial-20261222-02', gitCommit: '0123456789abcdef0123456789abcdef01234567',
+  startedAt: '2026-12-22T07:00:00.123456789Z', uptimeSeconds: 123.45,
+  goVersion: 'go1.26.12', os: 'linux', arch: 'amd64',
+}
+
+test('target info accepts only bounded approved metadata, with fixed failure codes', async () => {
+  const { collectTargetInfo } = await import('../src/target-info.mjs')
+  const config = { ...env, origin: env.ENVSHELF_PERF_TARGET, timeoutMs: 1000 }
+  const response = (value, status = 200) => new Response(JSON.stringify(value), {
+    status, headers: { 'content-type': 'application/json' },
+  })
+  const good = await collectTargetInfo(config, { fetcher: async (url, options) => {
+    assert.equal(url.href, config.origin + '/info')
+    assert.equal(options.method, 'GET')
+    assert.equal(options.redirect, 'manual')
+    assert.equal(options.credentials, 'omit')
+    assert.deepEqual(options.headers, { Accept: 'application/json' })
+    return response({ ...runtimeInfo, password: env.ENVSHELF_PERF_PASSWORD })
+  } })
+  assert.equal(good.status, 'COMPLETE')
+  assert.deepEqual(good.info, runtimeInfo)
+  assert.ok(!JSON.stringify(good).includes(env.ENVSHELF_PERF_PASSWORD))
+  const cases = [
+    [() => response({ ...runtimeInfo, gitCommit: 'unknown' }), 'UNKNOWN_REVISION'],
+    [() => response({}, 404), 'NOT_FOUND'],
+    [() => response({}, 403), 'ACCESS_DENIED'],
+    [() => response({}, 302), 'REDIRECT'],
+    [() => response({}, 503), 'HTTP_ERROR'],
+    [() => response({ ...runtimeInfo, uptimeSeconds: -1 }), 'INVALID_RESPONSE'],
+    [() => response({ ...runtimeInfo, version: env.ENVSHELF_PERF_PASSWORD }), 'INVALID_RESPONSE'],
+    [() => response({ ...runtimeInfo, extra: 'x'.repeat(4096) }), 'INVALID_RESPONSE'],
+    [() => new Response('<html>not supported</html>'), 'INVALID_RESPONSE'],
+    [() => new Response('not json', { headers: { 'content-type': 'application/json' } }), 'INVALID_RESPONSE'],
+    [() => { throw new Error(env.ENVSHELF_PERF_PASSWORD) }, 'REQUEST_FAILED'],
+  ]
+  for (const [fetcher, reason] of cases) {
+    const value = await collectTargetInfo(config, { fetcher })
+    assert.equal(value.reason, reason)
+    assert.ok(!JSON.stringify(value).includes(env.ENVSHELF_PERF_PASSWORD))
+    if (reason !== 'UNKNOWN_REVISION') {
+      assert.equal(value.info, null)
+    } else {
+      assert.equal(value.status, 'PARTIAL')
+    }
+  }
+  const cancelled = AbortSignal.abort()
+  const skipped = await collectTargetInfo(config, { signal: cancelled, fetcher: () => assert.fail('no request') })
+  assert.equal(skipped.reason, 'CANCELLED')
+})
+
+test('deployment writes target info before workload starts; one real GET, no credentials', async () => {
+  const { createServer } = await import('node:http')
+  const { once } = await import('node:events')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-deploy-info-'))
+  const requests = []
+  const server = createServer((request, response) => {
+    requests.push({ method: request.method, url: request.url, authorization: request.headers.authorization,
+      cookie: request.headers.cookie })
+    response.setHeader('content-type', 'application/json')
+    response.end(JSON.stringify(runtimeInfo))
+  })
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = 'http://127.0.0.1:' + server.address().port
+    const planFile = join(dir, 'pilot.json')
+    const run = join(dir, 'run')
+    await writeFile(planFile, JSON.stringify(plan))
+    const controller = new AbortController()
+    const events = []
+    const result = await deployment(['--plan', planFile, '--journal-dir', run, '--confirm-test-target', origin],
+      { ...env, ENVSHELF_PERF_TARGET: origin }, { signal: controller.signal, emit: event => {
+        events.push(event.event)
+        if (event.event === 'TARGET_INFO') {
+          controller.abort()
+        }
+      } })
+    assert.equal(result.reason, 'CANCELLED')
+    assert.deepEqual(requests, [{ method: 'GET', url: '/info', authorization: undefined, cookie: undefined }])
+    assert.ok(events.indexOf('TARGET_INFO') < events.indexOf('WORKLOAD_START'))
+    const info = JSON.parse(await readFile(join(run, 'info.json'), 'utf8'))
+    const report = JSON.parse(await readFile(join(run, 'report.json'), 'utf8'))
+    assert.equal(info.workloadId, result.workloadId)
+    assert.deepEqual(info.info, runtimeInfo)
+    assert.deepEqual(report.targetInfo, info)
+  } finally {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+    await rm(dir, { recursive: true, force: true })
+  }
+})

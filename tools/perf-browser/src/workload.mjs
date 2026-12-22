@@ -7,6 +7,7 @@ import { ProbeError } from './config.mjs'
 import { assertFixture, assertDeployment } from './ownership.mjs'
 import { probe } from './probe.mjs'
 import { reportCollector } from './report.mjs'
+import { collectTargetInfo } from './target-info.mjs'
 import { STAGES, scenarioPlan } from './scenario.mjs'
 
 const ranges = Object.freeze({
@@ -210,6 +211,12 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
   await writeFile(join(dir, 'plan.json'), JSON.stringify({ workloadId, ...plan, ...(deploymentGrant ? {
     mode: 'deployment', targetHash: createHash('sha256').update(config.origin).digest('hex'),
   } : {}) }) + '\n', { flag: 'wx', mode: 0o600 })
+  let targetInfo
+  if (deploymentGrant !== undefined) {
+    targetInfo = { workloadId, ...await collectTargetInfo(config, { signal }) }
+    await writeFile(join(dir, 'info.json'), JSON.stringify(targetInfo, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    emit({ event: 'TARGET_INFO', workloadId, status: targetInfo.status, reason: targetInfo.reason })
+  }
   const collector = reportCollector(plan)
   const notify = event => {
     collector.collect(event)
@@ -234,6 +241,9 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
     return cycle
   }, { signal, notify })
   const report = await collector.finish(result, dir, workloadId)
+  if (targetInfo !== undefined) {
+    report.targetInfo = targetInfo
+  }
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   const outcome = { ...result, status: report.status, reason: report.reason }
   notify(outcome)
