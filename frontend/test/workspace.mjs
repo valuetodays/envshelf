@@ -411,11 +411,55 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(!(await page.content()).includes(probe))
   await signIn()
   await create('New project', 'Target')
+  const currentTab = root.locator('.environment-tab[aria-current=true]')
+  const revealsBeforeSelection = fetches
+  // Dev precedes Copy in tab order, regardless of the API's name order.
   await click('Group')
-  await root.getByRole('button', { name: /^Dev/ }).click()
+  await masked()
+  assert.equal(await currentTab.locator('span').innerText(), 'Dev')
+  assert.equal(await root.locator('.environment-tab span').first().innerText(), 'Dev')
+  await root.getByRole('button', { name: /^Copy\s+\d+$/ }).click()
+  await currentTab.filter({ hasText: 'Copy' }).waitFor()
+  await click('Group')
+  await currentTab.filter({ hasText: 'Dev' }).waitFor()
+  await masked()
+  await click('Target')
+  await root.getByText('No environments yet.', { exact: true }).waitFor()
+  assert.equal(await currentTab.count(), 0)
+  assert.equal(await values.count(), 0)
+  await button('New environment').waitFor()
+
+  // A delayed default environment must not overwrite a later project click.
+  let resumeRead
+  const holdRead = new Promise(resolve => { resumeRead = resolve })
+  await page.route('**/collections/*/variables', async route => {
+    await holdRead
+    await route.continue()
+  }, { times: 1 })
+  try {
+    const readStarted = page.waitForRequest('**/collections/*/variables')
+    await click('Group')
+    await readStarted
+    await click('Target')
+    await root.getByText('No environments yet.', { exact: true }).waitFor()
+  } finally {
+    resumeRead()
+  }
+  await page.waitForLoadState('networkidle')
+  assert.equal(await button('Target').getAttribute('aria-current'), 'true')
+  assert.equal(await currentTab.count(), 0)
+  assert.equal(await values.count(), 0)
+  await click('Group')
+  await masked()
+  assert.equal(fetches, revealsBeforeSelection)
   await click('Move or rename')
   await dialog.locator('select').selectOption({ label: 'Target' })
   await save()
+  await click('Group')
+  await currentTab.filter({ hasText: 'Copy' }).waitFor()
+  await click('Target')
+  await currentTab.filter({ hasText: 'Dev' }).waitFor()
+  await masked()
   await click('Reveal')
   await button('Hide').waitFor()
   assert.ok(await values.first().textContent() === exact + 'x')

@@ -59,3 +59,7 @@ The owner accepted the completed UI-003–UI-019 batch after PR #24 merged and c
 ## Consolidated evidence disposition (2026-12-18)
 
 See [Phase 06 evidence report](../testing/phase-06-report.md): seven scoped PASS rows, six partial; final archive verified and main job evidence rechecked. Owner trial acceptance remains unchanged. No automatic waiver or AC06 closure. [Phase 07 proposed plan](phase-07-resource-proposal.md) is discussion only.
+
+## Owner follow-up, 2026-12-22
+
+[Issue #61](https://github.com/valuetodays/envshelf/issues/61) applies to explicit sidebar project clicks. Open the first environment in displayed order with masked variable metadata. Preserve the empty state for projects without environments. Keep remembered selection on reload, explicit tab choices and mutation reconciliation separate. Check empty, single and multiple environments and stale responses. No API or data model change.
