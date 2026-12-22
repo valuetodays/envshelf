@@ -541,7 +541,7 @@ a stale lock. No automatic resume, deletion or recovery. A COMPLETE
 manifest means the four runner commands returned zero, not a capacity or
 resource acceptance result; optional monitoring/info may be unavailable.
 Confirm consistent service identity and plan/metric coverage before comparing
-stages. PERF-03.02 will add a cross-stage comparison report.
+stages. See the offline cross-stage summary below.
 
 ### Failure diagnostics and persistent sessions (PERF-03.01 F01/F02)
 
@@ -579,3 +579,38 @@ cycle throughput and resource evidence rather than raw request totals
 between session modes. The matrix manifest identifies the selected mode.
 No service image or local browser image rebuild is required for current
 source mounts. Verify on the dedicated test target only after hosted CI.
+
+### Offline cross-stage summary (PERF-03.02)
+
+The matrix wrapper attempts to generate `summary.json` and `summary.md` in
+the batch directory after a COMPLETE or STOPPED manifest, without changing
+the original workload exit status. A summary failure prints a warning;
+raw evidence is retained. The summary runs in the existing local image
+without a network, Compose environment file, browser, or image rebuild.
+
+For a previously completed or stopped matrix, run from tools/perf-browser:
+
+```sh
+bash summarize-matrix.sh MATRIX_ID
+```
+
+Replace MATRIX_ID with the printed batch identifier. Keep the manifest
+and sibling stage directories together under local-reports/perf-browser.
+This is an offline operation; no new workload is executed. For an archive
+on another machine with Node installed, use
+`node src/matrix-summary.mjs REPORTS_ROOT MATRIX_ID REPORTS_ROOT/MATRIX_ID`.
+Do not run this against an actively writing matrix. The wrapper never
+overwrites existing summaries; retain previous files elsewhere before
+explicitly regenerating. An interrupted summary may leave one output.
+
+The reports distinguish the runner exit result from verified evidence,
+NOT_RUN from incomplete/failed, absent status codes from numeric HTTP
+codes and unavailable monitoring from zero. Counts include separate
+cycle and session-finalization populations; per-stage metrics include
+coverage and units. Throughput is passed cycles divided by actual
+active-plus-drain/finalization minutes; speedup and efficiency are emitted
+only for complete stages with matching recorded target/process identity,
+plan settings and monitoring windows. JSON includes per-phase resources
+and per-action successful-request timing; Markdown provides human-readable
+tables. Percentiles are not pooled across stages; a matched report is
+not maximum-capacity certification or an assurance of identical host load.
