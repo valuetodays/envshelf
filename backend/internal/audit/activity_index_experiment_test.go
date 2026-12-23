@@ -42,6 +42,9 @@ func TestActivityIndexExperiment(t *testing.T) {
 		t.Run(fmt.Sprintf("composite_rows_%d", n), func(t *testing.T) {
 			runActivityCompositeComparison(t, n, samples)
 		})
+		t.Run(fmt.Sprintf("strategy_rows_%d", n), func(t *testing.T) {
+			runActivityStrategyComparison(t, n, samples)
+		})
 	}
 }
 

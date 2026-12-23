@@ -513,3 +513,23 @@ narrow/wide date bounds, same correctness and cost evidence. Authorize
 only the evidence archive in this PR, not subsequent implementation;
 no schema, deployment, image/tag, dependencies, retention or CI changes.
 PERF-OPT-ACTIVITY and CPU/Project/DB findings and 60-minute retest remain open.
+
+### PERF-03.04.03 disposable query strategy experiment (2026-12-23)
+
+Owner authorized continuation. [Main CI #473](https://github.com/valuetodays/envshelf/actions/runs/51302572938)
+and [PR #79 CI #474](https://github.com/valuetodays/envshelf/actions/runs/51302981029)
+passed; PR #79 merged at `b14fb50dc56938323e84262d1352a46eb9854671`, actual main independently verified,
+and [main CI #475](https://github.com/valuetodays/envshelf/actions/runs/51311466507)
+passed. Implement the proposed test-only comparison: three physical DB
+configurations and five logical strategies with conservative unsupported
+predicate table-scan guard vs unchanged automatic plans. Compare 22
+cases at 1k/10k/50k, common/sparse/no-match and narrow/wide date bounds,
+independent ordered IDs/more, full-page parity with actual audit.Read,
+identical test-only null-metadata scanner for timing, exact plan, rotating
+read/write samples, allocated space and integrity. [Method](../testing/phase-07-perf-03-04-activity-index.md#perf-030403--query-strategy-and-table-scan-fallback-experiment-2026-12-23).
+Local Python preflight 330/330 query/strategy checks and 9/9 database
+count/integrity checks passed, actual pinned Go evidence pending. No
+production SQL/schema/runtime/dependency/image/tag, retention, CI gate or
+acceptance change; no workload. Evaluate guard regressions on common or
+narrow filters before any production proposal. Original 60-minute retest
+and CPU/Activity/Project/DB findings remain open.

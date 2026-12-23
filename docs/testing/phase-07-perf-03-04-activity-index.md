@@ -368,3 +368,56 @@ justified by evidence. This is a proposed subsequent experiment, not
 production implementation or acceptance. Keep broader CPU growth,
 Project tail and database-growth attribution, 60-minute retest and all
 resource/durability gates open. No service image or deployment change.
+
+## PERF-03.04.03 — Query strategy and table-scan fallback experiment (2026-12-23)
+
+Owner authorized continuation after [main CI #473](https://github.com/valuetodays/envshelf/actions/runs/51302572938)
+and [PR #79 CI #474](https://github.com/valuetodays/envshelf/actions/runs/51302981029)
+passed; PR #79 merged at `b14fb50dc56938323e84262d1352a46eb9854671`, actual main verified, and
+[main CI #475](https://github.com/valuetodays/envshelf/actions/runs/51311466507)
+passed. No production code, migration, connection, journal, retention,
+CI gate, dependency, image, deployment or acceptance change.
+
+Compare three physical DB configurations (baseline, time, time plus
+Action/time) and five logical strategy variants: baseline, time_auto,
+time_guard, both_auto, both_guard. Auto uses the existing predicate shape
+and SQLite's planner. Guard selects the static test-only NOT INDEXED
+clause for an unsupported residual predicate (actor ID/type/name,
+outcome, or action when no action composite exists). Both_guard leaves
+action predicates to the planner; both guards leave unfiltered/date-only
+queries to the planner. Deliberately do not guess selective date bounds;
+compare narrow/wide residual cases to auto to expose the guard's cost.
+No dynamic value interpolation, extra indexes, ANALYZE or production
+query hint. This is a falsifiable candidate, not a selected strategy.
+
+Reuse the preceding sparse fixture and three scales (1k/10k/50k); 22
+cases include latest/deep, common/rare/absent action and actor ID,
+common/rare names, common/absent type, common/rare outcome, action/date,
+actor/action, date-only, narrow/wide actor/outcome and no-match combined
+predicates. Bounds narrow roughly last 1%, wide roughly last 90% of
+synthetic timestamp span (not actual deployment selectivity). Independent
+expected IDs/more and full pages from real audit.Read for all three
+physical DBs are the correctness reference. All five logical strategies
+use the same test-only projection and row scanner (fixture metadata must
+be NULL, never decoded or exposed); full page parity is checked before
+and on every timed read. SQL is built before timing; all measured reads
+include begin/query/scan/close/commit, not construction or HTTP. This
+avoids timing different implementations but is not a production reader
+benchmark. Production metadata/security regression tests remain intact.
+Record exact EXPLAIN, assert explicit fallback uses table scan, rotate
+five variant measurement orders, 21 samples per case/variant in detailed
+mode (330 combinations, 6,930 reads), three samples at 1k by default.
+Rotate six committed 500-event insert batches for each physical DB and
+record index build, allocation, exact count and integrity. Timing is
+observational; six write samples do not establish stable write tails.
+
+Local Python SQLite 3.55.0 preflight with the repository's actual SQL
+migrations and identical seed passed 330/330 query/strategy/size checks
+including independent IDs (limit+1), full row parity and null metadata;
+9/9 final DB counts/integrity after six write batches passed. EXPLAIN
+confirmed that guard removes the time-index traversal for missing actor,
+but also loses bounded index search for narrow date plus actor. Local
+Go/gofmt unavailable; hosted pinned-driver execution, full CI and evidence
+review pending. No claim of performance improvement until measured.
+Run the original explicit diagnostic command above, now including the
+strategy subtests; default tests retain all earlier regressions.
