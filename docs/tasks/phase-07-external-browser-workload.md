@@ -533,3 +533,28 @@ production SQL/schema/runtime/dependency/image/tag, retention, CI gate or
 acceptance change; no workload. Evaluate guard regressions on common or
 narrow filters before any production proposal. Original 60-minute retest
 and CPU/Activity/Project/DB findings remain open.
+
+### PERF-03.04.03 hosted evidence and preferred production candidate (2026-12-23)
+
+[PR #80 CI #476](https://github.com/valuetodays/envshelf/actions/runs/51312061469)
+passed all six jobs, merged at `c4b84e418307a409df271b1ad6ede9b8864c83b3`, actual main verified.
+[Main CI #477](https://github.com/valuetodays/envshelf/actions/runs/51327320274)
+must pass before merging evidence-only follow-up. [Full report](../testing/phase-07-perf-03-04-activity-index.md#perf-030403-hosted-strategy-results-and-preferred-candidate-2026-12-23):
+330 comparisons, 6,930 timed strategy reads, 9 exact final counts and
+integrity PASS. At 50k time_guard latest 33.015 -> 0.202 ms p95,
+deep 68.569 -> 1.073, date-only 31.248 -> 0.219; absent actor 58.940
+(time_auto) -> 2.842 (baseline 2.854). Across 66 baseline/time_guard
+comparisons biggest absolute P95 increase 0.399 ms; common and narrow
+residual filters lose automatic-plan gains. Single index +876 KiB,
+batch p50 +18.3%; both +2,156 KiB and +50.8% (six samples only).
+Recommend single time index and conservative residual fallback for
+small-team workload; dual index not justified now. Proposed PERF-03.04.04
+requires explicit owner approval before modifying production SQL/schema;
+verify new forward migration, old/fresh DB, backup/restore, audit metadata
+redaction, ordering/paging, retention, atomic writes, full CI and matched
+workload evidence. No new image/tag or deployed workload without separate
+authorization. This evidence archive changes no production code/schema,
+dependency, runtime, retention or gate. If production work stays paused,
+continue connection/transaction and Project create diagnostics separately.
+CPU/Activity/Project/DB findings, resource gates and corrected 60-minute
+run remain open.
