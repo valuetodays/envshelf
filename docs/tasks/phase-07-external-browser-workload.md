@@ -558,3 +558,46 @@ dependency, runtime, retention or gate. If production work stays paused,
 continue connection/transaction and Project create diagnostics separately.
 CPU/Activity/Project/DB findings, resource gates and corrected 60-minute
 run remain open.
+
+## PERF-03.04.04 — production time index and conservative query strategy (2026-12-23)
+
+Owner explicitly approved this bounded production change after the strategy evidence.
+[Main CI #477](https://github.com/valuetodays/envshelf/actions/runs/51327320274)
+and [PR #81 CI #478](https://github.com/valuetodays/envshelf/actions/runs/51327721553)
+passed; PR #81 merged at `fa04ebb075acff3684a32aeef402669ab7b7a190`,
+actual main independently verified, [main CI #479](https://github.com/valuetodays/envshelf/actions/runs/51332911608) passed.
+
+- Add forward migration 006 only: `idx_activity_events_time(occurred_at DESC, id DESC)`.
+  Retain migrations 001–005, transactional key checks, SQLite connection and
+  journal settings, API, authorization, projection, typed metadata, ordering,
+  bound parameters, limit+1 and offset semantics.
+- Unfiltered and date-only reads allow the SQLite time-index plan. Any residual
+  actor ID/type/name, action or outcome uses an explicit `NOT INDEXED`
+  table scan, including combined date filters. This deliberately sacrifices some
+  auto-plan gains rather than risk sparse/no-match index walks. No second index.
+- Preserve current-only snapshot validation and recovery; schema 005 backups
+  must be restored using a compatible 005 binary into an isolated directory and
+  then upgraded with the original key. Never downgrade or change migration
+  history manually. Keep original backup and binary. No new restore behavior.
+- Candidate checks: production SQL EXPLAIN, exact ordered pages with tied
+  timestamps, boundaries, offsets, absent and combined predicates, metadata
+  redaction; populated 005 idempotent upgrade, wrong key and failed DDL rollback,
+  old snapshot refusal without modification, current snapshot schema and
+  integrity, atomic business/audit writes, retention, existing full backup/restore
+  and deliberately missing/incorrect index rejection.
+- Historical experiments explicitly remove the production index in disposable
+  fixtures; earlier index/composite timings use the existing test-only
+  automatic-query decoder (null metadata only), retain independent IDs and real
+  reader parity. These new timing runs are not identical to the archived
+  methodology; initial allocation can also differ by a free page, so don't
+  overwrite or conflate prior evidence.
+
+Local Python SQLite 3.55.0 preflight (50k synthetic events, migration rollback,
+row equality, four query plans/parity, VACUUM snapshot) passed before the
+candidate. Hosted pinned Go/SQLite full CI required; no timing assertions or
+claim of measured service improvement. After CI and authorized deployment,
+repeat matched owner browser workloads and compare Activity Log percentiles,
+CPU/RSS, database growth and write latency. Corrected 60-minute run, CPU,
+Project create tail, DB growth and AC04/resource acceptance remain open.
+No dependency, service image publication, deployment, release/tag, retention
+policy or capacity claim authorized.

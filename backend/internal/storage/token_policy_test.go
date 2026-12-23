@@ -40,7 +40,7 @@ func TestTokenPolicyUpgrade005(t *testing.T) {
 	check(t, db.Close())
 	db, err = Open(dir, key)
 	check(t, err)
-	checkSecuritySchema(t, db, "1,2,3,4,5")
+	checkSecuritySchema(t, db, "1,2,3,4,5,6")
 	if before != state(db) || session == "" {
 		t.Fatal("legacy state changed")
 	}
@@ -76,8 +76,8 @@ func TestTokenPolicyUpgrade005(t *testing.T) {
 		return nil
 	})
 	check(t, err)
-	if version != 5 {
-		t.Fatal("expected schema 005 snapshot")
+	if version != 6 {
+		t.Fatal("expected schema 006 snapshot")
 	}
 	db, err = Open(dir, key)
 	check(t, err)

@@ -73,7 +73,7 @@ func testPhaseTwoUpgrade(t *testing.T, seed func(*testing.T, *sql.DB) (auth.User
 		}
 		check(t, tx.Rollback())
 	}
-	if state(db) != original || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 5 {
+	if state(db) != original || scalar(t, db, "SELECT count(*) FROM schema_migrations") != 6 {
 		t.Fatal("changed prior data")
 	}
 	a := auth.New(db)

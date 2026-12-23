@@ -85,7 +85,8 @@ func runActivityCompositeComparison(t *testing.T, n, samples int) {
 					i := (sample + j) % len(variants)
 					v := variants[i]
 					start := time.Now()
-					page := activityExperimentRead(t, v.db, c.filter)
+					query, args := activityStrategyQuery(c.filter, false)
+					page := activityStrategyRead(t, v.db, query, args, c.filter.Limit)
 					timings[i][sample] = time.Since(start)
 					if !reflect.DeepEqual(p, page) {
 						t.Fatalf("%s changed a repeated page", v.name)

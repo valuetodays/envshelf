@@ -109,7 +109,8 @@ func runActivityIndexComparison(t *testing.T, n, samples int) {
 			b := make([]time.Duration, samples)
 			measure := func(db *sql.DB) time.Duration {
 				start := time.Now()
-				page := activityExperimentRead(t, db, c.filter)
+				query, args := activityStrategyQuery(c.filter, false)
+				page := activityStrategyRead(t, db, query, args, c.filter.Limit)
 				elapsed := time.Since(start)
 				if !reflect.DeepEqual(basePage, page) {
 					t.Fatal("repeated page differs")
@@ -164,6 +165,10 @@ func activityExperimentDB(t *testing.T) *sql.DB {
 			t.Error(err)
 		}
 	})
+	// Keep all historical experimental variants independent of production 006.
+	if _, err := db.Exec("DROP INDEX idx_activity_events_time"); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 

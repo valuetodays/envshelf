@@ -43,7 +43,7 @@ func TestBackupRestore(t *testing.T) {
 	}
 	output := filepath.Join(t.TempDir(), "backup.db")
 	r, err := Backup(ctx, source, output, key)
-	if err != nil || r.Schema != 5 || r.Bytes <= 0 || len(r.SHA256) != 64 {
+	if err != nil || r.Schema != 6 || r.Bytes <= 0 || len(r.SHA256) != 64 {
 		t.Fatal("backup failed", err)
 	}
 	if _, err := Backup(ctx, source, output, key); err == nil {
@@ -73,7 +73,10 @@ func TestBackupRestore(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer restored.Close()
-		var folders, sessions, events int
+		var folders, sessions, events, indexes int
+		if err := restored.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='index' AND name='idx_activity_events_time'").Scan(&indexes); err != nil || indexes != 1 {
+			t.Fatal("restore lost activity index", err)
+		}
 		var isRevoked bool
 		var policyEnabled bool
 		var policyEntries string
@@ -326,8 +329,10 @@ func TestRestoreRejectsInvalidSnapshotState(t *testing.T) {
 		name string
 		sql  []string
 	}{
-		{"schema-version", []string{"INSERT INTO schema_migrations(version,applied_at) VALUES(6,1)"}},
+		{"schema-version", []string{"INSERT INTO schema_migrations(version,applied_at) VALUES(7,1)"}},
 		{"schema-object", []string{"CREATE TABLE unexpected(id INTEGER)"}},
+		{"missing-activity-index", []string{"DROP INDEX idx_activity_events_time"}},
+		{"wrong-activity-index", []string{"DROP INDEX idx_activity_events_time", "CREATE INDEX idx_activity_events_time ON activity_events(occurred_at ASC, id DESC)"}},
 		{"account-state", []string{"UPDATE system_metadata SET value=X'00' WHERE key='account_initialized'"}},
 		{"ciphertext", []string{"INSERT INTO folders(name,created_at,updated_at) VALUES('fixture',1,1)", "INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(1,'fixture',1,1)", "INSERT INTO variables(collection_id,key,envelope,remark,created_at,updated_at) VALUES(1,'CHECK',X'00','',1,1)"}},
 		{"foreign-key", []string{"PRAGMA foreign_keys=OFF", "INSERT INTO collections(folder_id,name,created_at,updated_at) VALUES(999,'fixture',1,1)"}},
