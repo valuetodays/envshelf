@@ -475,3 +475,20 @@ No production code/schema/dependency, deployed workload, tag or
 acceptance closure in this archive. Require applicable CI before further
 implementation; preserve PERF-OPT-ACTIVITY and CPU/Project/DB findings
 as open until matched deployed evidence.
+
+### PERF-03.04.02 disposable composite-index comparison (2026-12-23)
+
+Owner authorized continuation. [Main CI #469](https://github.com/valuetodays/envshelf/actions/runs/51288461273)
+and [PR #77 CI #470](https://github.com/valuetodays/envshelf/actions/runs/51288790978)
+passed; PR #77 merged at `aa33e678f7139cd3f7769b63be43298001b0fc1e`, independently confirmed in main.
+[Main CI #471](https://github.com/valuetodays/envshelf/actions/runs/51293178258) passed. Implement only the four-variant test
+comparison described above with 13 query cases and 1k/10k/50k rows;
+add sparse/nonmatching predicates, independently checked ordered IDs and
+more flag, repeated complete-page parity, rotating observation and write
+batch order, allocation and integrity evidence. Reuse existing Linux
+experiment command and default bounded test; no CI scope, gate or timing
+threshold change. [Method](../testing/phase-07-perf-03-04-activity-index.md#perf-030402--composite-index-candidate-comparison-2026-12-23).
+Local Python preflight 156/156 checks passed; actual Go evidence pending.
+No production code, database schema, retention, deployment, dependency,
+image/tag or formal acceptance change. Evaluate hosted results before
+choosing any further query or index strategy.

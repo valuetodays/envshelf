@@ -183,3 +183,48 @@ default/common-filter savings and avoid material regression on rare/
 no-match cases; review absolute and relative costs (no invented
 fixed SLA). No new production schema, migration, runtime change,
 owner workload, tag or broad acceptance in this archival increment.
+
+## PERF-03.04.02 — Composite index candidate comparison (2026-12-23)
+
+Owner authorized continuation after PR #76 main CI #469 and PR #77 CI
+#470 passed. PR #77 merged at `aa33e678f7139cd3f7769b63be43298001b0fc1e`, independently verified in main.
+[Main CI #471](https://github.com/valuetodays/envshelf/actions/runs/51293178258) passed. Keep production database, query code,
+journal mode, connection settings, retention, dependencies, deployment
+and release unchanged. Extend the existing test entry point and reuse
+the detailed Linux invocation; retain all first-experiment checks and
+existing CI Gate.
+
+Compare four disposable file-backed databases at each scale:
+
+- Baseline (unmodified migrated schema).
+- Time/order index `(occurred_at DESC,id DESC)`.
+- Action/time/order index `(action,occurred_at DESC,id DESC)`.
+- Both indexes together.
+
+Use 1k/10k/50k rows (default 1k). Synthetic fixture: repeated timestamps,
+seven common actor IDs, a rare eighth actor every 251 rows, a login/failure
+action every 503 rows, token.create every fifth remaining row and create
+otherwise. This is deliberately sparse test data, not measured production
+selectivity; action and failure are correlated. Compare 13 cases: latest,
+deep offset, common/rare/absent action, rare/absent actor ID, rare actor
+name, absent actor type, rare outcome, action/date, actor/action and date
+range. Independently compute expected ordered IDs and more; compare entire
+pages from real audit.Read and repeat correctness assertions on every
+timed read. Record actual plan, allocated bytes, build duration and
+nearest-rank p50/p95/max. Rotate four variant orders; 21 observations per
+case/variant in detailed mode (3,276 timed reads), three in default mode.
+Then rotate four committed 500-event inserts per variant, compare counts
+and integrity. Timings include read transaction and record decoding,
+not HTTP or concurrent workloads. Four write samples are observational.
+
+Local Python SQLite 3.55.0 preflight using all actual migrations passed
+156 query/variant/size checks against independent expected IDs (including
+limit+1), page parity across variants, and all 12 database write/count/
+integrity checks. At 50k rows allocated bytes are 3,207,168 baseline,
+4,104,192 time, 4,517,888 action/time, and 5,414,912 both. The double-index
+plan uses the action index for action predicates but still traverses the
+time index for unsupported actor/outcome predicates. Local Go toolchain
+unavailable; this is not pinned-driver timing. Hosted evidence is pending;
+do not infer deployed speedup, recommend production index changes, or
+close performance findings. Run the original command above; the composite
+subtests run under the same explicit test and default suite.
