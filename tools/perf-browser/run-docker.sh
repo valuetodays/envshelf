@@ -60,8 +60,10 @@ fi
 # occur before it exists; retain a sibling record without creating that directory.
 if [[ -d "$run_dir" && ! -L "$run_dir" ]]; then
     output="$run_dir/execution.json"
+    report_dir="$run_dir"
 else
     output="$fallback"
+    report_dir="$reports"
 fi
 if ! (set -o noclobber; printf '{\n  "schemaVersion": 1,\n  "runId": "%s",\n  "startedAt": "%s",\n  "endedAt": "%s",\n  "elapsedSeconds": %s,\n  "exitCode": %d\n}\n' \
     "$PERF_RUN_ID" "$started_at" "$ended_at" "$elapsed" "$exit_code" > "$output"); then
@@ -74,4 +76,8 @@ fi
 echo "Ended (UTC): $ended_at"
 echo "Elapsed seconds: $elapsed; exit code: $exit_code"
 echo "Execution record: $output"
+if [[ "$report_dir" != "$run_dir" ]]; then
+    echo "Run directory was not created; showing the parent report directory."
+fi
+echo "Report directory: $report_dir"
 exit "$exit_code"
