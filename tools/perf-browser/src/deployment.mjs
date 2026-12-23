@@ -4,6 +4,7 @@ import { prometheusConfig, collectPrometheus } from './prometheus.mjs'
 import { parseSessionConfig, ProbeError } from './config.mjs'
 import { authorizeDeployment } from './ownership.mjs'
 import { workloadPlan, runDeploymentWorkload } from './workload.mjs'
+import { stabilityEvidence } from './stability.mjs'
 
 const MAX_PLAN_BYTES = 8192
 
@@ -68,6 +69,9 @@ export async function deployment(args, env, { signal, emit } = {}) {
   const { config, grant, planPath, journalDir } = deploymentArgs(args, env)
   const options = await readPlan(planPath)
   const monitoring = prometheusConfig(env)
+  if (options.profile === 'stability' && !monitoring) {
+    throw new ProbeError('MONITORING_REQUIRED')
+  }
   const result = await runDeploymentWorkload(config, { journalDir, options, signal, emit }, grant)
   if (!monitoring) {
     return result
@@ -76,5 +80,11 @@ export async function deployment(args, env, { signal, emit } = {}) {
   const metrics = await collectPrometheus(monitoring, report, { signal })
   await writeFile(join(journalDir, 'metrics.json'), JSON.stringify(metrics, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   emit?.({ event: 'METRICS_END', workloadId: report.workloadId, status: metrics.status, reason: metrics.reason })
+  if (options.profile === 'stability') {
+    const stability = stabilityEvidence(options, report, metrics)
+    await writeFile(join(journalDir, 'stability.json'), JSON.stringify(stability, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    emit?.({ event: 'STABILITY_END', workloadId: report.workloadId, status: stability.status })
+    return { ...result, metricsStatus: stability.status }
+  }
   return { ...result, metricsStatus: metrics.status }
 }

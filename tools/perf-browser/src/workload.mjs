@@ -26,13 +26,18 @@ const durationRanges = Object.freeze({ ...ranges, concurrency: [1, 10],
 })
 const MIN_CYCLE_INTERVAL_MS = 15000
 const MAX_DURATION_CYCLES = 240
+const STABILITY_INTERVAL_MS = 30000
+const STABILITY_DURATIONS = [1800000, 3600000, 7200000]
+const stabilityRanges = Object.freeze({ ...durationRanges, concurrency: [5, 5], durationMs: [1800000, 7200000],
+  warmupMs: [60000, 60000], cooldownMs: [300000, 300000] })
 
 export function workloadPlan(options) {
   const sustained = options?.execution === 'duration'
-  const bounds = sustained ? durationRanges : ranges
+  const stability = options?.profile === 'stability'
+  const bounds = stability ? stabilityRanges : sustained ? durationRanges : ranges
   const persistent = options?.sessionMode === 'persistent'
-  const keys = [...Object.keys(bounds), 'scenario', ...(sustained ? ['execution'] : []), ...(persistent ? ['sessionMode'] : [])]
-  if (persistent && !sustained) {
+  const keys = [...Object.keys(bounds), 'scenario', ...(sustained ? ['execution'] : []), ...(persistent ? ['sessionMode'] : []), ...(stability ? ['profile'] : [])]
+  if ((persistent && !sustained) || (stability && (!sustained || !persistent))) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   if (!options || Object.getPrototypeOf(options) !== Object.prototype ||
@@ -48,7 +53,13 @@ export function workloadPlan(options) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   const plan = scenarioPlan(options.scenario)
-  if (sustained && (plan.paceMs < 250 || options.concurrency * options.maxCyclesPerWorker > MAX_DURATION_CYCLES)) {
+  if (stability && (!STABILITY_DURATIONS.includes(options.durationMs) ||
+      options.maxCyclesPerWorker !== options.durationMs / STABILITY_INTERVAL_MS ||
+      plan.seed !== 42 || plan.paceMs !== 250 || plan.stages.length !== 2 ||
+      !plan.stages.includes('comparison') || !plan.stages.includes('token_activity'))) {
+    throw new ProbeError('INVALID_WORKLOAD')
+  }
+  if (sustained && !stability && (plan.paceMs < 250 || options.concurrency * options.maxCyclesPerWorker > MAX_DURATION_CYCLES)) {
     throw new ProbeError('INVALID_WORKLOAD')
   }
   // Chromium contexts can share the host clipboard; never race real copies.
@@ -58,7 +69,7 @@ export function workloadPlan(options) {
   }
   const scenario = Object.freeze({ seed: plan.seed, paceMs: plan.paceMs,
     counts: Object.freeze(Object.fromEntries(STAGES.map(stage => [stage, plan.stages.filter(value => value === stage).length]))) })
-  return Object.freeze({ ...Object.fromEntries(Object.keys(bounds).map(key => [key, options[key]])), scenario, ...(sustained ? { execution: 'duration' } : {}), ...(persistent ? { sessionMode: 'persistent' } : {}) })
+  return Object.freeze({ ...Object.fromEntries(Object.keys(bounds).map(key => [key, options[key]])), scenario, ...(sustained ? { execution: 'duration' } : {}), ...(persistent ? { sessionMode: 'persistent' } : {}), ...(stability ? { profile: 'stability' } : {}) })
 }
 
 // Internal admission scheduler: no browser/API access. The deadline and
@@ -144,7 +155,7 @@ export async function scheduleFixture(plan, cycle, {
       // Bound repeated logins even for very fast scenarios. The wait is
       // cancellable, and never extends the admission window.
       if (plan.execution === 'duration' && !stopped && !signal?.aborted) {
-        await idle(Math.max(0, Math.min(deadline, began + MIN_CYCLE_INTERVAL_MS) - now()))
+        await idle(Math.max(0, Math.min(deadline, began + (plan.profile === 'stability' ? STABILITY_INTERVAL_MS : MIN_CYCLE_INTERVAL_MS)) - now()))
       }
     }
     // One exhausted worker before the deadline means the requested
@@ -285,6 +296,9 @@ async function runWorkload(config, { journalDir, options, signal, emit = () => {
   if (plan.sessionMode === 'persistent') {
     report.sessionMode = 'persistent'
     report.sessionFinalizations = sessionFinalizations.sort((a, b) => a.workerIndex - b.workerIndex)
+  }
+  if (plan.profile === 'stability') {
+    report.profile = 'stability'
   }
   if (targetInfo !== undefined) {
     report.targetInfo = targetInfo

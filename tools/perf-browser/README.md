@@ -614,3 +614,52 @@ plan settings and monitoring windows. JSON includes per-phase resources
 and per-action successful-request timing; Markdown provides human-readable
 tables. Percentiles are not pooled across stages; a matched report is
 not maximum-capacity certification or an assurance of identical host load.
+
+### Sustained observation (PERF-03.03)
+
+Use a dedicated test target. Run from the existing Linux checkout with the
+same private .env.perf and already built envshelf-perf:local image. Monitoring
+configuration is **required** for this profile; the existing target
+confirmation and ownership guards remain in force. Use one harness at a time.
+Start with 30 minutes and review its result before increasing duration:
+
+```sh
+PERF_PLAN_FILE=stability-30.example.json PERF_RUN_ID=stability-30-$(date -u +%Y%m%dT%H%M%SZ) bash run-docker.sh
+```
+
+| Plan | Active admission | Maximum cycles per worker / total | Minimum wall time |
+|---|---:|---:|---:|
+| stability-30.example.json | 30 min | 60 / 300 | 36 min |
+| stability-60.example.json | 60 min | 120 / 600 | 66 min |
+| stability-120.example.json | 120 min | 240 / 1200 | 126 min |
+
+All three use profile=stability and fixed 5 persistent workers, same
+comparison/token scenario, 250 ms pacing, minimum 30 s cycle-start
+interval per worker, 60 s warmup and 300 s cooldown plus final drain and
+monitoring queries. Workers maintain individual sessions; no repeated login
+or retry. The profile does not change the earlier matrix, which admits
+cycles at a minimum interval of 15 s. Therefore the sustained profile is
+not a matched throughput comparison with that matrix. No image rebuild.
+
+Use the printed run directory; preserve execution.json, info.json,
+plan.json, report.json, metrics.json, stability.json and all journals.
+stability.json includes five-minute buckets of admitted cycles, successful
+action/HTTP latency stats and sampled resource/handler metrics, with missing
+values distinguished from zero. Cycle outcomes are assigned by admission
+time, the last bucket includes drain and finalization time in its denominator;
+cycle action/HTTP counts exclude separate finalization. Resource values
+preserve original metric units (CPU percent of one core, bytes, seconds,
+or counts). The checks field records evidence completeness, duration,
+cleanup, session finalization and sampled uptime continuity. COMPLETE is
+not proof of absence of resource leaks or production capacity. Review early
+versus late buckets and monitor driver-machine resource use separately.
+The maximum 120-minute run is bounded to 1200 cycles, each with up to 64
+actions and 192 HTTP records, plus separate finalization. A missing journal,
+truncated/rejected network evidence, cap exhaustion before deadline or
+failed cycle stops admission; peers drain. The historical monitoring
+window is capped at 150 min for this profile, and queries occur after the
+workload. Monitor Grafana during testing; these queries do not abort on a
+live resource threshold. Incomplete evidence or observed process restart
+prevents a stability COMPLETE result. Exit codes retain prior semantics
+(1 workload failure; 2 workload passed but required evidence incomplete).
+Never run multiple plans concurrently or automatically retry a failed run.

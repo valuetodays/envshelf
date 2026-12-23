@@ -375,3 +375,63 @@ test('offline summary CLI refuses overwrite and preserves raw manifest', async (
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('stability evidence caps fail closed before another cycle is admitted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-stability-cap-'))
+  try {
+    const plan = { concurrency: 5, maxCyclesPerWorker: 240, profile: 'stability', execution: 'duration' }
+    for (const length of [0, 1, 193]) {
+      const collector = reportCollector(plan)
+      const runId = randomUUID()
+      for (const phase of ['warmup', 'active', 'cooldown']) {
+        collector.collect({ event: 'WORKLOAD_PHASE', phase, at })
+      }
+      const emit = event => collector.collect({ ...identity, runId, ...event })
+      emit({ event: 'CYCLE_START', at })
+      emit({ event: 'START' })
+      emit({ event: 'ACTION', actionIndex: 1, action: 'login', startedAt: at, endedAt: at, elapsedMs: 1, status: 'PASS' })
+      const records = Array.from({ length }, () => ({ group: 'auth', method: 'GET', outcome: '2xx', statusCode: 200,
+        elapsedMs: 1, startedAt: at, endedAt: at }))
+      emit({ event: 'NETWORK', records, dropped: 0, unfinished: 0 })
+      emit({ event: 'END', status: 'PASS' })
+      await writeFile(join(dir, 'worker-1-cycle-1.jsonl'), [{ event: 'BEGIN', runId },
+        { event: 'COMPLETE', runId, remaining: 0 }].map(x => JSON.stringify(x)).join('\n') + '\n')
+      assert.equal(await collector.verifyCycle(dir, identity), length === 1)
+      emit({ event: 'CYCLE_END', at, elapsedMs: 1, status: length === 1 ? 'PASS' : 'FAIL' })
+      const out = await collector.finish({ ...result, passed: length === 1 ? 1 : 0, failed: length === 1 ? 0 : 1,
+        status: length === 1 ? 'PASS' : 'FAIL' }, dir, randomUUID())
+      assert.equal(out.evidence.actionLimit, 76800)
+      assert.equal(out.network.perCycleLimit, 192)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('stability trend attributes cycles to admission windows and distinguishes incomplete evidence and observed restart', async () => {
+  const { stabilityEvidence } = await import('../src/stability.mjs')
+  const plan = { concurrency: 5, durationMs: 1800000 }
+  const t = n => new Date(Date.parse(at) + n * 1000).toISOString()
+  const report = { workloadId: 'synthetic', phases: { active: t(0), cooldown: t(1810) },
+    status: 'PASS', evidence: { complete: true }, scheduler: { started: 5, passed: 5, failed: 0, peakConcurrency: 5, reason: 'DURATION_LIMIT' },
+    cleanup: { COMPLETE: 5 }, targetInfo: { status: 'COMPLETE' },
+    cycles: [0, 299, 300, 1500, 1799].map(n => ({ startedAt: t(n), status: 'PASS' })),
+    sessionFinalizations: Array.from({ length: 5 }, () => ({ status: 'PASS', network: { dropped: 0, unfinished: 0 } })),
+    actionRecords: [{ startedAt: t(300), status: 'PASS', elapsedMs: 10 }],
+    network: { status: 'COMPLETE', outcomes: { '5xx': 0, failed: 0 },
+      records: [{ startedAt: t(1799), outcome: '2xx', elapsedMs: 50 }] } }
+  const monitoring = { status: 'COMPLETE', serverTiming: { status: 'COMPLETE', metrics: {} },
+    metrics: { uptime: { points: [{ at: t(0), phase: 'active', value: 100 }, { at: t(300), phase: 'active', value: 400 }] },
+      up: { points: [{ at: t(0), phase: 'active', value: 1 }, { at: t(300), phase: 'active', value: 1 }] } } }
+  const evidence = stabilityEvidence(plan, report, monitoring)
+  assert.equal(evidence.status, 'COMPLETE')
+  assert.equal(evidence.buckets.length, 6)
+  assert.deepEqual(evidence.buckets.map(b => b.cycles.started), [2, 1, 0, 0, 0, 2])
+  assert.equal(evidence.buckets[5].elapsedSeconds, 310)
+  assert.equal(evidence.buckets[1].actions.latencyMs.p95, 10)
+  assert.equal(evidence.buckets[5].http.latencyMs.p95, 50)
+  assert.equal(evidence.buckets[2].metrics.rss.mean, null)
+  monitoring.metrics.uptime.points[1].value = 1
+  assert.equal(stabilityEvidence(plan, report, monitoring).checks.processContinuous, false)
+  assert.equal(stabilityEvidence(plan, report, monitoring).status, 'PARTIAL')
+})

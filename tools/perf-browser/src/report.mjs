@@ -94,7 +94,12 @@ async function cleanup(dir, cycle) {
 
 export function reportCollector(plan) {
   const durationMode = plan.execution === 'duration'
-  const actionLimit = durationMode ? plan.concurrency * plan.maxCyclesPerWorker * MAX_ACTIONS_PER_DURATION_CYCLE : MAX_ACTIONS
+  const stability = plan.profile === 'stability'
+  // Stability runs one fixed scenario; tighter per-cycle evidence budgets keep
+  // long runs bounded without changing the general driver limits.
+  const cycleActionLimit = stability ? 64 : MAX_ACTIONS_PER_DURATION_CYCLE
+  const cycleNetworkLimit = stability ? 192 : NETWORK_LIMIT
+  const actionLimit = durationMode ? plan.concurrency * plan.maxCyclesPerWorker * cycleActionLimit : MAX_ACTIONS
   const cycles = new Map()
   const records = []
   const phases = {}
@@ -116,9 +121,10 @@ export function reportCollector(plan) {
     if (event.event === 'NETWORK') {
       const cycle = cycles.get(event.workerIndex + ':' + event.cycleIndex)
       if (!cycle || !cycle.runId || cycle.probeStatus || cycle.status || event.runId !== cycle.runId ||
-          networkSeen.has(cycle.runId) || !Array.isArray(event.records) || event.records.length > NETWORK_LIMIT ||
+          networkSeen.has(cycle.runId) || !Array.isArray(event.records) || event.records.length > cycleNetworkLimit ||
+          (stability && event.records.length === 0) ||
           !durationValid(event.dropped) || !durationValid(event.unfinished) ||
-          event.records.length + event.unfinished > NETWORK_LIMIT ||
+          event.records.length + event.unfinished > cycleNetworkLimit ||
           !event.records.every(r => r && NETWORK_GROUPS.includes(r.group) && NETWORK_METHODS.includes(r.method) &&
             NETWORK_OUTCOMES.includes(r.outcome) && statusCodeValid(r) &&
             (r.failureKind === undefined || (r.outcome === 'failed' && FAILURE_KINDS.includes(r.failureKind))) &&
@@ -168,7 +174,7 @@ export function reportCollector(plan) {
       statusValid(event.status) && durationValid(event.elapsedMs) && utcValid(event.startedAt) && utcValid(event.endedAt) &&
       (event.stage === undefined && event.stageIndex === undefined ||
         STAGES.includes(event.stage) && Number.isInteger(event.stageIndex) && event.stageIndex >= 1 && event.stageIndex <= 6) &&
-      records.length < actionLimit && (!durationMode || cycle.actionCount < MAX_ACTIONS_PER_DURATION_CYCLE)) {
+      records.length < actionLimit && (!durationMode || cycle.actionCount < cycleActionLimit)) {
       cycle.actionCount += 1
       records.push({ workerIndex, cycleIndex, runId: cycle.runId, actionIndex: event.actionIndex,
         action: event.action, status: event.status, code: diagnosticCode(event.code), startedAt: event.startedAt, endedAt: event.endedAt,
@@ -190,6 +196,10 @@ export function reportCollector(plan) {
   // journal, rejected evidence, or failed action prevents further admission.
   async function verifyCycle(dir, { workerIndex, cycleIndex }) {
     const cycle = cycles.get(workerIndex + ':' + cycleIndex)
+    if (stability && (networkRejected !== 0 || dropped !== 0 || unfinished !== 0 ||
+        !cycle || !networkSeen.has(cycle.runId))) {
+      return false
+    }
     return rejected === 0 && !!cycle && cycle.probeStatus === 'PASS' && cycle.actionCount > 0 &&
       records.every(record => record.runId !== cycle.runId || record.status === 'PASS') &&
       (await cleanup(dir, cycle)).status === 'COMPLETE'
@@ -225,7 +235,7 @@ export function reportCollector(plan) {
       network: { status: networkSeen.size === entries.length && entries.length > 0 && network.length > 0 &&
           dropped === 0 && unfinished === 0 && networkRejected === 0 ? 'COMPLETE' : network.length ? 'PARTIAL' : 'UNAVAILABLE',
         observedCycles: networkSeen.size, expectedCycles: entries.length, dropped, unfinished, rejected: networkRejected,
-        perCycleLimit: NETWORK_LIMIT, ...networkStats(network),
+        perCycleLimit: cycleNetworkLimit, ...networkStats(network),
         byOperation: Object.fromEntries([...new Set(network.map(r => r.method + ' ' + r.group))].sort().map(key =>
           [key, networkStats(network.filter(r => r.method + ' ' + r.group === key))])),
         records: network },

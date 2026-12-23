@@ -3,6 +3,8 @@ import { ProbeError } from './config.mjs'
 const PREFIX = 'ENVSHELF_PERF_PROMETHEUS_'
 const MAX_BODY = 512 * 1024
 const MAX_SECONDS = 7200
+// Two hours of admission plus warmup, drain and cooldown; still bounded.
+const MAX_STABILITY_SECONDS = 9000
 const METRICS = Object.freeze({
   up: ['up', 'boolean'],
   uptime: ['envshelf_uptime_seconds', 'seconds'],
@@ -94,7 +96,7 @@ export function metricQuery(config, key) {
 function timeline(report, step) {
   const times = [...PHASES.map(phase => Date.parse(report.phases?.[phase])), Date.parse(report.endedAt)]
   if (!times.every(Number.isFinite) || times.some((v, i) => i > 0 && v < times[i - 1]) ||
-      times[3] - times[0] > MAX_SECONDS * 1000) {
+      times[3] - times[0] > (report.profile === 'stability' ? MAX_STABILITY_SECONDS : MAX_SECONDS) * 1000) {
     return null
   }
   const start = Math.ceil(times[0] / 1000)
