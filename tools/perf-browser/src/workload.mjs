@@ -155,7 +155,16 @@ export async function scheduleFixture(plan, cycle, {
       // Bound repeated logins even for very fast scenarios. The wait is
       // cancellable, and never extends the admission window.
       if (plan.execution === 'duration' && !stopped && !signal?.aborted) {
-        await idle(Math.max(0, Math.min(deadline, began + (plan.profile === 'stability' ? STABILITY_INTERVAL_MS : MIN_CYCLE_INTERVAL_MS)) - now()))
+        const wakeAt = Math.min(deadline, began + (plan.profile === 'stability' ? STABILITY_INTERVAL_MS : MIN_CYCLE_INTERVAL_MS))
+        // Timers can return before a fractional monotonic deadline. Recheck
+        // before admission or exhaustion so an early wake is not a cap failure.
+        while (!stopped && !signal?.aborted) {
+          const remaining = wakeAt - now()
+          if (remaining <= 0) {
+            break
+          }
+          await idle(Math.ceil(remaining))
+        }
       }
     }
     // One exhausted worker before the deadline means the requested

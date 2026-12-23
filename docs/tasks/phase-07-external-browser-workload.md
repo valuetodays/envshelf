@@ -297,3 +297,18 @@ Local candidate: 75/75 Node tests and syntax passed, simulated virtual-clock
 5-worker 30/60/120-minute admissions, plan/cap/monitoring/pre-cancel/extended-
 range and trend/restart tests. No real multi-hour workload or Docker
 execution locally; hosted CI and actual owner observations pending.
+
+### PERF-03.03 owner observations and scheduler boundary correction (2026-12-23)
+
+Owner authorizes documenting the [30/60-minute evidence](../testing/phase-07-perf-03-03-stability.md),
+fixing the standalone scheduler boundary, then executing 120 minutes on
+the existing driver VM. PR #71 and #72 merged; main
+`2c04ce19b894bf960468e7e5d6692a7fdf5bc7d4` and
+[main CI 51231067297](https://github.com/valuetodays/envshelf/actions/runs/51231067297)
+confirmed. 30-minute COMPLETE; 60-minute PARTIAL (600/600 cycles passed but
+CYCLE_LIMIT, exit 1). Keep raw evidence intact. Recheck monotonic wake
+target before admission/exhaustion, no early-cap waiver or budget increase.
+Old scheduler fails deterministic fractional early-wake regression;
+corrected scheduler passes all 76 Node tests. Require scoped CI and owner
+120-minute execution; 60-minute formal acceptance remains pending.
+No service code, dependencies, Docker image/tag or CI policy change.

@@ -402,3 +402,52 @@ test('virtual clock sustains five independent workers at 30-second cadence for a
     }
   }
 })
+
+test('early timer wakes never admit before interval or falsely exhaust a stability cap', async () => {
+  for (const minutes of [30, 60, 120]) {
+    const plan = workloadPlan(JSON.parse(await readFile(new URL('../stability-' + minutes + '.example.json', import.meta.url), 'utf8')))
+    let time = 0
+    const sleepers = []
+    const starts = new Map()
+    let done = false
+    const task = scheduleFixture(plan, async ({ workerIndex }) => {
+      const times = starts.get(workerIndex) ?? []
+      times.push(time)
+      starts.set(workerIndex, times)
+      return pass
+    }, {
+      now: () => time,
+      // Model a fractional early timer return after each long pacing wait.
+      // A subsequent short wait advances the monotonic clock normally.
+      sleep: ms => new Promise(resolve => sleepers.push({
+        at: time + (ms > 1 && ms <= 30000 ? ms - 0.25 : ms), resolve,
+      })),
+    }).finally(() => { done = true })
+    for (let iteration = 0; !done && iteration < 1500; iteration++) {
+      await new Promise(resolve => setImmediate(resolve))
+      if (done) {
+        break
+      }
+      assert.ok(sleepers.length > 0)
+      time = Math.min(...sleepers.map(s => s.at))
+      for (let i = sleepers.length - 1; i >= 0; i--) {
+        if (sleepers[i].at === time) {
+          sleepers.splice(i, 1)[0].resolve()
+        }
+      }
+    }
+    assert.equal(done, true)
+    const result = await task
+    assert.equal(result.status, 'PASS')
+    assert.equal(result.reason, 'DURATION_LIMIT')
+    assert.equal(result.started, minutes * 10)
+    assert.equal(result.passed, result.started)
+    assert.equal(result.peakConcurrency, 5)
+    assert.ok(result.elapsedMs >= plan.durationMs + plan.warmupMs + plan.cooldownMs)
+    for (const times of starts.values()) {
+      assert.equal(times.length, minutes * 2)
+      assert.ok(times.every((t, i) => t < plan.warmupMs + plan.durationMs &&
+        (i === 0 || t - times[i - 1] >= 30000)))
+    }
+  }
+})
