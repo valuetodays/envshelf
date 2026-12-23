@@ -111,3 +111,25 @@ Owner authorized a narrow password-hashing change for the internal-tool trial: b
 ## 2026-12-20 — Incremental external browser driver
 
 Owner approved the [ten-step PERF-01 plan](../tasks/phase-07-external-browser-workload.md#perf-01-incremental-plan-2026-12-20) and authorized starting PERF-01.01. Use two separate machines for resource measurement (Windows/Linux driver, EnvShelf server), headless Chromium by default and optional visible browser. A standalone read-only probe and isolated automated verification are authorized now, not login/mutation against a deployed target, load execution or any service/runtime change. Each subsequent increment is reviewed and verified independently; no new tag or broad gate closure.
+
+
+## 2026-12-23 — Lightweight product and evidence-led performance optimization
+
+Owner reaffirmed EnvShelf's purpose: a focused, lightweight, self-hosted
+environment variable manager for individuals and small teams. Retain
+Go, Vue and embedded SQLite (D09); migration to MySQL or PostgreSQL and
+introducing Redis or other external runtime infrastructure are outside
+the current product scope. Do not turn EnvShelf into a distributed or
+high-concurrency enterprise platform to pursue benchmark numbers.
+The small product scope does not justify lowering engineering standards.
+
+Use external browser workloads and Prometheus to identify and improve
+unnecessary application work, latency, resource consumption and
+stability. Prefer targeted, reproducible experiments reflecting actual
+EnvShelf operations over unrelated large-scale database research.
+Preserve correctness, security, atomicity, audit/retention semantics,
+simplicity and maintainability. Retain existing acceptance obligations
+and the provisional resource targets; no new numerical capacity goal
+or waiver is established. See [Phase 07 optimization scope](../tasks/phase-07-external-browser-workload.md#owner-confirmed-optimization-boundary-2026-12-23).
+This is a scope clarification, not authorization for a runtime change,
+new dependency, tag, deployment or formal release.
