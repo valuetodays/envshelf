@@ -377,3 +377,54 @@ No fresh clone required; reuse existing repository/driver and service
 image for tool-only or offline work. Any runtime changes, schema/retention
 changes, new image/tag, owner workload, profiling access, or broader
 resource acceptance require the applicable explicit scope and validation.
+
+
+### Owner-confirmed optimization boundary (2026-12-23)
+
+[Product clarification](../product/03-product-decisions.md#2026-12-23--lightweight-product-and-evidence-led-performance-optimization):
+retain SQLite and the lightweight small-team architecture; no MySQL,
+PostgreSQL, Redis or extra runtime infrastructure. External browser
+load and Prometheus are diagnostic instruments, not product objectives.
+Avoid architecture expansion and generic extreme-scale database research.
+Optimize demonstrable inefficiencies as far as justified even for a
+personal/small-team project; preserve all engineering and acceptance gates.
+
+Prioritize targeted investigations under the existing PERF-03.04–07
+sequence (not a new implementation increment):
+
+1. Activity Log: verify actual schema indexes, query plan for
+   occurred_at DESC/id DESC with common filters and bounded paging,
+   representative audit-history cardinality, and candidate index read
+   benefits versus write/space overhead. Current source uses LIMIT/OFFSET
+   and limit+1 for the more flag, not a total-row COUNT; do not assume
+   count work or missing indexes without checking actual schema.
+2. SQLite/Go connection and transaction waiting: current storage source
+   sets MaxOpenConns(1), MaxIdleConns(1), immediate read/write DSN
+   transactions, foreign keys and busy timeout. Distinguish pool wait,
+   SQL execution, transaction duration and commit; measure with the
+   repository's pinned modernc.org/sqlite driver and actual business
+   constraints before changing the pool or transaction semantics.
+3. Project creation: identify the server/client/transport contribution
+   and shared resource waiting behind observed P99/max and overlapping
+   slow requests; preserve mutation and audit atomicity.
+4. Journal mode: confirm actual deployed mode independently; source
+   does not explicitly select WAL for the business open path. Sampled
+   zero WAL size is not proof of journal mode. Compare current mode and
+   WAL only on disposable datasets, with matched durability, safety,
+   reader/writer workloads and controlled connection limits. WAL is not
+   an automatic remedy and permits only one writer at a time per file.
+5. CPU and DB growth: use representative row counts, index/page/free
+   space evidence, hot-path and handler measurements to attribute
+   costs. No speculative index proliferation or retention weakening.
+
+Use reproducible synthetic data, representative operations, matched
+conditions, explicit measurement definitions, per-operation latency
+distributions, CPU/work unit, memory recovery, integrity, cleanup and
+regression checks. Start with actual data-scale evidence and increase
+only as needed to reveal relevant performance behavior. Establish
+specific measurable objectives from the controlled baseline before
+making changes. Keep raw evidence private, record commands, timings,
+source/runtime revision and limitations. A result is not an improvement
+if it weakens functional, security, audit, durability or regression
+guarantees. No new implementation, workload, migration, profiling
+access, release or broader acceptance authorization in this document.
