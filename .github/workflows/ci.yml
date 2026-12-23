@@ -192,6 +192,105 @@ jobs:
         env:
           ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
         run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
+      - name: Transaction diagnostics experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        env:
+          ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
+        run: go test -count=1 -v -run '^TestTransactionDiagnostics        if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
+        # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
+        timeout-minutes: 20
+        run: go test -race -count=1 -timeout=15m ./...
+      - name: Build embedded executable
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        id: embedded
+        run: go build -mod=readonly -trimpath -o "bin/envshelf$(go env GOEXE)" ./backend/cmd/envshelf
+      - name: Native smoke
+        if: needs.plan.outputs.native == 'true' && steps.embedded.outcome == 'success'
+        shell: pwsh
+        run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
+      - name: Chrome account flows
+        if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
+        working-directory: frontend
+        run: npm run test:browser
+      - name: External browser driver checks
+        id: perf_checks
+        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') }}
+        working-directory: tools/perf-browser
+        run: |
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+          npm test
+          npm run test:browser
+      - name: External browser driver against current native build
+        id: perf_native
+        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' }}
+        working-directory: tools/perf-browser
+        run: npm run test:envshelf
+      - name: External browser driver against published fixture
+        id: perf_published
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' }}
+        working-directory: tools/perf-browser
+        env:
+          ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
+        run: |
+          docker pull "$ENVSHELF_PERF_FIXTURE_IMAGE"
+          npm run test:envshelf
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: ${{ always() && runner.os == 'Linux' && needs.plan.outputs.browser == 'true' }}
+        with:
+          name: phase06-shell
+          path: local-reports/phase06-shell/
+          if-no-files-found: warn
+      - name: Phase 05 native integration
+        if: ${{ !cancelled() && needs.plan.outputs.phase05 == 'true' && steps.embedded.outcome == 'success' }}
+        run: bash tools/exp-05/run.sh --built
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: ${{ always() && needs.plan.outputs.phase05 == 'true' }}
+        with:
+          name: exp-05-${{ runner.os }}
+          path: local-reports/exp05-*.tar.gz
+          if-no-files-found: warn
+      - name: Docker build and recreation
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.docker == 'true' && steps.embedded.outcome == 'success' }}
+        run: |
+          image="envshelf-ci-smoke:$GITHUB_SHA"
+          revision=$(git rev-parse HEAD)
+          docker build --platform linux/amd64 -f deploy/Dockerfile --build-arg "ENVSHELF_GIT_COMMIT=$revision" -t "$image" .
+          ENVSHELF_SMOKE_IMAGE="$image" ENVSHELF_SMOKE_GIT_COMMIT="$revision" bash deploy/smoke.sh
+
+      - name: Require selected browser driver checks
+        if: ${{ always() }}
+        env:
+          PERF: ${{ needs.plan.outputs.perf_browser }}
+          BROWSER: ${{ needs.plan.outputs.browser }}
+          LINUX: ${{ needs.plan.outputs.linux }}
+          WINDOWS: ${{ needs.plan.outputs.windows }}
+          CHECKS: ${{ steps.perf_checks.outcome }}
+          NATIVE: ${{ steps.perf_native.outcome }}
+          PUBLISHED: ${{ steps.perf_published.outcome }}
+        run: bash tools/ci/check-perf-browser.sh
+
+  gate:
+    name: CI Gate
+    runs-on: ubuntu-24.04
+    if: ${{ always() }}
+    needs: [plan, verify, consumers, import]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require every selected check to succeed
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          CONSUMERS_REQUIRED: ${{ needs.plan.outputs.consumers }}
+          CONSUMERS_RESULT: ${{ needs.consumers.result }}
+          IMPORT_REQUIRED: ${{ needs.plan.outputs.import }}
+          IMPORT_RESULT: ${{ needs.import.result }}
+          SCOPE_REASON: ${{ needs.plan.outputs.reason }}
+        run: |
+          bash tools/ci/check-gate.sh
+ ./backend/internal/httpapi
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
