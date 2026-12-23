@@ -34,8 +34,14 @@ type Page struct {
 	More  bool     `json:"more"`
 }
 
-// Read returns bounded, deterministically ordered records inside the authorized transaction.
-func Read(ctx context.Context, tx *sql.Tx, f Filter) (Page, error) {
+func readQuery(f Filter) (string, []any) {
+	table := "activity_events"
+	// A time-ordered index scan can visit the entire index and table for
+	// sparse or absent residual matches. Preserve the prior bounded-sort
+	// table scan for such predicates; only time-only queries use auto plans.
+	if f.ActorID != 0 || f.Actor != "" || f.Name != "" || f.Action != "" || f.Outcome != "" {
+		table = "activity_events NOT INDEXED"
+	}
 	clauses := []string{"1=1"}
 	args := []any{}
 	add := func(clause string, value any) {
@@ -64,9 +70,15 @@ func Read(ctx context.Context, tx *sql.Tx, f Filter) (Page, error) {
 		add("outcome=?", f.Outcome)
 	}
 	args = append(args, f.Limit+1, f.Offset)
-	rows, err := tx.QueryContext(ctx, `SELECT CAST(id AS TEXT),occurred_at,actor_type,CAST(actor_id AS TEXT),actor_name,
+	return `SELECT CAST(id AS TEXT),occurred_at,actor_type,CAST(actor_id AS TEXT),actor_name,
  action,target_type,CAST(target_id AS TEXT),affected,outcome,source_ip,metadata
- FROM activity_events WHERE `+strings.Join(clauses, " AND ")+` ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?`, args...)
+ FROM ` + table + ` WHERE ` + strings.Join(clauses, " AND ") + ` ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?`, args
+}
+
+// Read returns bounded, deterministically ordered records inside the authorized transaction.
+func Read(ctx context.Context, tx *sql.Tx, f Filter) (Page, error) {
+	query, args := readQuery(f)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return Page{}, err
 	}

@@ -30,7 +30,10 @@ var security string
 //go:embed migrations/005_token_ip_whitelist.sql
 var tokenIPWhitelist string
 
-var currentSchema = []string{foundation, accounts, business, security, tokenIPWhitelist}
+//go:embed migrations/006_activity_time_index.sql
+var activityTimeIndex string
+
+var currentSchema = []string{foundation, accounts, business, security, tokenIPWhitelist, activityTimeIndex}
 
 const (
 	verifierName  = "master_key_verifier"
