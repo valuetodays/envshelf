@@ -228,3 +228,143 @@ unavailable; this is not pinned-driver timing. Hosted evidence is pending;
 do not infer deployed speedup, recommend production index changes, or
 close performance findings. Run the original command above; the composite
 subtests run under the same explicit test and default suite.
+
+## PERF-03.04.02 hosted composite-index results (2026-12-23)
+
+[PR #78](https://github.com/valuetodays/envshelf/pull/78) at
+`305b3ce96b69b1f5854f258d0087f4f80783513e` passed
+[CI #472](https://github.com/valuetodays/envshelf/actions/runs/51293461703)
+(all six jobs: plan, import, consumers, both verify jobs and CI Gate).
+Ubuntu job [158450362246](https://github.com/valuetodays/envshelf/actions/runs/51293461703/job/158450362246)
+contains the detailed run. From 2026-12-23T09:06:56.696639599Z to
+2026-12-23T09:07:32.592128132Z, elapsed 35.895451367 s including the
+original experiment. Actual Go 1.26.12, Linux amd64, SQLite 3.54.1,
+rollback journal delete, synchronous=2, MaxOpenConns=1. Explicit test
+PASS, 156 composite read records and 156 plan records, 3,276 timed reads,
+all independent ID/more and repeated full-page checks passed; 12 write
+records show exact final counts (3k/12k/52k) and integrity=ok. PR #78
+merged at `e42ecdd5b87fc240c71e549276db67eb863d8c5a`, independently verified actual main;
+[main CI #473](https://github.com/valuetodays/envshelf/actions/runs/51302572938)
+must pass before this evidence-only PR is merged.
+
+### Read observations (p50 / p95 / max milliseconds)
+
+Same fixture and sample count across four variants within each scale;
+compare within this run, not directly with the first experiment's
+slightly different fixture or a deployed browser request. No timing
+acceptance thresholds; p95 is near the maximum of 21 samples.
+
+| Rows | Case | Baseline | Time | Action/time | Both |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1000 | latest | 0.874 / 0.901 / 0.926 | 0.196 / 0.216 / 0.226 | 0.880 / 1.041 / 1.269 | 0.197 / 0.219 / 0.270 |
+| 1000 | deep_page | 1.445 / 1.538 / 1.709 | 0.214 / 0.242 / 0.255 | 1.454 / 1.527 / 1.560 | 0.218 / 0.231 / 0.232 |
+| 1000 | action | 0.405 / 0.510 / 0.523 | 0.255 / 0.272 / 0.273 | 0.204 / 0.222 / 0.476 | 0.203 / 0.219 / 0.260 |
+| 1000 | rare_action | 0.169 / 0.191 / 0.214 | 0.363 / 0.378 / 0.394 | 0.087 / 0.093 / 0.102 | 0.077 / 0.093 / 0.109 |
+| 1000 | absent_action | 0.163 / 0.184 / 0.195 | 0.343 / 0.356 / 0.361 | 0.075 / 0.081 / 0.108 | 0.069 / 0.076 / 0.101 |
+| 1000 | rare_actor | 0.159 / 0.193 / 0.197 | 0.339 / 0.358 / 0.363 | 0.159 / 0.164 / 0.166 | 0.343 / 0.372 / 0.373 |
+| 1000 | absent_actor | 0.137 / 0.161 / 0.166 | 0.308 / 0.329 / 0.330 | 0.145 / 0.164 / 0.164 | 0.313 / 0.337 / 0.338 |
+| 1000 | rare_name | 0.179 / 0.209 / 0.265 | 0.362 / 0.380 / 0.614 | 0.182 / 0.201 / 0.202 | 0.363 / 0.381 / 0.385 |
+| 1000 | absent_type | 0.177 / 0.206 / 0.210 | 0.351 / 0.365 / 0.367 | 0.180 / 0.192 / 0.194 | 0.354 / 0.373 / 0.375 |
+| 1000 | rare_outcome | 0.181 / 0.194 / 0.210 | 0.360 / 0.376 / 0.384 | 0.178 / 0.202 / 0.208 | 0.360 / 0.381 / 0.382 |
+| 1000 | action_date | 0.286 / 0.311 / 0.314 | 0.272 / 0.285 / 0.517 | 0.209 / 0.244 / 0.280 | 0.209 / 0.227 / 0.234 |
+| 1000 | actor_action | 0.214 / 0.225 / 0.451 | 0.386 / 0.404 / 0.530 | 0.210 / 0.225 / 0.227 | 0.211 / 0.228 / 0.241 |
+| 1000 | date_range | 0.393 / 0.413 / 0.758 | 0.205 / 0.230 / 0.253 | 0.403 / 0.428 / 0.521 | 0.202 / 0.232 / 0.234 |
+| 10000 | latest | 7.334 / 7.429 / 7.590 | 0.214 / 0.238 / 0.244 | 7.371 / 7.681 / 10.598 | 0.221 / 0.305 / 0.537 |
+| 10000 | deep_page | 14.700 / 14.876 / 14.904 | 0.413 / 0.462 / 0.466 | 14.725 / 14.995 / 15.104 | 0.415 / 0.444 / 0.467 |
+| 10000 | action | 2.293 / 2.391 / 2.428 | 0.265 / 0.289 / 0.511 | 0.205 / 0.231 / 0.231 | 0.202 / 0.227 / 0.495 |
+| 10000 | rare_action | 0.839 / 0.872 / 1.022 | 2.749 / 2.828 / 3.076 | 0.143 / 0.160 / 0.166 | 0.127 / 0.149 / 0.164 |
+| 10000 | absent_action | 0.787 / 0.814 / 0.834 | 2.722 / 2.785 / 2.812 | 0.086 / 0.106 / 0.109 | 0.071 / 0.097 / 0.103 |
+| 10000 | rare_actor | 0.688 / 0.736 / 1.018 | 2.561 / 2.849 / 4.022 | 0.690 / 0.747 / 1.026 | 2.566 / 2.660 / 2.996 |
+| 10000 | absent_actor | 0.594 / 0.607 / 0.621 | 2.464 / 2.487 / 2.505 | 0.595 / 0.616 / 0.616 | 2.457 / 2.532 / 2.575 |
+| 10000 | rare_name | 0.869 / 0.884 / 0.897 | 2.743 / 2.817 / 2.859 | 0.879 / 0.922 / 1.156 | 2.737 / 2.770 / 2.783 |
+| 10000 | absent_type | 0.940 / 0.978 / 1.061 | 2.855 / 2.916 / 3.232 | 0.948 / 1.002 / 1.036 | 2.846 / 2.936 / 3.068 |
+| 10000 | rare_outcome | 0.886 / 0.934 / 0.939 | 2.741 / 2.809 / 2.812 | 0.897 / 0.955 / 1.198 | 2.726 / 2.835 / 3.136 |
+| 10000 | action_date | 1.183 / 1.210 / 1.218 | 0.283 / 0.339 / 0.517 | 0.210 / 0.230 / 0.238 | 0.211 / 0.248 / 0.513 |
+| 10000 | actor_action | 0.940 / 0.990 / 1.140 | 0.646 / 0.692 / 0.846 | 0.305 / 0.325 / 0.325 | 0.297 / 0.324 / 0.557 |
+| 10000 | date_range | 2.345 / 2.402 / 2.660 | 0.211 / 0.241 / 0.320 | 2.350 / 2.433 / 2.534 | 0.214 / 0.236 / 0.236 |
+| 50000 | latest | 36.818 / 37.081 / 37.136 | 0.287 / 0.329 / 0.330 | 36.917 / 37.766 / 37.844 | 0.438 / 0.485 / 0.663 |
+| 50000 | deep_page | 80.916 / 81.596 / 81.805 | 1.376 / 1.409 / 1.425 | 81.316 / 84.057 / 89.876 | 1.362 / 1.407 / 1.438 |
+| 50000 | action | 11.002 / 11.311 / 11.346 | 0.305 / 0.343 / 0.388 | 0.232 / 0.257 / 0.264 | 0.224 / 0.250 / 0.265 |
+| 50000 | rare_action | 3.840 / 4.171 / 4.545 | 12.963 / 13.514 / 13.561 | 0.260 / 0.290 / 0.309 | 0.386 / 0.432 / 0.433 |
+| 50000 | absent_action | 4.044 / 4.286 / 4.502 | 74.096 / 76.956 / 80.995 | 0.181 / 0.209 / 0.238 | 0.101 / 0.232 / 0.236 |
+| 50000 | rare_actor | 3.297 / 3.591 / 3.703 | 7.284 / 7.922 / 8.041 | 3.259 / 3.475 / 3.589 | 35.247 / 36.066 / 36.429 |
+| 50000 | absent_actor | 3.141 / 3.257 / 3.330 | 76.394 / 77.563 / 77.695 | 3.135 / 3.193 / 3.200 | 139.078 / 150.145 / 151.125 |
+| 50000 | rare_name | 4.294 / 4.573 / 4.586 | 10.909 / 11.286 / 11.345 | 4.248 / 4.547 / 4.738 | 36.056 / 36.854 / 38.053 |
+| 50000 | absent_type | 4.714 / 4.815 / 6.219 | 80.227 / 81.360 / 81.641 | 4.715 / 5.113 / 5.197 | 142.352 / 153.874 / 154.183 |
+| 50000 | rare_outcome | 4.524 / 4.922 / 4.966 | 23.612 / 24.442 / 25.327 | 4.456 / 4.609 / 4.866 | 72.966 / 73.923 / 74.058 |
+| 50000 | action_date | 5.360 / 5.761 / 5.997 | 0.978 / 1.040 / 1.071 | 0.245 / 0.327 / 0.346 | 0.393 / 0.439 / 0.439 |
+| 50000 | actor_action | 4.242 / 4.471 / 4.734 | 5.255 / 5.320 / 5.395 | 0.379 / 0.426 / 0.699 | 1.296 / 1.457 / 1.479 |
+| 50000 | date_range | 11.632 / 11.945 / 12.127 | 0.413 / 0.478 / 0.595 | 11.767 / 12.016 / 12.019 | 0.407 / 0.466 / 0.475 |
+
+All 52 case/variant plan signatures were identical across all three
+scales. The baseline always scans the table with a temporary B-tree for
+sorting. The time index scans in order except bounded date searches.
+Action/time alone searches for action predicates (including date bounds
+when supplied), otherwise scans the table with temporary sort. Both
+indexes use action/time for action predicates, time/order for latest and
+deep pages, bounded time search for date-only, and a time-index scan for
+actor ID/name/type or outcome without action. Residual predicates are
+not automatically selective merely because ordering is indexed.
+
+At 50k: time-only latest 37.081 -> 0.329 ms p95 (112.7x), but absent
+action 4.286 -> 76.956 ms (17.96x slower). Action/time alone fixes absent
+action (0.209 ms) but does not accelerate latest (37.766 ms) or deep
+pagination (84.057 ms). Both retains default/deep gains (0.485/1.407 ms)
+and fixes absent action (0.232 ms), yet absent actor 3.257 -> 150.145 ms
+(46.10x slower), absent actor type 4.815 -> 153.874 ms (31.96x slower),
+rare outcome 4.922 -> 73.923 ms (15.02x slower). The both versus time
+scan uses the same reported index for residual predicates; the additional
+magnitude may involve page/cache effects or runner noise and is not
+attributed to a verified mechanism. It is not necessary to know the full
+mechanism to reject an unconditional migration.
+
+### Allocated space, index creation and committed batch inserts
+
+Four 500-event batches per variant; p50 uses the existing nearest-rank
+helper (with four samples, second sorted value), p95=max; no reliable
+write-tail inference. Initial bytes are page_count times page_size, not
+physical allocation. Baseline build_ms is measurement overhead; no DDL.
+
+| Rows | Variant | Initial bytes | Added KiB | Build ms | Insert p50 / p95 / max ms | Final bytes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1000 | baseline | 176128 | 0 | 0.128 | 2.687 / 3.236 / 3.236 | 299008 |
+| 1000 | time | 200704 | 24 | 1.330 | 3.035 / 3.177 / 3.177 | 393216 |
+| 1000 | action_time | 208896 | 32 | 1.520 | 3.197 / 3.266 / 3.266 | 434176 |
+| 1000 | both | 233472 | 56 | 6.332 | 3.602 / 29.030 / 29.030 | 528384 |
+| 10000 | baseline | 720896 | 0 | 0.178 | 2.632 / 6.986 / 6.986 | 839680 |
+| 10000 | time | 897024 | 172 | 35.717 | 2.999 / 80.627 / 80.627 | 1085440 |
+| 10000 | action_time | 978944 | 252 | 7.385 | 3.271 / 3.819 / 3.819 | 1196032 |
+| 10000 | both | 1155072 | 424 | 11.316 | 3.638 / 103.060 / 103.060 | 1441792 |
+| 50000 | baseline | 3207168 | 0 | 0.147 | 2.602 / 153.468 / 153.468 | 3334144 |
+| 50000 | time | 4104192 | 876 | 16.824 | 3.249 / 35.807 / 35.807 | 4308992 |
+| 50000 | action_time | 4517888 | 1280 | 89.484 | 3.388 / 12.711 / 12.711 | 4759552 |
+| 50000 | both | 5414912 | 2156 | 52.611 | 3.760 / 15.543 / 15.543 | 5734400 |
+
+At 50k both adds 2,156 KiB (+68.8%), time alone adds 876 KiB (+28.0%),
+action/time alone adds 1,280 KiB (+40.9%). Both batch p50 2.602 ->
+3.760 ms (+44.5%); time 3.249 (+24.9%), action/time 3.388 (+30.2%).
+Large isolated write and index build observations (including baseline
+153.468 ms write max) demonstrate why four observations cannot establish
+production write tail or a stable relative cost.
+
+### Disposition and next bounded experiment proposal
+
+Reject a blanket production time-only or dual-index migration; action/time
+alone does not resolve the default-list growth. All candidates remain
+experimental. Do not add an index for every filter. Propose
+PERF-03.04.03: compare explicit, test-only query strategy candidates on
+the same disposable pinned-driver fixture before changing production SQL.
+Compare baseline and unchanged indexed queries to a time/order index
+with a full-table-scan fallback for unsupported residual predicates
+(including absent action), and to a dual-index variant with action/time
+for action filters and full-table-scan fallback for unsupported predicates
+without action. Evaluate whether bounded date predicates justify an
+index search; add matched common and rare/absent predicates and narrow/
+wide time bounds with independent page/order/more oracle. Use static
+SQL strategy choices (e.g. NOT INDEXED only in the test), bound values,
+record actual plans, read/write/space cost, and test semantic equivalence;
+no new index proliferation. Planner-statistics variants only if separately
+justified by evidence. This is a proposed subsequent experiment, not
+production implementation or acceptance. Keep broader CPU growth,
+Project tail and database-growth attribution, 60-minute retest and all
+resource/durability gates open. No service image or deployment change.

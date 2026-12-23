@@ -492,3 +492,24 @@ Local Python preflight 156/156 checks passed; actual Go evidence pending.
 No production code, database schema, retention, deployment, dependency,
 image/tag or formal acceptance change. Evaluate hosted results before
 choosing any further query or index strategy.
+
+### PERF-03.04.02 hosted evidence and next strategy proposal (2026-12-23)
+
+[PR #78 CI #472](https://github.com/valuetodays/envshelf/actions/runs/51293461703)
+passed all six jobs, merged at `e42ecdd5b87fc240c71e549276db67eb863d8c5a`, independently verified main.
+[Main CI #473](https://github.com/valuetodays/envshelf/actions/runs/51302572938)
+must pass before merging this evidence-only follow-up. [Full report](../testing/phase-07-perf-03-04-activity-index.md#perf-030402-hosted-composite-index-results-2026-12-23):
+156 variant/case/size combinations and all integrity checks PASS, actual
+Go SQLite. At 50k both-index latest 37.081 -> 0.485 ms p95, absent action
+4.286 -> 0.232 ms, but absent actor 3.257 -> 150.145 ms (46.10x slower),
+absent actor type 4.815 -> 153.874 ms (31.96x slower). Both adds 2,156 KiB
+(+68.8%) and 500-event batch p50 +44.5% (four samples only). Reject
+unconditional time-only/dual-index production migrations; action-only
+fails to improve latest/deep pages. No new production index or SQL here.
+Proposed PERF-03.04.03: bounded disposable query-strategy comparison,
+selective indexed paths vs explicit table-scan fallback for unsupported
+predicates, including matched common/sparse/nonmatching filters and
+narrow/wide date bounds, same correctness and cost evidence. Authorize
+only the evidence archive in this PR, not subsequent implementation;
+no schema, deployment, image/tag, dependencies, retention or CI changes.
+PERF-OPT-ACTIVITY and CPU/Project/DB findings and 60-minute retest remain open.
