@@ -421,3 +421,176 @@ Go/gofmt unavailable; hosted pinned-driver execution, full CI and evidence
 review pending. No claim of performance improvement until measured.
 Run the original explicit diagnostic command above, now including the
 strategy subtests; default tests retain all earlier regressions.
+
+## PERF-03.04.03 hosted strategy results and preferred candidate (2026-12-23)
+
+[PR #80](https://github.com/valuetodays/envshelf/pull/80) at
+`4adfbefaf0c25439831e8f9f23ec18dd42509fbc` passed
+[CI #476](https://github.com/valuetodays/envshelf/actions/runs/51312061469)
+(all six jobs). Ubuntu job [158513595680](https://github.com/valuetodays/envshelf/actions/runs/51312061469/job/158513595680)
+contains the detailed experiment. START 2026-12-23T10:43:28.290929807Z,
+END 2026-12-23T10:44:16.831358485Z, elapsed
+48.540404222 s includes all three experiments. Actual Go 1.26.12,
+Linux amd64, SQLite 3.54.1, journal DELETE, synchronous=2, max_open=1.
+Test PASS. All 330 strategy/case/size records and plans present,
+6,930 timed strategy reads, independent expected IDs/more, real reader
+page parity and repeated full-page checks passed; 9 write records show
+exact final counts (4k/13k/53k) and integrity=ok. PR #80 merged at
+`c4b84e418307a409df271b1ad6ede9b8864c83b3`, actual main independently verified.
+[Main CI #477](https://github.com/valuetodays/envshelf/actions/runs/51327320274)
+must pass before merging this evidence-only follow-up.
+
+### Read observations (p50 / p95 / max milliseconds)
+
+Each strategy uses the same test-only decoder with synthetic NULL
+metadata, prebuilt SQL, begin/query/scan/close/commit. Do not compare
+absolute times directly with prior experiments that time the real
+reader or a deployed HTTP request. 21 warm observations per cell;
+no p99 claim or timing pass/fail threshold.
+
+| Rows | Case | Baseline | Time auto | Time guard | Both auto | Both guard |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1000 | latest | 0.710 / 0.764 / 0.820 | 0.122 / 0.138 / 0.291 | 0.119 / 0.132 / 0.135 | 0.122 / 0.155 / 0.334 | 0.119 / 0.136 / 0.332 |
+| 1000 | deep_page | 1.207 / 1.255 / 1.505 | 0.143 / 0.228 / 0.395 | 0.136 / 0.156 / 0.200 | 0.134 / 0.151 / 0.161 | 0.131 / 0.148 / 0.175 |
+| 1000 | action | 0.296 / 0.317 / 0.651 | 0.179 / 0.189 / 0.193 | 0.280 / 0.342 / 0.385 | 0.129 / 0.156 / 0.378 | 0.124 / 0.147 / 0.148 |
+| 1000 | rare_action | 0.100 / 0.117 / 0.125 | 0.258 / 0.287 / 0.351 | 0.101 / 0.116 / 0.174 | 0.042 / 0.058 / 0.059 | 0.040 / 0.044 / 0.049 |
+| 1000 | absent_action | 0.092 / 0.102 / 0.114 | 0.253 / 0.263 / 0.264 | 0.098 / 0.102 / 0.104 | 0.038 / 0.045 / 0.055 | 0.036 / 0.038 / 0.078 |
+| 1000 | common_actor | 0.227 / 0.270 / 0.339 | 0.199 / 0.217 / 0.220 | 0.230 / 0.251 / 0.252 | 0.199 / 0.400 / 0.540 | 0.228 / 0.265 / 0.268 |
+| 1000 | rare_actor | 0.084 / 0.098 / 0.100 | 0.237 / 0.254 / 0.269 | 0.085 / 0.091 / 0.106 | 0.240 / 0.271 / 0.786 | 0.085 / 0.105 / 0.123 |
+| 1000 | absent_actor | 0.079 / 0.090 / 0.113 | 0.225 / 0.239 / 0.267 | 0.080 / 0.091 / 0.102 | 0.226 / 0.239 / 0.246 | 0.081 / 0.091 / 0.359 |
+| 1000 | common_name | 0.753 / 0.860 / 1.036 | 0.133 / 0.249 / 0.257 | 0.742 / 0.771 / 0.819 | 0.129 / 0.172 / 0.352 | 0.746 / 0.770 / 0.771 |
+| 1000 | rare_name | 0.099 / 0.109 / 0.127 | 0.255 / 0.276 / 0.286 | 0.101 / 0.111 / 0.112 | 0.258 / 0.267 / 0.277 | 0.103 / 0.117 / 0.117 |
+| 1000 | common_type | 0.758 / 0.785 / 1.176 | 0.133 / 0.167 / 0.190 | 0.750 / 0.779 / 0.783 | 0.132 / 0.144 / 0.276 | 0.752 / 0.777 / 0.825 |
+| 1000 | absent_type | 0.110 / 0.124 / 0.125 | 0.260 / 0.272 / 0.275 | 0.107 / 0.122 / 0.125 | 0.258 / 0.271 / 0.277 | 0.107 / 0.114 / 0.115 |
+| 1000 | common_outcome | 0.763 / 0.854 / 1.088 | 0.135 / 0.147 / 0.254 | 0.758 / 0.778 / 1.101 | 0.130 / 0.147 / 0.185 | 0.748 / 0.772 / 0.787 |
+| 1000 | rare_outcome | 0.103 / 0.117 / 0.125 | 0.259 / 0.273 / 0.288 | 0.101 / 0.117 / 0.123 | 0.256 / 0.276 / 0.294 | 0.100 / 0.107 / 0.109 |
+| 1000 | action_date | 0.082 / 0.103 / 0.103 | 0.048 / 0.054 / 0.059 | 0.084 / 0.128 / 0.131 | 0.048 / 0.065 / 0.095 | 0.047 / 0.049 / 0.060 |
+| 1000 | actor_action | 0.144 / 0.170 / 0.214 | 0.292 / 0.307 / 0.314 | 0.143 / 0.161 / 0.164 | 0.143 / 0.161 / 0.376 | 0.138 / 0.153 / 0.154 |
+| 1000 | date_range | 0.685 / 0.710 / 0.721 | 0.129 / 0.139 / 0.144 | 0.122 / 0.144 / 0.361 | 0.124 / 0.136 / 0.149 | 0.124 / 0.151 / 0.410 |
+| 1000 | narrow_actor | 0.077 / 0.096 / 0.103 | 0.044 / 0.047 / 0.049 | 0.076 / 0.093 / 0.098 | 0.044 / 0.046 / 0.048 | 0.075 / 0.089 / 0.097 |
+| 1000 | wide_actor | 0.114 / 0.197 / 0.260 | 0.256 / 0.280 / 0.282 | 0.115 / 0.123 / 0.124 | 0.252 / 0.269 / 0.272 | 0.113 / 0.130 / 0.296 |
+| 1000 | narrow_outcome | 0.079 / 0.094 / 0.104 | 0.045 / 0.060 / 0.060 | 0.076 / 0.083 / 0.090 | 0.045 / 0.048 / 0.059 | 0.078 / 0.093 / 0.100 |
+| 1000 | wide_outcome | 0.128 / 0.167 / 0.233 | 0.272 / 0.306 / 0.369 | 0.127 / 0.143 / 0.177 | 0.273 / 0.292 / 0.330 | 0.126 / 0.178 / 0.192 |
+| 1000 | absent_combined | 0.095 / 0.110 / 0.117 | 0.246 / 0.258 / 0.278 | 0.100 / 0.116 / 0.117 | 0.042 / 0.045 / 0.056 | 0.041 / 0.059 / 0.059 |
+| 10000 | latest | 6.452 / 6.758 / 6.834 | 0.141 / 0.268 / 0.326 | 0.126 / 0.148 / 0.357 | 0.122 / 0.140 / 0.158 | 0.126 / 0.150 / 0.164 |
+| 10000 | deep_page | 12.606 / 12.938 / 13.040 | 0.310 / 0.345 / 0.431 | 0.264 / 0.318 / 0.414 | 0.268 / 0.300 / 0.404 | 0.268 / 0.292 / 0.401 |
+| 10000 | action | 1.860 / 1.986 / 2.055 | 0.193 / 0.286 / 0.504 | 1.876 / 1.924 / 1.959 | 0.144 / 0.179 / 0.183 | 0.129 / 0.155 / 0.159 |
+| 10000 | rare_action | 0.616 / 0.637 / 0.790 | 2.218 / 2.285 / 2.290 | 0.629 / 0.675 / 0.706 | 0.089 / 0.104 / 0.108 | 0.079 / 0.109 / 0.307 |
+| 10000 | absent_action | 0.562 / 0.597 / 0.850 | 2.153 / 2.261 / 2.270 | 0.571 / 0.590 / 0.602 | 0.048 / 0.062 / 0.064 | 0.039 / 0.050 / 0.064 |
+| 10000 | common_actor | 1.351 / 1.382 / 1.485 | 0.217 / 0.240 / 0.406 | 1.333 / 1.403 / 1.522 | 0.211 / 0.234 / 0.447 | 1.344 / 1.360 / 1.362 |
+| 10000 | rare_actor | 0.496 / 0.525 / 0.529 | 1.999 / 2.083 / 2.098 | 0.487 / 0.603 / 0.623 | 2.016 / 2.280 / 2.319 | 0.496 / 0.516 / 0.613 |
+| 10000 | absent_actor | 0.413 / 0.438 / 0.463 | 1.916 / 1.995 / 2.008 | 0.411 / 0.434 / 0.435 | 1.948 / 2.087 / 2.626 | 0.411 / 0.427 / 0.591 |
+| 10000 | common_name | 6.740 / 6.812 / 6.814 | 0.146 / 0.161 / 0.164 | 6.732 / 7.048 / 7.110 | 0.147 / 0.218 / 0.474 | 6.737 / 6.796 / 6.806 |
+| 10000 | rare_name | 0.627 / 0.653 / 0.918 | 2.234 / 2.279 / 2.529 | 0.638 / 0.659 / 0.676 | 2.217 / 2.299 / 2.336 | 0.629 / 0.658 / 0.659 |
+| 10000 | common_type | 6.739 / 6.817 / 6.931 | 0.143 / 0.164 / 0.180 | 6.751 / 6.888 / 6.948 | 0.146 / 0.183 / 0.301 | 6.731 / 6.810 / 6.948 |
+| 10000 | absent_type | 0.650 / 0.673 / 0.676 | 2.225 / 2.269 / 2.294 | 0.654 / 0.694 / 0.709 | 2.221 / 2.279 / 2.602 | 0.651 / 0.675 / 0.684 |
+| 10000 | common_outcome | 6.766 / 6.850 / 6.879 | 0.145 / 0.161 / 0.171 | 6.762 / 6.828 / 7.046 | 0.147 / 0.179 / 0.376 | 6.755 / 6.825 / 6.830 |
+| 10000 | rare_outcome | 0.640 / 0.660 / 0.663 | 2.232 / 2.325 / 2.524 | 0.642 / 0.714 / 0.723 | 2.231 / 2.359 / 2.368 | 0.642 / 0.655 / 0.670 |
+| 10000 | action_date | 0.436 / 0.459 / 0.477 | 0.116 / 0.139 / 0.446 | 0.430 / 0.458 / 0.575 | 0.085 / 0.104 / 0.196 | 0.081 / 0.104 / 0.116 |
+| 10000 | actor_action | 0.716 / 1.040 / 1.065 | 0.506 / 0.530 / 0.757 | 0.720 / 0.847 / 1.003 | 0.235 / 0.261 / 0.443 | 0.222 / 0.267 / 0.273 |
+| 10000 | date_range | 6.083 / 6.155 / 6.240 | 0.145 / 0.326 / 0.394 | 0.137 / 0.197 / 0.420 | 0.129 / 0.172 / 0.258 | 0.128 / 0.142 / 0.152 |
+| 10000 | narrow_actor | 0.398 / 0.420 / 0.514 | 0.078 / 0.089 / 0.090 | 0.391 / 0.420 / 0.431 | 0.076 / 0.092 / 0.095 | 0.393 / 0.427 / 0.442 |
+| 10000 | wide_actor | 0.692 / 0.734 / 0.771 | 2.102 / 2.311 / 2.388 | 0.696 / 0.724 / 0.740 | 2.132 / 2.178 / 2.489 | 0.683 / 0.717 / 1.040 |
+| 10000 | narrow_outcome | 0.395 / 0.421 / 0.423 | 0.083 / 0.101 / 0.101 | 0.397 / 0.415 / 0.416 | 0.081 / 0.092 / 0.092 | 0.389 / 0.415 / 0.418 |
+| 10000 | wide_outcome | 0.823 / 0.842 / 0.946 | 2.334 / 2.405 / 2.432 | 0.829 / 0.840 / 0.848 | 2.329 / 2.388 / 2.389 | 0.822 / 0.841 / 1.218 |
+| 10000 | absent_combined | 0.563 / 0.588 / 0.595 | 2.154 / 2.253 / 2.259 | 0.581 / 0.600 / 0.608 | 0.060 / 0.067 / 0.083 | 0.047 / 0.067 / 0.071 |
+| 50000 | latest | 32.893 / 33.015 / 33.066 | 0.194 / 0.224 / 0.224 | 0.141 / 0.202 / 0.205 | 0.148 / 0.208 / 0.480 | 0.135 / 0.193 / 0.204 |
+| 50000 | deep_page | 67.820 / 68.569 / 68.841 | 1.043 / 1.118 / 1.122 | 0.832 / 1.073 / 1.152 | 0.992 / 1.041 / 1.041 | 0.857 / 1.093 / 1.388 |
+| 50000 | action | 9.517 / 9.799 / 10.107 | 0.237 / 0.254 / 0.264 | 9.536 / 9.718 / 9.730 | 0.209 / 0.321 / 0.591 | 0.184 / 0.242 / 0.610 |
+| 50000 | rare_action | 3.452 / 3.534 / 3.535 | 7.084 / 7.328 / 7.548 | 3.128 / 3.535 / 3.608 | 0.243 / 0.267 / 0.411 | 0.209 / 0.259 / 0.262 |
+| 50000 | absent_action | 3.320 / 3.507 / 3.527 | 13.832 / 14.472 / 14.723 | 2.662 / 3.409 / 3.558 | 0.068 / 0.090 / 0.095 | 0.040 / 0.070 / 0.071 |
+| 50000 | common_actor | 7.293 / 7.417 / 7.485 | 0.414 / 0.939 / 1.122 | 7.338 / 7.496 / 8.253 | 0.417 / 0.594 / 0.599 | 7.274 / 7.366 / 7.423 |
+| 50000 | rare_actor | 2.850 / 2.941 / 2.980 | 5.601 / 14.970 / 15.064 | 2.797 / 2.934 / 3.241 | 4.372 / 15.016 / 18.681 | 2.756 / 2.951 / 3.205 |
+| 50000 | absent_actor | 2.777 / 2.854 / 2.867 | 43.560 / 58.940 / 59.170 | 2.766 / 2.842 / 2.854 | 41.520 / 58.107 / 58.193 | 2.641 / 2.851 / 3.061 |
+| 50000 | common_name | 35.169 / 35.467 / 35.497 | 0.255 / 0.280 / 0.284 | 35.119 / 35.371 / 35.389 | 0.251 / 0.289 / 0.292 | 35.087 / 35.393 / 35.480 |
+| 50000 | rare_name | 3.585 / 3.694 / 3.722 | 5.924 / 15.291 / 15.622 | 3.537 / 3.677 / 3.708 | 4.704 / 15.447 / 15.543 | 3.415 / 3.646 / 3.675 |
+| 50000 | common_type | 35.079 / 35.406 / 35.489 | 0.263 / 0.295 / 0.601 | 35.179 / 35.805 / 36.263 | 0.263 / 0.328 / 0.673 | 35.147 / 35.310 / 35.419 |
+| 50000 | absent_type | 4.065 / 4.135 / 4.190 | 45.471 / 60.924 / 60.931 | 4.048 / 4.178 / 4.255 | 43.457 / 60.369 / 60.416 | 3.937 / 4.202 / 4.207 |
+| 50000 | common_outcome | 35.219 / 35.567 / 35.871 | 0.251 / 0.304 / 0.369 | 35.269 / 35.822 / 36.139 | 0.253 / 0.302 / 0.304 | 35.190 / 35.389 / 35.657 |
+| 50000 | rare_outcome | 3.832 / 4.040 / 4.285 | 16.171 / 30.710 / 30.931 | 3.792 / 3.865 / 3.932 | 14.012 / 30.649 / 30.674 | 3.673 / 3.892 / 3.952 |
+| 50000 | action_date | 2.463 / 2.609 / 2.724 | 0.243 / 0.276 / 0.334 | 2.453 / 2.689 / 2.774 | 0.224 / 0.247 / 0.255 | 0.203 / 0.248 / 0.313 |
+| 50000 | actor_action | 3.740 / 3.866 / 4.194 | 0.645 / 0.670 / 0.704 | 3.718 / 3.772 / 4.007 | 0.624 / 0.649 / 0.703 | 0.590 / 0.624 / 0.634 |
+| 50000 | date_range | 30.913 / 31.248 / 31.307 | 0.208 / 0.230 / 0.236 | 0.143 / 0.219 / 0.501 | 0.212 / 0.330 / 0.623 | 0.192 / 0.214 / 0.219 |
+| 50000 | narrow_actor | 2.374 / 2.545 / 2.794 | 0.399 / 0.697 / 0.705 | 2.356 / 2.501 / 2.679 | 0.385 / 0.710 / 0.715 | 2.354 / 2.423 / 2.668 |
+| 50000 | wide_actor | 3.863 / 4.028 / 4.100 | 6.087 / 15.361 / 15.475 | 3.828 / 3.994 / 4.290 | 4.809 / 15.239 / 15.434 | 3.722 / 3.958 / 4.081 |
+| 50000 | narrow_outcome | 2.381 / 2.524 / 2.567 | 0.421 / 0.712 / 0.722 | 2.386 / 2.515 / 2.522 | 0.406 / 0.724 / 0.728 | 2.377 / 2.463 / 2.521 |
+| 50000 | wide_outcome | 4.760 / 4.937 / 5.234 | 17.037 / 31.793 / 31.807 | 4.728 / 5.057 / 5.127 | 14.884 / 31.319 / 31.736 | 4.614 / 5.142 / 5.201 |
+| 50000 | absent_combined | 3.437 / 3.544 / 3.610 | 14.001 / 14.669 / 14.672 | 2.730 / 3.447 / 3.469 | 0.256 / 0.287 / 0.586 | 0.209 / 0.272 / 0.280 |
+
+All 110 case/variant plan signatures were unchanged across three scales.
+All 96 explicit fallback plans used a table scan and temporary sort.
+Default/deep use time-index scan, date-only bounded time search; both
+variants with action predicates use the action/time index, including
+range bounds when present. The time-only automatic strategy uses the
+ordered index for residual filters (bounded search for date predicates).
+Guard strategies select NOT INDEXED for unsupported predicates, even
+when a narrow range would otherwise use a bounded index search.
+
+At 50k, time_guard latest p95 33.015 -> 0.202 ms (163.4x), deep page
+68.569 -> 1.073 ms (63.9x), date-only 31.248 -> 0.219 ms (142.7x).
+Absent actor time_auto 58.940 -> time_guard 2.842 ms (baseline 2.854),
+absent action 14.472 -> 3.409 ms (baseline 3.507), rare outcome
+30.710 -> 3.865 ms (baseline 4.040). Both_guard also removes no-match
+actor regression, and accelerates Action filters, but costs a second
+index. Across the 66 baseline/time_guard comparisons, largest absolute
+P95 increase is 0.399 ms (50k common_type 35.406 -> 35.805); largest
+relative increase is 24.3% at 1k action_date (0.103 -> 0.128 ms).
+Both_guard's largest absolute P95 increase is 0.205 ms (50k wide_outcome),
+maximum relative increase 7.34% at 1k rare_name (0.109 -> 0.117 ms).
+These are descriptive observations, not statistically established
+noninferiority bounds. Conservative guards trade away automatic-plan
+improvements on common filters (50k common_name 0.280 -> 35.371 ms,
+baseline 35.467) and narrow bounds (narrow_actor 0.697 -> 2.501 ms,
+baseline 2.545), but avoid large regressions versus current schema.
+Magnitude of earlier dual-index outliers differs across CI runs;
+plan identity alone does not establish cache/I/O causation.
+
+### Space and committed batch inserts
+
+Six 500-event batches, nearest-rank p50 (third sorted value), p95=max;
+small observational sample only. Initial bytes are page_count*page_size,
+not filesystem usage. No baseline DDL, build time measures overhead.
+
+| Rows | DB | Initial bytes | Added KiB | Build ms | Write p50/p95/max ms | Final bytes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1000 | baseline | 176128 | 0 | 0.061 | 1.751 / 2.084 / 2.084 | 356352 |
+| 1000 | time | 200704 | 24 | 0.748 | 2.020 / 2.094 / 2.094 | 483328 |
+| 1000 | both | 233472 | 56 | 1.618 | 2.616 / 3.483 / 3.483 | 667648 |
+| 10000 | baseline | 720896 | 0 | 0.095 | 1.597 / 2.004 / 2.004 | 901120 |
+| 10000 | time | 897024 | 172 | 3.043 | 1.956 / 2.009 / 2.009 | 1179648 |
+| 10000 | both | 1155072 | 424 | 8.487 | 2.467 / 3.131 / 3.131 | 1576960 |
+| 50000 | baseline | 3207168 | 0 | 0.133 | 1.839 / 2.407 / 2.407 | 3399680 |
+| 50000 | time | 4104192 | 876 | 13.504 | 2.176 / 2.283 / 2.283 | 4411392 |
+| 50000 | both | 5414912 | 2156 | 42.641 | 2.773 / 2.984 / 2.984 | 5890048 |
+
+At 50k, single time index +876 KiB (+28.0%), batch p50 1.839 -> 2.176 ms
+(+18.3%); both +2,156 KiB (+68.8%), batch p50 2.773 ms (+50.8%).
+Space matches previous fixture; measurements cannot establish production
+write tails. No concurrent reads/writes, retention, schema upgrade,
+non-NULL metadata, real browser API or CPU attribution in this experiment.
+
+### Recommendation and production decision boundary
+
+Prefer the single time/order index with a conservative static fallback
+for any Action/actor ID/type/name/outcome predicate (date-only and
+unfiltered queries retain the planner). This targets the observed
+unfiltered-list growth with a smaller storage/write cost and limits
+regressions against the current schema. Do not add the second index
+or use universal indexed scans. Common/action/narrow residual filter
+speedups remain deferred, not claimed. No need for more speculative
+index combinations now. The proposed next increment PERF-03.04.04 is
+conditional on explicit owner approval for production SQL and migration:
+add only the time index in a new forward migration, keep schema upgrade
+and backup/restore compatibility, retain existing bound parameters,
+filter/order/pagination semantics and typed metadata redaction, ensure
+no hint points to a missing index, verify real audit.Read and retention
+prune/atomic writes with representative common/sparse/absent/combined
+filters, old/fresh DB migration, existing API/security, all CI checks.
+Evaluate matched concurrent read/write and deployed browser evidence
+before accepting a real improvement; no image/tag or deployed load
+without separate authorization. If production changes remain paused,
+continue the approved separate diagnostic sequence (connection/transaction
+waiting and Project create tail) rather than extending index speculation.
+CPU/DB growth attribution, corrected 60-minute run and all broader
+acceptance/durability findings remain open. This PR archives evidence
+only and does not authorize production changes.
