@@ -637,3 +637,25 @@ CPU/RSS, database growth and write latency. Corrected 60-minute run, CPU,
 Project create tail, DB growth and AC04/resource acceptance remain open.
 No dependency, service image publication, deployment, release/tag, retention
 policy or capacity claim authorized.
+
+### PERF-03.04.04 hosted regression and merge (2026-12-23)
+
+[PR #82 CI #480](https://github.com/valuetodays/envshelf/actions/runs/51333712297)
+passed six jobs: plan, consumers, Windows and Ubuntu verification, import,
+CI Gate. Both platforms passed Go format/vet/tests, native smoke, Chrome
+account flow, external driver against current native build and Phase 05
+native integration. Ubuntu additionally passed expanded Activity Log index
+experiment, race detection, Grafana metric contract and Docker build/recreation.
+PR #82 merged at `5eac41cf713f75665880c3ab0ba14d019d499224`, independently verified actual main.
+[Main CI #481](https://github.com/valuetodays/envshelf/actions/runs/51339705669)
+must pass before merging this documentation-only archive. The 006 migration
+and guarded query are integrated; hosted regression is not an owner workload
+or measured deployment improvement. No image/tag, deployment, resource or
+acceptance closure. Earlier 005 backup restore policy remains unchanged.
+
+Next: [PERF-03.05.01 transaction and Project creation diagnostics](../testing/phase-07-perf-03-05-transaction-diagnostics.md).
+Static trace identifies single-connection immediate transactions and route-level
+measurement limitations. Test-only matched synthetic history, native HTTP,
+connection-wait deltas, controlled contention and component timing proposed;
+no production change or causal conclusion. CPU, Project tail, DB growth,
+real Activity Log improvement and corrected 60-minute retest remain open.
