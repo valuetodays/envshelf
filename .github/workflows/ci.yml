@@ -187,6 +187,11 @@ jobs:
           test -z "$(gofmt -l backend)"
           go vet ./...
           go test -count=1 ./...
+      - name: Activity Log index experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        env:
+          ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
+        run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.

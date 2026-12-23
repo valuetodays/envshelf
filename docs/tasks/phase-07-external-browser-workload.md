@@ -428,3 +428,21 @@ source/runtime revision and limitations. A result is not an improvement
 if it weakens functional, security, audit, durability or regression
 guarantees. No new implementation, workload, migration, profiling
 access, release or broader acceptance authorization in this document.
+
+
+### PERF-03.04.01 Activity Log candidate-index experiment (2026-12-23)
+
+Owner authorized continuation after PR #75 [main CI #463](https://github.com/valuetodays/envshelf/actions/runs/51279574950)
+passed and actual main `1b68b5a34f964608f1d68dcf2cd432d7895df1aa`
+was independently confirmed. First experiment only: real storage.Open
+migrations, pinned SQLite driver, deterministic disposable activity data,
+compare unchanged schema with one test-only time/order index. Use real
+audit.Read, EXPLAIN matching SQL shape, exact result/more flag checks,
+warm per-case timings at 1k/10k/50k, allocated page size and committed
+batch write cost. Bounded default test plus explicit detailed Linux
+diagnostic step in existing validation (no scope/gate change, no timing
+threshold). See [method and evidence](../testing/phase-07-perf-03-04-activity-index.md).
+No production database/schema/SQL, driver, dependency, runtime image/tag,
+deployment or retention change. Local Go unavailable, use hosted full
+validation and read actual logs; no claim of HTTP improvement or
+next-increment approval until evidence reviewed.
