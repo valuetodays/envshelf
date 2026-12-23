@@ -312,3 +312,68 @@ Old scheduler fails deterministic fractional early-wake regression;
 corrected scheduler passes all 76 Node tests. Require scoped CI and owner
 120-minute execution; 60-minute formal acceptance remains pending.
 No service code, dependencies, Docker image/tag or CI policy change.
+
+
+### PERF-03.03 120-minute archive and investigation follow-up (2026-12-23)
+
+Owner accepted archival of the [120-minute comparative observations](../testing/phase-07-perf-03-03-stability.md#120-minute-owner-observation-and-comparative-evidence-2026-12-23)
+and explicitly requires normal engineering standards regardless of the
+personal-project context; optimize demonstrable issues as far as
+justified. Preserve requirements, security, correctness, data integrity,
+CI gates and prior evidence. No service-side implementation in this
+documentation increment. PR #73 required CI and actual main merge
+verified; post-merge CI must pass before the next merge. The 120-minute
+run is COMPLETE (1200/1200, all checks true); keep 60-minute PARTIAL
+unchanged and require a corrected 60-minute retest before claiming
+all-duration formal PASS. The three observations are not a capacity
+or general resource gate closure.
+
+Track these open performance findings (not accepted defects with an
+established cause):
+
+- PERF-OPT-CPU: at stable ~21.7 sampled requests/s and 50 cycles per
+  five minutes, CPU grows 7.82% to 11.23% of one core in the 120-minute
+  run after startup; handler mean rises 4.82 to 8.47 ms. Identify
+  data-dependent work and normalize CPU/handler cost per comparable
+  workload.
+- PERF-OPT-ACTIVITY: GET activity p95 111/147/239 ms across 30/60/120
+  observations. Isolate query cardinality, filter/sort/pagination and
+  count work, query plans and connection waits; preserve paging,
+  ordering, filters and audit semantics.
+- PERF-OPT-PROJECT: POST projects p99 1538/1650/2508 ms; 7701 ms
+  maximum and clustered slow independent workers in 120-minute run.
+  Isolate server vs network/proxy/client latency, connection/transaction
+  waits and actual SQL/handler time; preserve atomic create and audit.
+- PERF-OPT-DB: growth ~2.8 KiB/cycle, roughly linear. Measure table and
+  index cardinalities, page_count, page_size and freelist_count before
+  proposing changes; preserve retention and data/backup semantics.
+
+Proposed sequence for separate, bounded owner-authorized increments
+(existing PERF-03.04–07 scope, no new implementation authorization here):
+
+1. PERF-03.04: design reproducible disposable datasets with independent
+   live business-data and audit-history cardinality scales; matched
+   workload, seed, pacing, concurrency, build and host; repeated
+   measurements for paging/filtering and create operations, with cold
+   and warm behavior distinguished. Record dataset manifest, query
+   counts and latency distributions; keep actual raw evidence private.
+2. PERF-03.05: obtain read-only SQLite evidence from safely isolated
+   database copies, measure per-table/index row/page behavior and
+   retention/cleanup costs. Do not run maintenance, delete historical
+   data or modify a deployed database to make a benchmark pass.
+3. PERF-03.06: instrument/profile only the identified hotspots with
+   explicit safe access, bounded windows, redaction and existing
+   monitoring boundary; prove the bottleneck before choosing a fix.
+4. PERF-03.07: one justified change at a time with automated unit,
+   integration, browser and security regression as applicable; matched
+   baseline/post-change repeat with raw evidence, per-operation P50/P95/P99,
+   worst cases, CPU per completed cycle, RSS/heap recovery, DB growth,
+   errors and cleanup. Agree numeric performance acceptance criteria
+   from controlled baselines before optimizing; do not silently adjust
+   criteria to pass later. No premature claim of speedup or capacity.
+   Retain full applicable CI and independently confirm actual main.
+
+No fresh clone required; reuse existing repository/driver and service
+image for tool-only or offline work. Any runtime changes, schema/retention
+changes, new image/tag, owner workload, profiling access, or broader
+resource acceptance require the applicable explicit scope and validation.
