@@ -207,3 +207,41 @@ After PR #68 [scoped CI](https://github.com/valuetodays/envshelf/actions/runs/51
 - F03 repeat and PERF-03.02 aggregate report remain separately pending. PERF-OPT-01 investigate bcrypt inside single-connection SQLite transaction only after later approval.
 
 Candidate local tests: 66/66 Node tests passed, JS and Bash syntax passed. Real browser fixture adds two repeated owned cycles with one login, exact journal cleanup and verified final logout, unchanged legacy lifecycle fixture assertions. Local Chromium launch unavailable, actual hosted browser/integration CI and owner persistent matrix not yet run.
+
+### PERF-03.02 cross-stage report, owner authorization 2026-12-22
+
+PR #69 and actual main `4b1e7762c91b352baad172495dff21336a9cd66f`,
+including post-merge [CI](https://github.com/valuetodays/envshelf/actions/runs/51053448239),
+verified before implementation. Archive the [owner persistent-mode retest](../testing/phase-07-perf-03-01-owner-matrix.md#f01f02-persistent-session-retest-2026-12-22).
+Owner authorizes this increment only; PERF-03.03–07 and server-side
+optimization remain deferred.
+
+- Read existing local matrix manifest and sibling stage artifacts offline;
+  preserve stopped/incomplete/not-run stages, missing/invalid evidence,
+  legacy status-code absence, original exit codes and raw evidence.
+- Generate exclusive private summary.json and summary.md in the batch
+  folder. Report normalized completed cycles per actual active + drain
+  minute, relative speedup/efficiency only for complete comparable matrices,
+  successful browser and HTTP P50/P95/P99, exact HTTP status evidence,
+  cleanup, separate session finalization, CPU/RSS/heap/goroutines/DB/WAL,
+  handler timing/RPS and per-phase coverage. Missing samples are not zero.
+- Match target hash, version/full commit/process start, session mode,
+  scenario/seed/pace, total cycle budget, planned phases, metric sampling
+  windows and workload IDs. Missing/failed evidence prevents comparison;
+  matching recorded conditions is not proof of identical host/network load.
+  Do not aggregate or average stage percentiles as global percentiles.
+- Existing Linux matrix wrapper attempts summary after COMPLETE or STOPPED
+  terminal manifest; offline Docker summary uses existing image with no
+  network or credential environment file, current read-only source and
+  read-only inputs, batch-only output mount, same host UID/GID. Report
+  failures never replace actual workload exit status. Manual offline
+  wrapper supports older and abruptly ended archives without running load.
+- Bound input file sizes, reject malformed manifest/order/path IDs, never
+  output unrecognized strings or secrets, never overwrite prior summaries.
+  No server code, Dockerfile, package/lock, CI policy, tags, remote mutation,
+  concurrency/admission limit or acceptance gate changes.
+
+Local validation: both private owner archives parsed offline (complete
+persistent matrix and stopped legacy matrix); synthetic matched, mismatched,
+missing, stopped and overwrite cases plus mocked Linux wrapper; actual
+Docker wrapper and scoped hosted validation pending.

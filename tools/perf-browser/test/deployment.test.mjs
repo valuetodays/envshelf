@@ -292,7 +292,7 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
     const reports = join(dir, 'local-reports', 'perf-browser')
     await mkdir(join(tool, 'src'), { recursive: true })
     await mkdir(bin)
-    for (const name of ['run-matrix.sh', 'run-docker.sh', 'concurrent.example.json',
+    for (const name of ['run-matrix.sh', 'run-docker.sh', 'summarize-matrix.sh', 'concurrent.example.json',
       'matrix-1.example.json', 'matrix-5.example.json', 'matrix-10.example.json',
       ...[1, 2, 5, 10].map(n => 'matrix-session-' + n + '.example.json')]) {
       await copyFile(fileURLToPath(new URL('../' + name, import.meta.url)), join(tool, name))
@@ -303,6 +303,12 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
       'set -eu',
       'if [[ "$1" == image ]]; then',
       '  exit 0',
+      'fi',
+      'if [[ "$1" == run ]]; then',
+      '  [[ "$*" == *"--network none --read-only --cap-drop ALL"* ]]',
+      '  [[ "$*" == *"matrix-summary.mjs /reports "* ]]',
+      '  echo "$*" >> ../../local-reports/perf-browser/mock-summary-calls',
+      '  exit 9',
       'fi',
       '[[ "$*" == "compose run --rm -v $PWD/src:/opt/envshelf-perf/src:ro envshelf-perf" ]]',
       '[[ -f "$PERF_PLAN_FILE" ]]',
@@ -327,6 +333,7 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
       .trim().split('\n').map(line => JSON.parse(line))
     const ok = run('matrix-ok')
     assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stderr, /Summary generation failed/)
     const events = await readManifest('matrix-ok')
     assert.deepEqual(events.map(x => x.event), ['MATRIX_START', 'STAGE_START', 'STAGE_END',
       'STAGE_START', 'STAGE_END', 'STAGE_START', 'STAGE_END', 'STAGE_START', 'STAGE_END', 'MATRIX_END'])
@@ -341,6 +348,7 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
     assert.deepEqual(await readManifest('matrix-ok'), events)
     const failed = run('matrix-fail', 'concurrent.example.json')
     assert.equal(failed.status, 7, failed.stderr)
+    assert.match(failed.stderr, /Summary generation failed/)
     const stopped = await readManifest('matrix-fail')
     assert.deepEqual(stopped.filter(x => x.event === 'STAGE_START').map(x => x.workers), [1, 2])
     assert.equal(stopped.at(-1).status, 'STOPPED')
@@ -367,6 +375,9 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
       'matrix-ok-w5 matrix-5.example.json', 'matrix-ok-w10 matrix-10.example.json',
       'matrix-fail-w1 matrix-1.example.json', 'matrix-fail-w2 concurrent.example.json',
       ...[1, 2, 5, 10].map(n => 'persistent-w' + n + ' matrix-session-' + n + '.example.json')])
+    const summaries = (await readFile(join(reports, 'mock-summary-calls'), 'utf8')).trim().split('\n')
+    assert.equal(summaries.length, 3)
+    assert.ok(summaries.every(line => !line.includes('.env.perf')))
     assert.ok(!(await readdir(reports)).some(name => name.startsWith('.')))
   } finally {
     await rm(dir, { recursive: true, force: true })

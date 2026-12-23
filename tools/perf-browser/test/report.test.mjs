@@ -224,3 +224,154 @@ test('network timing evidence is separate, bounded and redacted', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+async function matrixFixture(root, { stopped = false, legacy = false } = {}) {
+  const { mkdir } = await import('node:fs/promises')
+  const id = 'matrix-test'
+  const workers = [1, 2, 5, 10]
+  const sessionMode = legacy ? 'lifecycle' : 'persistent'
+  const start = new Date('2026-12-22T00:00:00Z').getTime()
+  const timestamp = seconds => new Date(start + seconds * 1000).toISOString()
+  const events = [{ event: 'MATRIX_START', schemaVersion: 1, matrixId: id, workers,
+    startedAt: timestamp(0), ...(legacy ? {} : { sessionMode }) }]
+  await mkdir(join(root, id))
+  const save = (dir, name, data) => writeFile(join(dir, name + '.json'), JSON.stringify(data))
+  for (const [index, n] of workers.entries()) {
+    const runId = id + '-w' + n
+    const dir = join(root, runId)
+    const offset = index * 700
+    const startedAt = timestamp(offset)
+    const endedAt = timestamp(offset + 700)
+    const exitCode = stopped && n === 2 ? 7 : 0
+    events.push({ event: 'STAGE_START', workers: n, runId, startedAt },
+      { event: 'STAGE_END', workers: n, runId, endedAt, exitCode })
+    const execution = { schemaVersion: 1, runId, startedAt, endedAt, elapsedSeconds: 700, exitCode }
+    if (exitCode) {
+      await writeFile(join(root, runId + '.execution.json'), JSON.stringify(execution))
+      events.push({ event: 'MATRIX_END', status: 'STOPPED', completedStages: 1, endedAt, exitCode })
+      break
+    }
+    await mkdir(dir)
+    const workloadId = randomUUID()
+    const phases = { warmup: startedAt, active: timestamp(offset + 60), cooldown: timestamp(offset + 380) }
+    const info = { schemaVersion: 1, workloadId, status: 'COMPLETE', info: {
+      version: 'v-trial-20261222-03', gitCommit: 'a'.repeat(40), startedAt: timestamp(-600), secret: 'private-secret' } }
+    const plan = { workloadId, concurrency: n, maxCyclesPerWorker: 240 / n, execution: 'duration',
+      ...(legacy ? {} : { sessionMode }), mode: 'deployment', targetHash: 'b'.repeat(64), durationMs: 300000,
+      warmupMs: 60000, cooldownMs: 300000, scenario: { seed: 42, paceMs: 250,
+        counts: { variables: 0, transfer: 0, comparison: 1, token_activity: 1 } } }
+    const actions = actionStats(Array.from({ length: n }, () => ({ status: 'PASS', elapsedMs: 10 })))
+    const records = Array.from({ length: n }, () => ({ outcome: '2xx', ...(legacy ? {} : { statusCode: 200 }),
+      secret: 'private-secret' }))
+    const finalizations = legacy ? [] : Array.from({ length: n }, (_, i) => ({ workerIndex: i + 1, status: 'PASS',
+      actions: [{ status: 'PASS' }, { status: 'PASS' }], network: { dropped: 0, unfinished: 0,
+        records: [{ outcome: '2xx', statusCode: 204 }, { outcome: '4xx', statusCode: 401, group: 'auth', method: 'GET' }] } }))
+    const report = { schemaVersion: 1, workloadId, startedAt, endedAt, phases, status: 'PASS', sessionMode,
+      scheduler: { started: n, passed: n, failed: 0, peakConcurrency: n }, evidence: { complete: true, rejected: 0 },
+      cleanup: { COMPLETE: n, RECOVERY_REQUIRED: 0, MISSING: 0, UNCERTAIN: 0, INVALID: 0 },
+      actions, byAction: { login: actions, 'private-secret': actions },
+      network: { ...actions, records, status: 'COMPLETE', observedCycles: n, expectedCycles: n,
+        dropped: 0, unfinished: 0, rejected: 0, outcomes: { '1xx': 0, '2xx': n, '3xx': 0, '4xx': 0, '5xx': 0, unknown: 0, failed: 0 } },
+      sessionFinalizations: finalizations, targetInfo: info }
+    const metric = unit => ({ unit, code: 'OK', summary: Object.fromEntries(Object.keys(phases).map(k =>
+      [k, { expected: 2, samples: 2, missing: 0, min: 1, max: 1, mean: 1, last: 1 }])) })
+    const units = { up: 'boolean', uptime: 'seconds', rss: 'bytes', heap: 'bytes', goroutines: 'count',
+      cpu: 'percent_one_core', db: 'bytes', wal: 'bytes', inFlight: 'count', gcCount: 'count', gcPause: 'seconds' }
+    const metrics = { schemaVersion: 1, workloadId, phases, status: 'COMPLETE', stepSeconds: 30,
+      maxAgeSeconds: 90, cpuRateWindowSeconds: 180,
+      metrics: Object.fromEntries(Object.entries(units).map(([k, unit]) => [k, metric(unit)])),
+      serverTiming: { status: 'COMPLETE', rateWindowSeconds: 180, metrics: {
+        requestsPerSecond: metric('requests_per_second'), meanSeconds: metric('seconds'), p95Seconds: metric('seconds') } } }
+    metrics.metrics.uptime.points = [{ value: 1 }, { value: 2 }]
+    for (const [name, data] of Object.entries({ plan, info, report, metrics, execution })) {
+      await save(dir, name, data)
+    }
+  }
+  if (!stopped) {
+    events.push({ event: 'MATRIX_END', status: 'COMPLETE', completedStages: 4, exitCode: 0, endedAt: timestamp(2800) })
+  }
+  await writeFile(join(root, id, 'matrix.jsonl'), events.map(e => JSON.stringify(e)).join('\n') + '\n')
+  return id
+}
+
+test('offline matrix summary compares matched evidence and isolates finalization and exact statuses', async () => {
+  const { summarizeMatrix, matrixMarkdown } = await import('../src/matrix-summary.mjs')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-summary-'))
+  try {
+    const id = await matrixFixture(dir)
+    const result = await summarizeMatrix(dir, id)
+    assert.equal(result.comparable, true)
+    assert.equal(result.stages[3].speedup, 10)
+    assert.equal(result.stages[3].scalingEfficiency, 1)
+    assert.equal(result.observedTotals.cyclesPassed, 18)
+    assert.equal(result.observedTotals.finalRequests, 36)
+    assert.equal(result.stages[3].workload.finalization.http.statusCodes['401'], 10)
+    assert.equal(result.stages[3].workload.network.withoutStatus, 0)
+    assert.ok(!JSON.stringify(result).includes('private-secret'))
+    assert.ok(!matrixMarkdown(result).includes('private-secret'))
+    // A report on another process is not comparable even if the runner passed.
+    const { readFile } = await import('node:fs/promises')
+    const path = join(dir, id + '-w10', 'info.json')
+    const info = JSON.parse(await readFile(path, 'utf8'))
+    info.info.gitCommit = 'c'.repeat(40)
+    await writeFile(path, JSON.stringify(info))
+    const mismatch = await summarizeMatrix(dir, id)
+    assert.equal(mismatch.comparable, false)
+    assert.equal(mismatch.conditionsMatched, false)
+    assert.equal(mismatch.stages[3].speedup, null)
+    assert.ok(mismatch.stages[3].issues.includes('RUNTIME_MISMATCH'))
+    await rm(join(dir, id + '-w5', 'metrics.json'))
+    const missing = await summarizeMatrix(dir, id)
+    assert.equal(missing.stages[2].monitoring, null)
+    assert.equal(missing.stages[2].evidence.metrics, 'MISSING')
+    assert.ok(matrixMarkdown(missing).includes('N/A'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('offline summary preserves stopped legacy evidence without inventing exact codes or unrun stages', async () => {
+  const { summarizeMatrix } = await import('../src/matrix-summary.mjs')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-summary-'))
+  try {
+    const id = await matrixFixture(dir, { stopped: true, legacy: true })
+    const result = await summarizeMatrix(dir, id)
+    assert.equal(result.status, 'STOPPED')
+    assert.equal(result.comparable, false)
+    assert.deepEqual(result.stages.map(s => s.state), ['PASS', 'FAIL', 'NOT_RUN', 'NOT_RUN'])
+    assert.equal(result.stages[0].workload.network.withoutStatus, 1)
+    assert.deepEqual(result.stages[0].workload.network.statusCodes, {})
+    assert.equal(result.stages[1].execution.exitCode, 7)
+    assert.equal(result.stages[1].workload, null)
+    await assert.rejects(summarizeMatrix(dir, '../private-secret'))
+    const path = join(dir, id, 'matrix.jsonl')
+    const { readFile } = await import('node:fs/promises')
+    const raw = await readFile(path, 'utf8')
+    await writeFile(path, raw.replace(id + '-w1', '../private-secret'))
+    await assert.rejects(summarizeMatrix(dir, id))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('offline summary CLI refuses overwrite and preserves raw manifest', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { readFile } = await import('node:fs/promises')
+  const { fileURLToPath } = await import('node:url')
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-summary-'))
+  try {
+    const id = await matrixFixture(dir)
+    const output = join(dir, id)
+    const manifestPath = join(output, 'matrix.jsonl')
+    const raw = await readFile(manifestPath, 'utf8')
+    const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../src/matrix-summary.mjs', import.meta.url)),
+      dir, id, output], { encoding: 'utf8' })
+    assert.equal(run().status, 0)
+    const summary = await readFile(join(output, 'summary.json'), 'utf8')
+    assert.equal(run().status, 1)
+    assert.equal(await readFile(join(output, 'summary.json'), 'utf8'), summary)
+    assert.equal(await readFile(manifestPath, 'utf8'), raw)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

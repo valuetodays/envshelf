@@ -56,6 +56,11 @@ utc_now() {
 printf '{"event":"MATRIX_START","schemaVersion":1,"matrixId":"%s","startedAt":"%s","workers":[1,2,5,10],"sessionMode":"%s"}\n' \
     "$batch_id" "$(utc_now)" "$session_mode" > "$manifest"
 echo "Matrix evidence: $manifest"
+summarize() {
+    if ! bash summarize-matrix.sh "$batch_id"; then
+        echo 'Summary generation failed; raw evidence and matrix exit status retained.' >&2
+    fi
+}
 completed=0
 for i in "${!workers[@]}"; do
     n="${workers[$i]}"
@@ -76,6 +81,7 @@ for i in "${!workers[@]}"; do
     if [[ "$status" -ne 0 ]]; then
         printf '{"event":"MATRIX_END","endedAt":"%s","completedStages":%d,"status":"STOPPED","exitCode":%d}\n' \
             "$(utc_now)" "$completed" "$status" >> "$manifest"
+        summarize
         echo 'Matrix stopped at failed stage; inspect its evidence before running again.' >&2
         exit "$status"
     fi
@@ -83,4 +89,5 @@ for i in "${!workers[@]}"; do
 done
 printf '{"event":"MATRIX_END","endedAt":"%s","completedStages":%d,"status":"COMPLETE","exitCode":0}\n' \
     "$(utc_now)" "$completed" >> "$manifest"
+summarize
 echo "Matrix completed: $batch_id"
