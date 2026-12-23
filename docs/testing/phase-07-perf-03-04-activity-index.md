@@ -80,3 +80,106 @@ index proposal is justified. Timing samples must not be presented as
 browser API speedup. If no material gain or write/space tradeoff is
 unacceptable, reject or redesign the candidate. Do not add a migration
 without a separate decision and functional/security regression.
+
+
+## Hosted experiment results (2026-12-23)
+
+[PR #76](https://github.com/valuetodays/envshelf/pull/76) at
+`b4d2a617760c5cf6af2638c3ce9f841b5ecc067b` passed
+[CI #468](https://github.com/valuetodays/envshelf/actions/runs/51284127978)
+including plan, import, consumers, Windows and Ubuntu verification,
+race/build/smoke and CI Gate. Ubuntu job `158418816897` includes the
+explicit detailed test. Initial malformed workflow text caused an invalid
+run (#467); corrected without weakening existing steps. PR #76 merged
+at `378b61ec68a30e34b62ebd3a4765d5dfbd5bfb6e`; actual main verified,
+[post-merge CI #469](https://github.com/valuetodays/envshelf/actions/runs/51288461273)
+must pass before merging the evidence-only follow-up.
+
+Detailed run: 2026-12-23T08:16:26.556551887Z to
+2026-12-23T08:16:33.572847139Z, elapsed 7.016257138 s; Go 1.26.12,
+Linux amd64, SQLite 3.54.1 (repository-pinned Go driver), actual
+rollback journal mode delete, synchronous=2, max_open=1. All 18
+case/size combinations PASS, complete page equivalence and independent
+expected order/more checks, final counts and integrity checks PASS.
+Baseline has no activity_events indexes in all three sizes. Candidate
+creates only the time/order index described above. Python SQLite 3.55.0
+preflight also confirmed plan and first-page parity, but is not timing
+evidence for the pinned Go driver.
+
+### Read observations
+
+Each cell is p50 / p95 / max in ms, 21 timed reads per variant per case
+(756 total timed reads, excluding warmup and plan queries). Ratio is
+baseline p95 / candidate p95; ratio below one is a regression. These
+measure the local audit.Read transaction, not HTTP latency or capacity.
+
+| Rows | Scenario | Current schema (ms) | Time index (ms) | P95 speed ratio |
+| ---: | --- | ---: | ---: | ---: |
+| 1000 | latest | 1.010 / 1.303 / 2.098 | 0.193 / 0.268 / 0.289 | 4.86 |
+| 1000 | action | 0.441 / 0.708 / 0.776 | 0.284 / 0.429 / 0.506 | 1.65 |
+| 1000 | actor_action | 0.209 / 0.507 / 0.796 | 0.419 / 0.709 / 0.746 | 0.72 |
+| 1000 | date_range | 0.429 / 0.823 / 0.828 | 0.223 / 0.385 / 0.472 | 2.14 |
+| 1000 | deep_page | 1.636 / 2.271 / 2.390 | 0.218 / 0.239 / 0.275 | 9.50 |
+| 1000 | absent_action | 0.147 / 0.203 / 0.223 | 0.343 / 0.369 / 0.522 | 0.55 |
+| 10000 | latest | 8.742 / 9.116 / 9.151 | 0.204 / 0.311 / 0.687 | 29.31 |
+| 10000 | action | 2.515 / 2.631 / 3.143 | 0.282 / 0.400 / 0.733 | 6.58 |
+| 10000 | actor_action | 0.929 / 1.002 / 1.026 | 0.654 / 0.746 / 0.800 | 1.34 |
+| 10000 | date_range | 2.684 / 2.794 / 2.828 | 0.186 / 0.261 / 0.272 | 10.70 |
+| 10000 | deep_page | 16.118 / 16.286 / 16.445 | 0.434 / 0.470 / 0.478 | 34.65 |
+| 10000 | absent_action | 0.764 / 0.826 / 0.837 | 2.904 / 3.008 / 3.025 | 0.27 |
+| 50000 | latest | 44.613 / 44.735 / 45.426 | 0.407 / 0.452 / 0.493 | 98.97 |
+| 50000 | action | 11.789 / 12.445 / 12.562 | 0.680 / 0.769 / 0.770 | 16.18 |
+| 50000 | actor_action | 4.161 / 4.382 / 4.553 | 2.953 / 3.234 / 3.404 | 1.35 |
+| 50000 | date_range | 13.406 / 13.660 / 13.923 | 0.294 / 0.395 / 0.430 | 34.58 |
+| 50000 | deep_page | 91.353 / 93.400 / 95.633 | 1.378 / 1.481 / 1.549 | 63.07 |
+| 50000 | absent_action | 3.717 / 3.873 / 4.994 | 62.990 / 64.332 / 67.325 | 0.06 |
+
+For 50,000 events the latest page improves from 44.735 to 0.452 ms p95
+(98.97x), deep OFFSET page from 93.400 to 1.481 ms (63.07x); date
+range from 13.660 to 0.395 ms (34.58x). But absent_action worsens
+from 3.873 to 64.332 ms p95 (16.61x slower); this is not an acceptable
+unconditional improvement. At 1,000 rows actor_action also worsens
+(0.507 to 0.709 ms p95), and absent_action worsens at all three scales.
+Baseline EXPLAIN shows SCAN activity_events and USE TEMP B-TREE FOR
+ORDER BY for every case. Candidate scans the time index (date_range
+uses bounded SEARCH by occurred_at), avoiding the temp sort but scanning
+and accessing table rows for residual filters. No-match and sparse
+filters can therefore cost more. This is query-plan evidence, not a
+proof of all browser latency or CPU increase causes.
+
+### Index space and synthetic batch write overhead
+
+| Rows | Base bytes | Candidate bytes | Added KiB | Index build ms | Base insert p50/p95/max ms | Candidate insert p50/p95/max ms | Final base / candidate bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1000 | 176128 | 200704 | 24 | 2.535 | 3.627 / 3.935 / 3.935 | 4.098 / 4.215 / 4.215 | 266240 / 344064 |
+| 10000 | 720896 | 897024 | 172 | 5.555 | 3.267 / 4.402 / 4.402 | 4.248 / 6.930 / 6.930 | 811008 / 1040384 |
+| 50000 | 3211264 | 4108288 | 876 | 19.356 | 3.615 / 4.219 / 4.219 | 4.095 / 4.115 / 4.115 | 3305472 / 4259840 |
+
+At 50,000 events the extra 876 KiB is +27.9% allocated logical
+database bytes (~17.9 bytes/event). Median 500-row committed batch
+insertion cost rises 13.3% at 50k, 30.0% at 10k and 13.0% at 1k.
+Only three write samples per variant; do not infer stable P95,
+individual audit writes or production throughput from them.
+
+### Disposition
+
+**Experiment PASS; time-only candidate NOT approved for production.**
+Correctness passes, strong common-read improvements, significant
+no-match regression and additional space/writes. Avoid introducing a
+new migration simply to optimize the default page.
+
+Next proposed bounded PERF-03.04.02 experiment: compare unchanged
+schema, time-only index, action/time/order composite alone, and
+time plus action/time/order composite on identical disposable data.
+Consider actor_id, actor_type, actor_name and outcome filters (including
+rare/absent matches and date/action combinations); record plans,
+exact page equivalence, write and allocated space costs. If additional
+indexes would proliferate or rare filters still regress, compare a
+measured query strategy or planner statistics in a separate disposable
+variant; do not prematurely change SQL or introduce all indexes.
+Establish acceptance from matched repeated baselines: preserve ordering,
+filtering, more flag, audit semantics and integrity, seek substantial
+default/common-filter savings and avoid material regression on rare/
+no-match cases; review absolute and relative costs (no invented
+fixed SLA). No new production schema, migration, runtime change,
+owner workload, tag or broad acceptance in this archival increment.

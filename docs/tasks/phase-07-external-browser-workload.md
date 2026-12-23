@@ -446,3 +446,32 @@ No production database/schema/SQL, driver, dependency, runtime image/tag,
 deployment or retention change. Local Go unavailable, use hosted full
 validation and read actual logs; no claim of HTTP improvement or
 next-increment approval until evidence reviewed.
+
+
+### PERF-03.04.01 hosted evidence and next candidate boundary (2026-12-23)
+
+Owner authorized continuing the evidence-led work. [PR #76 CI #468](https://github.com/valuetodays/envshelf/actions/runs/51284127978)
+passed and merge `378b61ec68a30e34b62ebd3a4765d5dfbd5bfb6e`
+verified actual main; [main CI #469](https://github.com/valuetodays/envshelf/actions/runs/51288461273)
+must pass before this follow-up merge. [Detailed hosted evidence](../testing/phase-07-perf-03-04-activity-index.md#hosted-experiment-results-2026-12-23):
+1k/10k/50k actual Go SQLite, all 18 combinations correct and integrity
+PASS. 50k latest p95 44.735 → 0.452 ms, deep page 93.400 → 1.481 ms,
+absent action 3.873 → 64.332 ms (16.61x slower). Index adds 876 KiB at
+50k; synthetic batch insert median +13.3%, not a production write claim.
+Confirmed baseline lacks indexes; time index eliminates sort but
+residual filters may require full index/table traversal. Evidence is
+local transaction timing, not end-to-end improvement.
+
+Do NOT merge a time-only production migration; compare selective
+composite/order indexes first. Proposed PERF-03.04.02 is a separate
+bounded disposable candidate experiment (baseline/time/action+time/
+time plus action+time); add representative rare/nonmatching actor,
+outcome and combined date filters, check plans and full page semantics,
+write/space tradeoff, identical data/driver and repeated baselines.
+Evaluate small-team workload benefits versus cost, and reject material
+new long tails; no absolute latency goal fabricated from CI.
+If needed, separately compare query strategy/planner statistics.
+No production code/schema/dependency, deployed workload, tag or
+acceptance closure in this archive. Require applicable CI before further
+implementation; preserve PERF-OPT-ACTIVITY and CPU/Project/DB findings
+as open until matched deployed evidence.
