@@ -383,3 +383,25 @@ test('Linux matrix runs sequential stages, retains host evidence and stops on fa
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('stability requires monitoring before any workload or journal creation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'envshelf-stability-'))
+  try {
+    const planFile = join(dir, 'stability.json')
+    await writeFile(planFile, await readFile(new URL('../stability-30.example.json', import.meta.url)))
+    const argv = ['--plan', planFile, '--journal-dir', join(dir, 'run'), ...confirmation]
+    await assert.rejects(deployment(argv, env), { code: 'MONITORING_REQUIRED' })
+    assert.deepEqual(await readdir(dir), ['stability.json'])
+    const controller = new AbortController()
+    controller.abort()
+    const outcome = await deployment(argv, { ...env, ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test',
+      ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'fixture:8080' }, { signal: controller.signal })
+    assert.equal(outcome.status, 'FAIL')
+    assert.equal(outcome.metricsStatus, 'PARTIAL')
+    const evidence = JSON.parse(await readFile(join(dir, 'run', 'stability.json'), 'utf8'))
+    assert.equal(evidence.status, 'PARTIAL')
+    assert.equal(evidence.checks.duration, false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

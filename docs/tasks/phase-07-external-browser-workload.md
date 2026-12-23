@@ -245,3 +245,55 @@ Local validation: both private owner archives parsed offline (complete
 persistent matrix and stopped legacy matrix); synthetic matched, mismatched,
 missing, stopped and overwrite cases plus mocked Linux wrapper; actual
 Docker wrapper and scoped hosted validation pending.
+
+### PERF-03.03 sustained observation, owner authorization 2026-12-23
+
+PR #70 [required CI](https://github.com/valuetodays/envshelf/actions/runs/51070025255)
+and [post-merge main CI](https://github.com/valuetodays/envshelf/actions/runs/51212654598)
+passed, actual main `e589521745396b6d77aa691e8a3bdbff024f6278` verified.
+[PERF-03.02 owner wrapper/summary evidence](../testing/phase-07-perf-03-01-owner-matrix.md#perf-0302-owner-acceptance-2026-12-23)
+accepted (byte-identical Markdown replay). Owner authorized sustained
+observation only, starting with 30 minutes. Preserve all existing default
+pilot/duration and matrix bounds; no service code or deployment change.
+
+- Add explicit duration profile=stability, fixed five independent persistent
+  workers, 30/60/120-minute admission windows, 60 s idle warmup, 300 s idle
+  cooldown plus drain, seed 42, 250 ms action pace and the same comparison/
+  token scenario as the persistent matrix. No clipboard stages.
+- Minimum per-worker cycle-start interval 30 s (rather than the general
+  15 s): at most 60/120/240 cycles per worker and 300/600/1200 per run.
+  This is a controlled sustained load (~10 admitted cycles/min at most),
+  not the prior unrestricted 5-minute matrix throughput. No retries or
+  automatic re-login; verify owned cleanup and fail-stop on missing,
+  rejected, unfinished or dropped network evidence before another cycle.
+  Cap stability cycle records at 64 actions and 192 HTTP requests; at 120
+  minutes at most 76800 action/230400 network records, plus bounded
+  finalization and existing independent per-cycle journals. Preserve
+  general report bounds. Keep reports private and monitor driver resources.
+- Require configured monitoring before starting any stability deployment.
+  Allow a bounded 9000-second historical range for explicit stability
+  reports only (120-minute admission plus observation and drain; general
+  limit 7200 unchanged), still 14 sequential bounded queries with exact
+  labels, existing timeouts/body limits and sample settings.
+- Write exclusive stability.json beside existing raw plan/info/report/
+  metrics/execution/ownership evidence. Attribute completed cycles by
+  admission time, time observations by record start; five-minute windows,
+  last window includes drain. Report cycle throughput, action/HTTP success
+  timing and resource/handler sample means/min/max/last/missing. No
+  interpolation or pooled percentiles. Explicit completeness checks:
+  actual duration, workload, cleanup, network, all worker finalization,
+  complete runtime snapshot and monitoring evidence, sampled up/uptime
+  continuity. Missing data, failed/limited/cancelled stage or restart
+  evidence is not a stability acceptance. CLI remains nonzero on workload
+  failure or incomplete enabled evidence; no claim of maximum capacity.
+  Monitoring is collected after the workload, not a real-time abort gate.
+- Run each duration separately with the existing run-docker.sh, not in a
+  chained matrix; review 30-minute result before 60/120. Existing Docker
+  image, no dependencies/build/tags/CI policy changes, no remote execution
+  by assistant, no automatic cleanup/recovery beyond prior ownership rules.
+  PERF-03.04–07 remain deferred.
+
+Local candidate: 75/75 Node tests and syntax passed, simulated virtual-clock
+5-worker 30/60/120-minute admissions, plan/cap/monitoring/pre-cancel/extended-
+range and trend/restart tests. No real multi-hour workload or Docker
+execution locally; hosted CI and actual owner observations pending.

@@ -188,3 +188,28 @@ test('missing handler timing leaves resource evidence independent', async () => 
   assert.equal(observed.status, 'COMPLETE')
   assert.equal(observed.serverTiming.status, 'UNAVAILABLE')
 })
+
+test('120-minute stability plus observation phases uses a bounded extended monitoring window only when opted in', async () => {
+  const config = prometheusConfig(env)
+  const long = { ...report, profile: 'stability', endedAt: new Date((start + 7560) * 1000).toISOString(),
+    phases: { warmup: report.startedAt, active: new Date((start + 60) * 1000).toISOString(),
+      cooldown: new Date((start + 7260) * 1000).toISOString() } }
+  let calls = 0
+  const observed = await collectPrometheus(config, long, { fetcher: async url => {
+    calls++
+    const from = Number(url.searchParams.get('start'))
+    const until = Number(url.searchParams.get('end'))
+    const values = []
+    for (let t = from; t <= until; t += 30) {
+      values.push([t, '1'])
+    }
+    return json(result(values))
+  } })
+  assert.equal(calls, 14)
+  assert.equal(observed.status, 'COMPLETE')
+  assert.equal(observed.metrics.rss.summary.active.samples, 240)
+  for (const invalid of [{ ...long, profile: undefined },
+    { ...long, endedAt: new Date((start + 9001) * 1000).toISOString() }]) {
+    assert.equal((await collectPrometheus(config, invalid, { fetcher: () => assert.fail('network') })).reason, 'INVALID_WINDOW')
+  }
+})

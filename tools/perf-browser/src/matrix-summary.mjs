@@ -106,7 +106,7 @@ function stats(v) {
 }
 function planIdentity(p, stage, mode) {
   requireValid(p && UUID.test(p.workloadId) && p.concurrency === stage.workers && p.mode === 'deployment' &&
-    p.execution === 'duration' && (p.sessionMode ?? 'lifecycle') === mode &&
+    p.execution === 'duration' && p.profile === undefined && (p.sessionMode ?? 'lifecycle') === mode &&
     /^[0-9a-f]{64}$/.test(p.targetHash) &&
     [p.maxCyclesPerWorker, p.durationMs, p.warmupMs, p.cooldownMs, p.scenario?.seed, p.scenario?.paceMs].every(count) &&
     p.maxCyclesPerWorker > 0 && p.durationMs > 0 && p.maxCyclesPerWorker * stage.workers <= 240)

@@ -338,3 +338,67 @@ test('persistent mode is explicit and finalization failure stops the duration sc
   assert.equal(result.reason, 'SESSION_FINALIZATION_FAILED')
   assert.equal(result.passed, 1)
 })
+
+test('stability plans are explicit fixed bounded persistent 5-worker profiles; legacy unchanged', async () => {
+  for (const minutes of [30, 60, 120]) {
+    const raw = JSON.parse(await readFile(new URL('../stability-' + minutes + '.example.json', import.meta.url), 'utf8'))
+    const plan = workloadPlan(raw)
+    assert.deepEqual(plan, raw)
+    assert.equal(plan.durationMs, minutes * 60000)
+    assert.equal(plan.maxCyclesPerWorker, minutes * 2)
+    assert.equal(plan.concurrency, 5)
+    for (const bad of [{ concurrency: 10 }, { maxCyclesPerWorker: plan.maxCyclesPerWorker + 1 },
+      { durationMs: plan.durationMs + 1 }, { sessionMode: 'lifecycle' }, { profile: 'other' },
+      { warmupMs: 0 }, { scenario: { ...plan.scenario, paceMs: 249 } },
+      { scenario: { ...plan.scenario, counts: { ...plan.scenario.counts, comparison: 2 } } }]) {
+      assert.throws(() => workloadPlan({ ...plan, ...bad }), { code: 'INVALID_WORKLOAD' })
+    }
+    const { profile, ...legacy } = raw
+    assert.throws(() => workloadPlan(legacy), { code: 'INVALID_WORKLOAD' })
+  }
+})
+
+test('virtual clock sustains five independent workers at 30-second cadence for all stability durations', async () => {
+  for (const minutes of [30, 60, 120]) {
+    const plan = workloadPlan(JSON.parse(await readFile(new URL('../stability-' + minutes + '.example.json', import.meta.url), 'utf8')))
+    let time = 0
+    const sleepers = []
+    const starts = new Map()
+    let finalizations = 0
+    let done = false
+    const task = scheduleFixture(plan, async ({ workerIndex, cycleIndex }) => {
+      const times = starts.get(workerIndex) ?? []
+      assert.equal(cycleIndex, times.length + 1)
+      times.push(time)
+      starts.set(workerIndex, times)
+      return pass
+    }, { now: () => time, sleep: ms => new Promise(resolve => sleepers.push({ at: time + ms, resolve })),
+      finishWorker: async () => { finalizations++; return true } }).finally(() => { done = true })
+    for (let iteration = 0; !done && iteration < 500; iteration++) {
+      await new Promise(resolve => setImmediate(resolve))
+      if (done) {
+        break
+      }
+      assert.ok(sleepers.length > 0)
+      time = Math.min(...sleepers.map(s => s.at))
+      for (let i = sleepers.length - 1; i >= 0; i--) {
+        if (sleepers[i].at === time) {
+          sleepers.splice(i, 1)[0].resolve()
+        }
+      }
+    }
+    assert.equal(done, true)
+    const result = await task
+    assert.equal(result.status, 'PASS')
+    assert.equal(result.reason, 'DURATION_LIMIT')
+    assert.equal(result.started, minutes * 10)
+    assert.equal(result.passed, result.started)
+    assert.equal(result.peakConcurrency, 5)
+    assert.equal(finalizations, 5)
+    assert.equal(result.elapsedMs, plan.durationMs + 360000)
+    for (const times of starts.values()) {
+      assert.equal(times.length, minutes * 2)
+      assert.ok(times.every((t, i) => i === 0 || t - times[i - 1] === 30000))
+    }
+  }
+})
