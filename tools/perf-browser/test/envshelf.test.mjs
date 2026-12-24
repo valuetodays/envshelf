@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
@@ -29,7 +29,7 @@ async function dockerCommand(args, env) {
 }
 
 // Both cases independently bootstrap and tear down a disposable service.
-async function verifyFixture(larger = false) {
+async function verifyFixture(mode = 'standard') {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -130,8 +130,13 @@ async function verifyFixture(larger = false) {
     const baseline = await fixtureApi('folders')
     const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
-    if (larger) {
-      await verifyLargeUsageFixture(dir, sessionConfig, { unrelated, existing, existingVariable, seed }, env)
+    if (mode !== 'standard') {
+      if (mode === 'large-schedule') {
+        await verifyUsageSchedule(dir, sessionConfig, env, target, 100, { unrelated, existing, existingVariable })
+      } else {
+        assert.equal(mode, 'large-fixture')
+        await verifyLargeUsageFixture(dir, sessionConfig, { unrelated, existing, existingVariable, seed }, env)
+      }
       // The fixture has a foreign project, environment, variable and token.
       // No change to their identity, metadata, grant or plaintext value.
       assert.deepEqual(await fixtureApi('folders'), baseline)
@@ -690,224 +695,14 @@ async function verifyFixture(larger = false) {
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const usageUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
     assert.ok(usageUnchanged.id === existingVariable.id && usageUnchanged.value === 'synthetic')
-    {
-      // Run the full compiled 100-task schedule in a separate session/journal.
-      // The preceding fixed adapter regression remains unchanged.
-      const scheduleJournal = join(dir, 'usage-schedule.jsonl')
-      const scheduleEvents = []
-      const scheduled = await probeUsageSchedule(sessionConfig, { workspaceJournal: scheduleJournal,
-        emit: event => scheduleEvents.push(event) })
-      if (scheduled.status !== 'PASS') {
-        console.log(JSON.stringify(scheduleEvents.filter(event => event.event !== 'NETWORK').map(event => {
-          if (event.event !== 'USAGE_NETWORK') {
-            return event
-          }
-          const { records, ...summary } = event
-          return summary
-        })))
-      }
-      assert.deepEqual([scheduled.status, scheduled.code], ['PASS', 'OK'])
-      const reports = scheduleEvents.filter(event => event.event === 'USAGE_SCHEDULE')
-      assert.equal(reports.length, 1)
-      const report = reports[0]
-      assert.equal(report.runId, scheduled.runId)
-      assert.deepEqual(scheduleEvents.at(-1), scheduled)
-      assert.deepEqual([report.status, report.reason, report.recoveryRequired, report.plannedActions, report.peakInFlight],
-        ['PASS', 'PLAN_COMPLETE', false, 100, 1])
-      assert.deepEqual(report.preparation, [{ worker: 1, status: 'PASS' }])
-      assert.deepEqual(report.cleaning, [{ worker: 1, status: 'PASS' }])
-      const expected = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
-        seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
-      const tasks = expected.workers[0].actions.map(task => ({ worker: 1, ...task }))
-      assert.deepEqual(report.actions.map(({ worker, index, block, family, variant }) => ({ worker, index, block, family, variant })), tasks)
-      assert.ok(report.actions.every(action => action.status === 'PASS' && action.elapsedMs >= 0))
-      assert.deepEqual([report.summary.total, report.summary.passed, report.summary.failed], [100, 100, 0])
-      for (const [family, count] of Object.entries(USAGE_WEIGHTS)) {
-        assert.deepEqual([report.families[family].total, report.families[family].passed, report.families[family].failed], [count, count, 0])
-      }
-      assert.deepEqual(report.phases.map(phase => phase.name), ['prepare', 'warmup', 'measure', 'cooldown', 'cleanup'])
-      const [prep, warm, measure, cool, clean] = report.phases
-      assert.ok(warm.elapsedMs >= 999 && cool.elapsedMs >= 999)
-      for (const [index, phase] of report.phases.entries()) {
-        assert.ok(phase.startedAt <= phase.endedAt && phase.elapsedMs >= 0)
-        if (index > 0) {
-          assert.ok(report.phases[index - 1].endedAt <= phase.startedAt)
-        }
-      }
-      for (const [index, task] of report.actions.entries()) {
-        assert.ok(measure.startedAt <= task.startedAt && task.startedAt <= task.endedAt && task.endedAt <= measure.endedAt)
-        if (index > 0) {
-          assert.ok(report.actions[index - 1].endedAt <= task.startedAt)
-        }
-      }
-      const subactions = scheduleEvents.filter(event => event.event === 'ACTION')
-      assert.ok(subactions.every(event => event.status === 'PASS'))
-      assert.deepEqual(subactions.filter(event => event.fixturePhase === undefined).map(event => event.action),
-        ['login', 'session_reload', 'logout', 'signed_out_reload'])
-      assert.ok(subactions.filter(event => ['login', 'session_reload'].includes(event.action)).every(event => event.endedAt <= prep.startedAt))
-      assert.ok(subactions.filter(event => ['logout', 'signed_out_reload'].includes(event.action)).every(event => event.startedAt >= clean.endedAt))
-      const measured = subactions.filter(event => event.fixturePhase === 'measure')
-      assert.deepEqual([...new Set(measured.map(event => event.logicalIndex))], tasks.map(task => task.index))
-      for (const event of measured) {
-        const task = report.actions[event.logicalIndex - 1]
-        assert.equal(event.family, task.family)
-        assert.equal(event.variant, task.variant)
-        assert.ok(task.startedAt <= event.startedAt && event.endedAt <= task.endedAt)
-      }
-      const records = (await readFile(scheduleJournal, 'utf8')).trim().split('\n').map(JSON.parse)
-      assert.ok(records.every(record => record.runId === scheduled.runId))
-      const taskStarts = records.map((record, index) => record.event === 'USAGE_TASK_BEGIN' ? index : -1).filter(index => index >= 0)
-      const taskEnds = records.map((record, index) => record.event === 'USAGE_TASK_VERIFIED' ? index : -1).filter(index => index >= 0)
-      assert.equal(taskStarts.length, 100)
-      assert.equal(taskEnds.length, 100)
-      const readyIndex = records.findIndex(record => record.event === 'USAGE_FIXTURE_READY')
-      const original = records.slice(0, readyIndex).filter(record => record.event === 'COMMITTED')
-      const originalVars = original.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path))
-      assert.equal(original.length, 46)
-      assert.equal(originalVars.length, 40)
-      for (const [i, task] of tasks.entries()) {
-        const route = usageTaskRoute(task, { worker: 1, clipboard: 'serial' })
-        assert.ok(taskStarts[i] < taskEnds[i] && (i === 99 || taskEnds[i] < taskStarts[i + 1]))
-        const { worker, index, block, family, variant } = records[taskStarts[i]]
-        assert.deepEqual({ worker, index, block, family, variant }, task)
-        assert.equal(records[taskEnds[i]].route, route)
-        const segment = records.slice(taskStarts[i] + 1, taskEnds[i])
-        const intents = segment.filter(record => record.event === 'INTENT')
-        const commits = segment.filter(record => record.event === 'COMMITTED')
-        assert.deepEqual(intents.map(record => [record.method, record.path]), commits.map(record => [record.method, record.path]))
-        assert.equal(commits.length, { browse: 0, search: 0, revealHide: 1, copyKey: 0, copyValue: 1,
-          download: 0, copyAll: 0, compare: 1, write: 6, importAdditive: 17 }[route])
-        if (route === 'write' || route === 'importAdditive') {
-          const createdIds = route === 'write'
-            ? commits.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path)).map(record => record.object.id)
-            : segment.filter(record => record.event === 'IMPORTED_VARIABLES').flatMap(record => record.objects.map(item => item.id))
-          assert.equal(createdIds.length, route === 'write' ? 1 : 2)
-          assert.ok(createdIds.every(id => !originalVars.some(record => record.object.id === id)))
-          assert.deepEqual(commits.filter(record => record.path.endsWith('/bulk-delete')).map(record => record.object.id), createdIds)
-        }
-      }
-      const networkEvents = scheduleEvents.filter(event => event.event === 'USAGE_NETWORK')
-      assert.equal(networkEvents.length, 1)
-      const network = networkEvents[0]
-      assert.equal(network.runId, scheduled.runId)
-      assert.deepEqual([network.status, network.limit, network.dropped, network.unfinished, network.overlap, network.preWindowDropped],
-        ['COMPLETE', USAGE_NETWORK_LIMIT, 0, 0, 0, 0])
-      assert.ok(measure.startedAt <= network.windowStartedAt && network.windowEndedAt <= measure.endedAt)
-      assert.ok(network.records.every(row => network.windowStartedAt <= row.startedAt &&
-        row.startedAt <= row.endedAt && row.endedAt <= network.windowEndedAt && row.outcome === '2xx' && row.group !== 'auth'))
-      assert.equal(network.observedStarts, network.records.length)
-      assert.equal(network.summary.total, network.records.length)
-      assert.equal(network.summary.failed, 0)
-      assert.equal(network.byOperation['GET export'].total, 10)
-      assert.equal(network.byOperation['POST compare'].total, 10)
-      // Keep total HTTP evidence intact while exposing the extra correctness
-      // and fixture-maintenance traffic generated by the test itself.
-      assert.equal(network.scopeActiveAtClose, false)
-      const traffic = network.byTrafficClass
-      assert.deepEqual(Object.keys(traffic), ['business_task', 'verification', 'fixture_maintenance', 'unattributed'])
-      assert.equal(Object.values(traffic).reduce((sum, stats) => sum + stats.total, 0), network.observedStarts)
-      assert.equal(traffic.business_task.byOperation['GET export'].total, 10)
-      assert.equal(traffic.business_task.byOperation['POST compare'].total, 10)
-      assert.equal(traffic.verification.byOperation['POST variables'].total, 70)
-      assert.equal(traffic.fixture_maintenance.byOperation['POST variables'].total, 10)
-      assert.ok(network.records.filter(row => row.trafficClass === 'unattributed').every(row => row.method === 'GET'))
-      for (const row of network.records.filter(row => row.trafficClass !== 'unattributed')) {
-        assert.equal(row.worker, 1)
-        const task = report.actions[row.logicalIndex - 1]
-        assert.ok(task && task.startedAt <= row.startedAt && row.startedAt <= task.endedAt)
-        if (row.trafficClass === 'verification') {
-          assert.ok(['variable_write', 'import'].includes(task.family))
-        } else if (row.trafficClass === 'fixture_maintenance') {
-          assert.equal(task.family, 'import')
-        }
-      }
-      for (const [i, task] of tasks.entries()) {
-        const observed = network.records.filter(row => row.logicalIndex === task.index && row.method !== 'GET')
-        const journal = records.slice(taskStarts[i] + 1, taskEnds[i]).filter(row => row.event === 'COMMITTED')
-        assert.deepEqual(observed.map(row => row.method + ' ' + row.group).sort(), journal.map(row => {
-          const { method, group } = classifyRequest(target + row.path, row.method, target)
-          return method + ' ' + group
-        }).sort())
-        const route = usageTaskRoute(task, { worker: 1, clipboard: 'serial' })
-        assert.equal(observed.filter(row => row.trafficClass === 'verification').length,
-          route === 'write' ? 1 : route === 'importAdditive' ? 12 : 0)
-        assert.equal(observed.filter(row => row.trafficClass === 'fixture_maintenance').length,
-          route === 'importAdditive' ? 2 : 0)
-      }
-
-      // Match every measured mutation independently to the observed HTTP
-      // method/group. Exclude setup, revisit, cleanup and session operations.
-      const measuredCommits = records.slice(taskStarts[0], taskEnds.at(-1)).filter(record => record.event === 'COMMITTED')
-      const expectedMutations = {}
-      for (const record of measuredCommits) {
-        const { method, group } = classifyRequest(target + record.path, record.method, target)
-        const key = method + ' ' + group
-        expectedMutations[key] = (expectedMutations[key] ?? 0) + 1
-      }
-      const actualMutations = Object.fromEntries(Object.entries(network.byOperation)
-        .filter(([key]) => !key.startsWith('GET ')).map(([key, stats]) => [key, stats.total]))
-      assert.deepEqual(actualMutations, expectedMutations)
-
-      // Bind the monitor adapter to this actual browser run. The monitor
-      // responses are synthetic; no deployed Prometheus or server timings
-      // are inferred from this fixture.
-      const monitor = prometheusConfig({
-        ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test',
-        ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'synthetic-fixture',
-        ENVSHELF_PERF_PROMETHEUS_STEP_SECONDS: '15',
-        ENVSHELF_PERF_PROMETHEUS_MAX_AGE_SECONDS: '15',
-      })
-      const monitorStart = Math.ceil(Date.parse(network.windowStartedAt) / 1000)
-      const monitorEnd = Math.ceil(Date.parse(network.windowEndedAt) / 1000) - 1
-      let monitorQueries = 0
-      const monitored = await collectUsagePrometheus(monitor, { schedule: report, network, end: scheduled },
-        { fetcher: async url => {
-          monitorQueries += 1
-          const query = url.searchParams.get('query')
-          const from = Number(url.searchParams.get('start'))
-          const until = Number(url.searchParams.get('end'))
-          assert.equal(from, monitorStart + (query.includes('rate(') ? 120 : 0))
-          assert.equal(until, monitorEnd)
-          assert.ok(query.includes('>= ' + monitorStart))
-          const values = []
-          for (let t = from; t <= until; t += 15) {
-            values.push([t, query.startsWith('(up{') ? '1' : String(t - monitorStart + 100)])
-          }
-          return new Response(JSON.stringify({ status: 'success',
-            data: { resultType: 'matrix', result: [{ metric: { job: 'envshelf', instance: 'synthetic-fixture' }, values }] } }))
-        } })
-      assert.equal(monitored.window.runId, scheduled.runId)
-      assert.equal(monitored.window.startedAt, network.windowStartedAt)
-      assert.equal(monitored.window.endedAt, network.windowEndedAt)
-      assert.equal(monitored.window.httpRequests, network.observedStarts)
-      assert.equal(monitored.window.logicalActions, 100)
-      assert.equal(monitored.metrics.rss.code, 'OK')
-      assert.ok(monitored.metrics.rss.summary.samples >= 1)
-      assert.equal(monitorQueries, monitorStart + 120 <= monitorEnd ? 15 : 11)
-      assert.equal(monitored.status, monitorStart + 120 <= monitorEnd ? 'COMPLETE' : 'PARTIAL')
-      assert.ok(!JSON.stringify(monitored).includes('synthetic-fixture'))
-      const cleanup = records.slice(taskEnds.at(-1) + 1).filter(record => record.event === 'COMMITTED')
-      assert.equal(cleanup.length, 46)
-      for (const [created, deleted] of [
-        [originalVars, cleanup.filter(record => record.path.endsWith('/bulk-delete'))],
-        [original.filter(record => /^\/api\/v1\/folders\/\d+\/collections$/.test(record.path)), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/collections/'))],
-        [original.filter(record => record.path === '/api/v1/folders'), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/folders/'))],
-      ]) {
-        assert.deepEqual(created.map(record => record.object.id).sort((a, b) => a - b), deleted.map(record => record.object.id).sort((a, b) => a - b))
-      }
-      assert.deepEqual([records.at(-1).event, records.at(-1).remaining], ['COMPLETE', 0])
-      assert.deepEqual([records.at(-2).event, records.at(-2).status, records.at(-2).completedActions], ['USAGE_SCHEDULE_RESULT', 'PASS', 100])
-      for (const secret of ['synthetic-1-', 'synthetic-2-', 'synthetic-write-', 'synthetic-中文', env.ENVSHELF_PASSWORD]) {
-        assert.ok(!JSON.stringify({ records, scheduleEvents }).includes(secret))
-      }
-      assert.deepEqual(await fixtureApi('folders'), baseline)
-      assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
-      assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
-      assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
-      assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
-      const scheduledUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
-      assert.ok(scheduledUnchanged.id === existingVariable.id && scheduledUnchanged.value === 'synthetic')
-    }
+    await verifyUsageSchedule(dir, sessionConfig, env, target, 10, { unrelated, existing, existingVariable })
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+    const scheduledUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+    assert.ok(scheduledUnchanged.id === existingVariable.id && scheduledUnchanged.value === 'synthetic')
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
@@ -971,6 +766,251 @@ async function verifyFixture(larger = false) {
   }
 }
 
+
+async function verifyUsageSchedule(dir, sessionConfig, env, target, size, { unrelated, existing, existingVariable }) {
+  const scheduleJournal = join(dir, 'usage-schedule-' + size + '.jsonl')
+  const scheduleEvents = []
+  const scheduledProbe = size === 100 ? probeLargeUsageSchedule : probeUsageSchedule
+  const scheduled = await scheduledProbe(sessionConfig, { workspaceJournal: scheduleJournal,
+    emit: event => scheduleEvents.push(event) })
+  if (scheduled.status !== 'PASS') {
+    console.log(JSON.stringify(scheduleEvents.filter(event => event.event !== 'NETWORK').map(event => {
+      if (event.event !== 'USAGE_NETWORK') {
+        return event
+      }
+      const { records, ...summary } = event
+      return summary
+    })))
+  }
+  assert.deepEqual([scheduled.status, scheduled.code], ['PASS', 'OK'])
+  assert.equal(scheduleEvents[0].scenario, size === 100 ? 'usage_large_schedule' : 'usage_schedule')
+  const reports = scheduleEvents.filter(event => event.event === 'USAGE_SCHEDULE')
+  assert.equal(reports.length, 1)
+  const report = reports[0]
+  assert.equal(report.runId, scheduled.runId)
+  assert.equal(report.measureLimitMs, 360000)
+  assert.deepEqual(scheduleEvents.at(-1), scheduled)
+  assert.deepEqual([report.status, report.reason, report.recoveryRequired, report.plannedActions, report.peakInFlight],
+    ['PASS', 'PLAN_COMPLETE', false, 100, 1])
+  assert.deepEqual(report.preparation, [{ worker: 1, status: 'PASS' }])
+  assert.deepEqual(report.cleaning, [{ worker: 1, status: 'PASS' }])
+  const expected = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: size, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+  const tasks = expected.workers[0].actions.map(task => ({ worker: 1, ...task }))
+  assert.deepEqual(report.actions.map(({ worker, index, block, family, variant }) => ({ worker, index, block, family, variant })), tasks)
+  assert.ok(report.actions.every(action => action.status === 'PASS' && action.elapsedMs >= 0))
+  assert.deepEqual([report.summary.total, report.summary.passed, report.summary.failed], [100, 100, 0])
+  for (const [family, count] of Object.entries(USAGE_WEIGHTS)) {
+    assert.deepEqual([report.families[family].total, report.families[family].passed, report.families[family].failed], [count, count, 0])
+  }
+  assert.deepEqual(report.phases.map(phase => phase.name), ['prepare', 'warmup', 'measure', 'cooldown', 'cleanup'])
+  const [prep, warm, measure, cool, clean] = report.phases
+  assert.ok(warm.elapsedMs >= 999 && cool.elapsedMs >= 999)
+  for (const [index, phase] of report.phases.entries()) {
+    assert.ok(phase.startedAt <= phase.endedAt && phase.elapsedMs >= 0)
+    if (index > 0) {
+      assert.ok(report.phases[index - 1].endedAt <= phase.startedAt)
+    }
+  }
+  for (const [index, task] of report.actions.entries()) {
+    assert.ok(measure.startedAt <= task.startedAt && task.startedAt <= task.endedAt && task.endedAt <= measure.endedAt)
+    if (index > 0) {
+      assert.ok(report.actions[index - 1].endedAt <= task.startedAt)
+    }
+  }
+  const subactions = scheduleEvents.filter(event => event.event === 'ACTION')
+  assert.ok(subactions.every(event => event.status === 'PASS'))
+  assert.deepEqual(subactions.filter(event => event.fixturePhase === undefined).map(event => event.action),
+    ['login', 'session_reload', 'logout', 'signed_out_reload'])
+  assert.ok(subactions.filter(event => ['login', 'session_reload'].includes(event.action)).every(event => event.endedAt <= prep.startedAt))
+  assert.ok(subactions.filter(event => ['logout', 'signed_out_reload'].includes(event.action)).every(event => event.startedAt >= clean.endedAt))
+  const measured = subactions.filter(event => event.fixturePhase === 'measure')
+  assert.deepEqual([...new Set(measured.map(event => event.logicalIndex))], tasks.map(task => task.index))
+  for (const event of measured) {
+    const task = report.actions[event.logicalIndex - 1]
+    assert.equal(event.family, task.family)
+    assert.equal(event.variant, task.variant)
+    assert.ok(task.startedAt <= event.startedAt && event.endedAt <= task.endedAt)
+  }
+  const records = (await readFile(scheduleJournal, 'utf8')).trim().split('\n').map(JSON.parse)
+  assert.ok(records.every(record => record.runId === scheduled.runId))
+  const taskStarts = records.map((record, index) => record.event === 'USAGE_TASK_BEGIN' ? index : -1).filter(index => index >= 0)
+  const taskEnds = records.map((record, index) => record.event === 'USAGE_TASK_VERIFIED' ? index : -1).filter(index => index >= 0)
+  assert.equal(taskStarts.length, 100)
+  assert.equal(taskEnds.length, 100)
+  const readyIndex = records.findIndex(record => record.event === 'USAGE_FIXTURE_READY')
+  const original = records.slice(0, readyIndex).filter(record => record.event === 'COMMITTED')
+  const originalVars = original.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path))
+  assert.equal(original.length, size * 4 + 6)
+  assert.equal(originalVars.length, size * 4)
+  const projects = original.filter(row => row.path === '/api/v1/folders')
+  const environments = original.filter(row => /^\/api\/v1\/folders\/\d+\/collections$/.test(row.path))
+  const ids = rows => rows.map(row => row.object.id).sort((a, b) => a - b)
+  assert.deepEqual([projects.length, environments.length], [2, 4])
+  assert.deepEqual([records[readyIndex].projects, records[readyIndex].environments, records[readyIndex].variables], [2, 4, size * 4])
+  for (const [rows, foreign] of [[projects, unrelated], [environments, existing], [originalVars, existingVariable]]) {
+    assert.equal(new Set(ids(rows)).size, rows.length)
+    assert.ok(!ids(rows).includes(foreign.id))
+  }
+  const layout = usageFixture(size)
+  for (const [i, project] of projects.entries()) {
+    const children = environments.filter(row => row.object.folderId === project.object.id)
+    assert.equal(children.length, 2)
+    for (const [j, child] of children.entries()) {
+      assert.deepEqual(originalVars.filter(row => row.object.collectionId === child.object.id).map(row => row.object.key),
+        layout[i].environments[j].variables.map(item => item.key))
+    }
+  }
+  const revisitIndex = records.findIndex(row => row.event === 'USAGE_FIXTURE_REVISITED')
+  assert.ok(readyIndex < revisitIndex && revisitIndex < taskStarts[0])
+  assert.equal(records[revisitIndex].variables, size * 4)
+  const revisited = records.slice(readyIndex, revisitIndex).filter(row => row.event === 'COMMITTED')
+  assert.ok(revisited.every(row => row.path === '/api/v1/variables/' + row.object.id + '/reveal'))
+  assert.deepEqual(ids(revisited), ids(originalVars))
+  assert.equal(subactions.filter(row => row.fixturePhase === 'prepare' && row.action === 'usage_create_variable').length, size * 4)
+  assert.equal(subactions.filter(row => row.fixturePhase === 'revisit' && row.action === 'usage_verify_value').length, size * 4)
+  assert.equal(subactions.filter(row => row.fixturePhase === 'cleanup' && row.action === 'usage_delete_variable').length, size * 4)
+  for (const [i, task] of tasks.entries()) {
+    const route = usageTaskRoute(task, { worker: 1, clipboard: 'serial' })
+    assert.ok(taskStarts[i] < taskEnds[i] && (i === 99 || taskEnds[i] < taskStarts[i + 1]))
+    const { worker, index, block, family, variant } = records[taskStarts[i]]
+    assert.deepEqual({ worker, index, block, family, variant }, task)
+    assert.equal(records[taskEnds[i]].route, route)
+    const segment = records.slice(taskStarts[i] + 1, taskEnds[i])
+    const intents = segment.filter(record => record.event === 'INTENT')
+    const commits = segment.filter(record => record.event === 'COMMITTED')
+    assert.deepEqual(intents.map(record => [record.method, record.path]), commits.map(record => [record.method, record.path]))
+    assert.equal(commits.length, { browse: 0, search: 0, revealHide: 1, copyKey: 0, copyValue: 1,
+      download: 0, copyAll: 0, compare: 1, write: 6, importAdditive: size + 7 }[route])
+    if (route === 'write' || route === 'importAdditive') {
+      const createdIds = route === 'write'
+        ? commits.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path)).map(record => record.object.id)
+        : segment.filter(record => record.event === 'IMPORTED_VARIABLES').flatMap(record => record.objects.map(item => item.id))
+      assert.equal(createdIds.length, route === 'write' ? 1 : 2)
+      assert.ok(createdIds.every(id => !originalVars.some(record => record.object.id === id)))
+      assert.deepEqual(commits.filter(record => record.path.endsWith('/bulk-delete')).map(record => record.object.id), createdIds)
+    }
+  }
+  const networkEvents = scheduleEvents.filter(event => event.event === 'USAGE_NETWORK')
+  assert.equal(networkEvents.length, 1)
+  const network = networkEvents[0]
+  assert.equal(network.runId, scheduled.runId)
+  assert.deepEqual([network.status, network.limit, network.dropped, network.unfinished, network.overlap, network.preWindowDropped],
+    ['COMPLETE', USAGE_NETWORK_LIMIT, 0, 0, 0, 0])
+  assert.ok(measure.startedAt <= network.windowStartedAt && network.windowEndedAt <= measure.endedAt)
+  assert.ok(network.records.every(row => network.windowStartedAt <= row.startedAt &&
+    row.startedAt <= row.endedAt && row.endedAt <= network.windowEndedAt && row.outcome === '2xx' && row.group !== 'auth'))
+  assert.equal(network.observedStarts, network.records.length)
+  assert.equal(network.summary.total, network.records.length)
+  assert.equal(network.summary.failed, 0)
+  assert.equal(network.byOperation['GET export'].total, 10)
+  assert.equal(network.byOperation['POST compare'].total, 10)
+  // Keep total HTTP evidence intact while exposing the extra correctness
+  // and fixture-maintenance traffic generated by the test itself.
+  assert.equal(network.scopeActiveAtClose, false)
+  const traffic = network.byTrafficClass
+  assert.deepEqual(Object.keys(traffic), ['business_task', 'verification', 'fixture_maintenance', 'unattributed'])
+  assert.equal(Object.values(traffic).reduce((sum, stats) => sum + stats.total, 0), network.observedStarts)
+  assert.equal(traffic.business_task.byOperation['GET export'].total, 10)
+  assert.equal(traffic.business_task.byOperation['POST compare'].total, 10)
+  assert.equal(traffic.verification.byOperation['POST variables'].total, 10 + 5 * (size + 2))
+  assert.equal(traffic.fixture_maintenance.byOperation['POST variables'].total, 10)
+  assert.ok(network.records.filter(row => row.trafficClass === 'unattributed').every(row => row.method === 'GET'))
+  for (const row of network.records.filter(row => row.trafficClass !== 'unattributed')) {
+    assert.equal(row.worker, 1)
+    const task = report.actions[row.logicalIndex - 1]
+    assert.ok(task && task.startedAt <= row.startedAt && row.startedAt <= task.endedAt)
+    if (row.trafficClass === 'verification') {
+      assert.ok(['variable_write', 'import'].includes(task.family))
+    } else if (row.trafficClass === 'fixture_maintenance') {
+      assert.equal(task.family, 'import')
+    }
+  }
+  for (const [i, task] of tasks.entries()) {
+    const observed = network.records.filter(row => row.logicalIndex === task.index && row.method !== 'GET')
+    const journal = records.slice(taskStarts[i] + 1, taskEnds[i]).filter(row => row.event === 'COMMITTED')
+    assert.deepEqual(observed.map(row => row.method + ' ' + row.group).sort(), journal.map(row => {
+      const { method, group } = classifyRequest(target + row.path, row.method, target)
+      return method + ' ' + group
+    }).sort())
+    const route = usageTaskRoute(task, { worker: 1, clipboard: 'serial' })
+    assert.equal(observed.filter(row => row.trafficClass === 'verification').length,
+      route === 'write' ? 1 : route === 'importAdditive' ? size + 2 : 0)
+    assert.equal(observed.filter(row => row.trafficClass === 'fixture_maintenance').length,
+      route === 'importAdditive' ? 2 : 0)
+  }
+
+  // Match every measured mutation independently to the observed HTTP
+  // method/group. Exclude setup, revisit, cleanup and session operations.
+  const measuredCommits = records.slice(taskStarts[0], taskEnds.at(-1)).filter(record => record.event === 'COMMITTED')
+  const expectedMutations = {}
+  for (const record of measuredCommits) {
+    const { method, group } = classifyRequest(target + record.path, record.method, target)
+    const key = method + ' ' + group
+    expectedMutations[key] = (expectedMutations[key] ?? 0) + 1
+  }
+  const actualMutations = Object.fromEntries(Object.entries(network.byOperation)
+    .filter(([key]) => !key.startsWith('GET ')).map(([key, stats]) => [key, stats.total]))
+  assert.deepEqual(actualMutations, expectedMutations)
+
+  // Bind the monitor adapter to this actual browser run. The monitor
+  // responses are synthetic; no deployed Prometheus or server timings
+  // are inferred from this fixture.
+  const monitor = prometheusConfig({
+    ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test',
+    ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'synthetic-fixture',
+    ENVSHELF_PERF_PROMETHEUS_STEP_SECONDS: '15',
+    ENVSHELF_PERF_PROMETHEUS_MAX_AGE_SECONDS: '15',
+  })
+  const monitorStart = Math.ceil(Date.parse(network.windowStartedAt) / 1000)
+  const monitorEnd = Math.ceil(Date.parse(network.windowEndedAt) / 1000) - 1
+  let monitorQueries = 0
+  const monitored = await collectUsagePrometheus(monitor, { schedule: report, network, end: scheduled },
+    { fetcher: async url => {
+      monitorQueries += 1
+      const query = url.searchParams.get('query')
+      const from = Number(url.searchParams.get('start'))
+      const until = Number(url.searchParams.get('end'))
+      assert.equal(from, monitorStart + (query.includes('rate(') ? 120 : 0))
+      assert.equal(until, monitorEnd)
+      assert.ok(query.includes('>= ' + monitorStart))
+      const values = []
+      for (let t = from; t <= until; t += 15) {
+        values.push([t, query.startsWith('(up{') ? '1' : String(t - monitorStart + 100)])
+      }
+      return new Response(JSON.stringify({ status: 'success',
+        data: { resultType: 'matrix', result: [{ metric: { job: 'envshelf', instance: 'synthetic-fixture' }, values }] } }))
+    } })
+  assert.equal(monitored.window.runId, scheduled.runId)
+  assert.equal(monitored.window.startedAt, network.windowStartedAt)
+  assert.equal(monitored.window.endedAt, network.windowEndedAt)
+  assert.equal(monitored.window.httpRequests, network.observedStarts)
+  assert.equal(monitored.window.logicalActions, 100)
+  assert.equal(monitored.metrics.rss.code, 'OK')
+  assert.ok(monitored.metrics.rss.summary.samples >= 1)
+  assert.equal(monitorQueries, monitorStart + 120 <= monitorEnd ? 15 : 11)
+  assert.equal(monitored.status, monitorStart + 120 <= monitorEnd ? 'COMPLETE' : 'PARTIAL')
+  assert.ok(!JSON.stringify(monitored).includes('synthetic-fixture'))
+  const cleanup = records.slice(taskEnds.at(-1) + 1).filter(record => record.event === 'COMMITTED')
+  assert.equal(cleanup.length, size * 4 + 6)
+  for (const [created, deleted] of [
+    [originalVars, cleanup.filter(record => record.path.endsWith('/bulk-delete'))],
+    [original.filter(record => /^\/api\/v1\/folders\/\d+\/collections$/.test(record.path)), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/collections/'))],
+    [original.filter(record => record.path === '/api/v1/folders'), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/folders/'))],
+  ]) {
+    assert.deepEqual(created.map(record => record.object.id).sort((a, b) => a - b), deleted.map(record => record.object.id).sort((a, b) => a - b))
+  }
+  assert.deepEqual([records.at(-1).event, records.at(-1).remaining], ['COMPLETE', 0])
+  assert.deepEqual([records.at(-2).event, records.at(-2).status, records.at(-2).completedActions], ['USAGE_SCHEDULE_RESULT', 'PASS', 100])
+  for (const secret of ['synthetic-1-', 'synthetic-2-', 'synthetic-write-', 'synthetic-中文', env.ENVSHELF_PASSWORD]) {
+    assert.ok(!JSON.stringify({ records, scheduleEvents }).includes(secret))
+  }
+  // Redacted hosted correctness fixture evidence; not deployed performance.
+  console.log(JSON.stringify({ kind: 'usage-fixture-ci-summary', variablesPerEnvironment: size,
+    plannedActions: report.plannedActions, phases: report.phases.map(({ name, elapsedMs }) => ({ name, elapsedMs })),
+    logicalActions: report.summary, families: report.families, httpRequests: network.observedStarts,
+    byTrafficClass: Object.fromEntries(Object.entries(traffic).map(([kind, stats]) => [kind, stats.total])) }))
+}
 
 async function verifyLargeUsageFixture(dir, config, { unrelated, existing, existingVariable }, env) {
   const journalPath = join(dir, 'usage-large.jsonl')
@@ -1084,4 +1124,5 @@ async function verifyLargeUsageFixture(dir, config, { unrelated, existing, exist
 }
 
 test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture())
-test('larger usage correctness against a separate disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture(true))
+test('larger usage correctness against a separate disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture('large-fixture'))
+test('larger usage schedule against a separate disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture('large-schedule'))
