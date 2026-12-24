@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture } from '../src/probe.mjs'
 
 const config = parseConfig(['--target', 'https://test.example.com'])
 test('request policy allows same-origin reads but not mutating/cross-origin requests', () => {
@@ -132,4 +132,18 @@ test('persistent worker never retries a failed browser launch and reports skippe
   assert.equal(finalized.actions.length, 0)
   assert.equal(launches, 1)
   await assert.rejects(worker.close(), { code: 'WORKSPACE_SESSION_REQUIRED' })
+})
+
+test('usage fixture rejects remote, malformed target and unapproved options before launch', async () => {
+  const credentials = { username: 'synthetic-user', password: 'Synthetic-pass-A1' }
+  const local = { ...config, ...credentials, origin: 'http://127.0.0.1:8080', target: 'http://127.0.0.1:8080/' }
+  await assert.rejects(probeUsageFixture({ ...config, ...credentials }, { workspaceJournal: 'never-created.jsonl' }),
+    { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  await assert.rejects(probeUsageFixture({ ...local, target: config.target }, { workspaceJournal: 'never-created.jsonl' }),
+    { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  for (const inputs of [{}, null, { workspaceJournal: '' }, { workspaceJournal: '  ' },
+    { workspaceJournal: 'never-created.jsonl', emit: true }, { workspaceJournal: 'never-created.jsonl', deploymentGrant: {} },
+    { workspaceJournal: 'never-created.jsonl', variablesPerEnvironment: 1000 }]) {
+    await assert.rejects(probeUsageFixture(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
 })
