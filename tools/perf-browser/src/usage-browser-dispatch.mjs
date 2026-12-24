@@ -37,7 +37,7 @@ export function usageBrowserDispatch(page, config, projects, { common, writer, a
   function exportsFor(parent, env, entries) {
     return browserExportActions(page, config, parent, env, {
       items: entries.map(entry => entry.item), bytes: expectedUsageDotenv(entries),
-      ownedRow: item => masked(parent, env, item), selected, check, safe, permit,
+      ownedRow: item => masked(parent, env, item), verifyAll: () => verifyRows(parent, env, entries), selected, check, safe, permit,
     })
   }
 
@@ -85,7 +85,7 @@ export function usageBrowserDispatch(page, config, projects, { common, writer, a
       const [left, right] = environments
       const records = environments.map(({ entries }) => new Map(entries.map(entry => [entry.item.key, entry])))
       const comparison = comparisonActions(page, config, parent, left.env, right.env, records,
-        { ownership, selected, mutate, check, safe })
+        { ownership, selected, mutate, check, safe, batchRows: true })
       await action('usage_compare', comparison.enter)
       const different = comparison.expected.find(row => row.different)
       check(different !== undefined)
