@@ -266,7 +266,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
   try {
     if (usageFixtureMode) {
       await runUsageFixture(page, config, {
-        ownership, selected, action, mutate, check, safe, ready, journal, runId,
+        ownership, selected, action, mutate, check, safe, ready, journal, runId, permit,
         createProject, switchProject, createEnvironment, switchEnvironment, deleteEnvironment, deleteProject,
         phase: name => {
           currentStage = { fixturePhase: name }
