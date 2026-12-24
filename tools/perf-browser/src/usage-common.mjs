@@ -1,5 +1,40 @@
 import { classifyRequest } from './network.mjs'
 
+// Executed in the browser with only expected synthetic keys/IDs. Assert the
+// entire rendered table in one read-only snapshot; never return cell values.
+export function hasExpectedMaskedRows(items) {
+  const rows = [...document.querySelectorAll('.workspace tbody tr')]
+  if (!items.length || rows.length !== items.length) {
+    return false
+  }
+  const expected = new Map(items.map(item => [item.key, String(item.id)]))
+  if (expected.size !== items.length || new Set(expected.values()).size !== items.length) {
+    return false
+  }
+  function visible(node) {
+    if (!node || node.closest('[aria-hidden="true"]') || getComputedStyle(node).visibility !== 'visible') {
+      return false
+    }
+    const rect = node.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  }
+  for (const row of rows) {
+    const boxes = row.querySelectorAll('input[type="checkbox"]')
+    const masks = row.querySelectorAll('td:nth-child(3) code')
+    if (!visible(row) || boxes.length !== 1 || masks.length !== 1 || !visible(boxes[0]) || !visible(masks[0]) ||
+        masks[0].textContent.trim() !== '••••••••' || boxes[0].hasAttribute('aria-labelledby') ||
+        ![null, 'checkbox'].includes(boxes[0].getAttribute('role'))) {
+      return false
+    }
+    const key = boxes[0].getAttribute('aria-label')
+    if (!expected.has(key) || boxes[0].value !== expected.get(key)) {
+      return false
+    }
+    expected.delete(key)
+  }
+  return expected.size === 0
+}
+
 // Count observed same-origin business requests without preserving paths,
 // bodies, query strings or any plaintext. Count only within the operation.
 export async function withUsageRequests(page, origin, expected, task, check) {

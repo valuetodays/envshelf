@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 // Shared verified browser export operations. The caller supplies only
 // run-owned items and independently expected bytes, not a remote target.
-export function browserExportActions(page, config, parent, env, { items, bytes, ownedRow, selected, check, safe, permit }) {
+export function browserExportActions(page, config, parent, env, { items, bytes, ownedRow, verifyAll, selected, check, safe, permit }) {
   const root = page.locator('.workspace')
   const dialog = root.locator('dialog[open]')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
@@ -12,8 +12,12 @@ export function browserExportActions(page, config, parent, env, { items, bytes, 
 
   async function confirmExport(label, confirm) {
     await selected(parent, env)
-    for (const item of items) {
-      await ownedRow(item)
+    if (verifyAll) {
+      await verifyAll()
+    } else {
+      for (const item of items) {
+        await ownedRow(item)
+      }
     }
     check(await root.locator('tbody tr').count() === items.length)
     await button(label).click(opts)

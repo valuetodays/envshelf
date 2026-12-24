@@ -1,5 +1,5 @@
 import { usageFixture, compileUsagePlan } from './usage-plan.mjs'
-import { usageCommonActions, withUsageRequests } from './usage-common.mjs'
+import { usageCommonActions, withUsageRequests, hasExpectedMaskedRows } from './usage-common.mjs'
 import { browserExportActions } from './browser-export.mjs'
 import { comparisonActions } from './comparison.mjs'
 import { expectedUsageDotenv } from './usage-bulk.mjs'
@@ -65,14 +65,24 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     return { item, value }
   }
 
-  async function verifyRows(parent, env, entries) {
+  async function verifyItems(parent, env, items) {
     await ready()
     await selected(parent, env)
-    await masked(parent, env, entries[0].item)
-    check(await root.locator('tbody tr').count() === entries.length, 'USAGE_FIXTURE_COUNT_MISMATCH')
-    for (const { item } of entries) {
-      await masked(parent, env, item)
+    check(items.length > 0)
+    for (const item of items) {
+      ownership.variable(item, parent, env)
     }
+    // The page predicate validates every visible row, exact key/ID, mask
+    // and count together; still verify actual selection on both sides.
+    const handle = await page.waitForFunction(hasExpectedMaskedRows,
+      items.map(({ id, key }) => ({ id, key })), opts)
+    await handle.dispose()
+    await selected(parent, env)
+    safe()
+  }
+
+  async function verifyRows(parent, env, entries) {
+    await verifyItems(parent, env, entries.map(entry => entry.item))
   }
 
   async function verifyValue(parent, env, { item, value }, name = 'usage_verify_value') {
@@ -170,6 +180,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await verifyRows(parent, env, entries)
     const importer = browserImportActions(page, config, parent, env, {
       ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
+      verifyAll: items => verifyItems(parent, env, items),
     })
     await action('usage_import_preview_cancel', importer.previewCancel)
     await action('usage_import_preview_file', importer.previewFile)
@@ -322,7 +333,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
       await switchEnvironment(parent, env)
       const exports = browserExportActions(page, config, parent, env, {
         items: entries.map(entry => entry.item), bytes: expectedUsageDotenv(entries),
-        ownedRow: item => masked(parent, env, item), selected, check, safe, permit,
+        ownedRow: item => masked(parent, env, item), verifyAll: () => verifyRows(parent, env, entries), selected, check, safe, permit,
       })
       await action('usage_download_dotenv', exports.downloadDotenv)
       await journal.write({ event: 'USAGE_EXPORT_VERIFIED', collectionId: env.id, kind: 'download' })
@@ -333,7 +344,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await switchEnvironment(parent, left.env)
     const records = environments.map(({ entries }) => new Map(entries.map(entry => [entry.item.key, entry])))
     const comparison = comparisonActions(page, config, parent, left.env, right.env, records,
-      { ownership, selected, mutate, check, safe })
+      { ownership, selected, mutate, check, safe, batchRows: true })
     await action('usage_compare', comparison.enter)
     await action('usage_filter_comparison', () => withUsageRequests(page, config.origin, 0,
       () => comparison.filter('PERF_USAGE_0005'), check))
