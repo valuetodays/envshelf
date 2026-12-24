@@ -203,6 +203,12 @@ jobs:
         env:
           ENVSHELF_RUN_CPU_ATTRIBUTION: "1"
         run: go test -count=1 -v -timeout=12m -run '^TestFixedWorkCPUAttribution$' ./backend/internal/httpapi
+      - name: Bulk variable read experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        timeout-minutes: 5
+        env:
+          ENVSHELF_RUN_BULK_READ_EXPERIMENT: "1"
+        run: go test -count=1 -v -timeout=4m -run '^TestBulkReadExperiment$' ./backend/internal/core
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
