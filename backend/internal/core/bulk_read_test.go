@@ -15,63 +15,43 @@ import (
 	"github.com/valuetodays/envshelf/backend/internal/storage"
 )
 
-// Test-only prototype. Keep the same collection checks and authenticated
-// envelope/AAD, but read only the required fields in a single ordered cursor.
-// Callers discard all accumulated output on failure.
-func bulkReadVisit(t Tx, id int64, visit func(int64, string, string)) error {
-	rows, err := t.Query("SELECT id,key,envelope FROM variables WHERE collection_id=? ORDER BY key,id", id)
+// Reference implementation from the pre-optimization core methods. Keep
+// the original metadata listing and per-ID decrypt path for parity and
+// fixed-work comparison against the actual production methods.
+func bulkReadReferenceExport(t Tx, id int64) ([]byte, []dotenv.ExportError, int, error) {
+	vars, err := t.Variables(id)
 	if err != nil {
-		return err
+		return nil, nil, 0, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var rowID int64
-		var key string
-		var envelope []byte
-		if err := rows.Scan(&rowID, &key, &envelope); err != nil {
-			return err
-		}
-		plain, err := t.Cipher.Decrypt(envelope, aad(rowID))
+	values := make(map[string]string, len(vars))
+	for _, v := range vars {
+		text, err := t.decrypt(v.ID)
 		if err != nil {
-			return err
+			return nil, nil, 0, err
 		}
-		visit(rowID, key, string(plain))
+		values[v.Key] = text
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	return rows.Close()
+	data, problems := dotenv.Serialize(values)
+	return data, problems, len(vars), nil
 }
 
-func bulkReadExport(t Tx, id int64) ([]byte, []dotenv.ExportError, int, error) {
-	c, err := t.getCollection(id)
+func bulkReadReferenceReveal(t Tx, id int64) ([]Value, error) {
+	vars, err := t.Variables(id)
 	if err != nil {
-		return nil, nil, 0, err
-	}
-	values := make(map[string]string, c.Variables)
-	if err := bulkReadVisit(t, id, func(_ int64, key, value string) {
-		values[key] = value
-	}); err != nil {
-		return nil, nil, 0, err
-	}
-	body, problems := dotenv.Serialize(values)
-	return body, problems, len(values), nil
-}
-
-func bulkReadReveal(t Tx, id int64) ([]Value, error) {
-	if _, err := t.getCollection(id); err != nil {
 		return nil, err
 	}
 	values := []Value{}
-	if err := bulkReadVisit(t, id, func(rowID int64, _ string, text string) {
-		values = append(values, Value{rowID, text})
-	}); err != nil {
-		return nil, err
+	for _, v := range vars {
+		text, err := t.decrypt(v.ID)
+		if err != nil {
+			return nil, err
+		}
+		values = append(values, Value{v.ID, text})
 	}
 	return values, t.audit("reveal_all", "collection", id, len(values), "success")
 }
 
-func bulkReadCompare(t Tx, parent int64, ids []int64) ([]ComparisonRow, error) {
+func bulkReadReferenceCompare(t Tx, parent int64, ids []int64) ([]ComparisonRow, error) {
 	if len(ids) < 2 || len(ids) > maxComparedEnvironments {
 		return nil, auth.ErrInvalid
 	}
@@ -89,28 +69,30 @@ func bulkReadCompare(t Tx, parent int64, ids []int64) ([]ComparisonRow, error) {
 			return nil, Missing
 		}
 	}
+
 	type entry struct {
 		row   ComparisonRow
 		first string
 	}
 	byKey := map[string]*entry{}
 	for i, id := range ids {
-		// Preserve the baseline's separate collection check; do not conflate
-		// removing redundant existence checks with cursor consolidation.
-		if _, err := t.getCollection(id); err != nil {
+		vars, err := t.Variables(id)
+		if err != nil {
 			return nil, err
 		}
-		if err := bulkReadVisit(t, id, func(rowID int64, key, value string) {
-			e := byKey[key]
+		for _, v := range vars {
+			value, err := t.decrypt(v.ID)
+			if err != nil {
+				return nil, err
+			}
+			e := byKey[v.Key]
 			if e == nil {
-				e = &entry{row: ComparisonRow{Key: key, IDs: make([]int64, len(ids))}, first: value}
-				byKey[key] = e
+				e = &entry{row: ComparisonRow{Key: v.Key, IDs: make([]int64, len(ids))}, first: value}
+				byKey[v.Key] = e
 			} else if e.first != value {
 				e.row.Different = true
 			}
-			e.row.IDs[i] = rowID
-		}); err != nil {
-			return nil, err
+			e.row.IDs[i] = v.ID
 		}
 	}
 	rows := make([]ComparisonRow, 0, len(byKey))
@@ -142,21 +124,21 @@ func bulkReadOperation(t Tx, op string, candidate bool, id int64, ids []int64) (
 	switch op {
 	case "export":
 		if candidate {
-			result.Body, result.Problems, result.Count, err = bulkReadExport(t, id)
-		} else {
 			result.Body, result.Problems, result.Count, err = t.Export(id)
+		} else {
+			result.Body, result.Problems, result.Count, err = bulkReadReferenceExport(t, id)
 		}
 	case "reveal":
 		if candidate {
-			result.Values, err = bulkReadReveal(t, id)
-		} else {
 			result.Values, err = t.RevealAll(id)
+		} else {
+			result.Values, err = bulkReadReferenceReveal(t, id)
 		}
 	case "compare":
 		if candidate {
-			result.Rows, err = bulkReadCompare(t, 1, ids)
-		} else {
 			result.Rows, err = t.Compare(1, ids)
+		} else {
+			result.Rows, err = bulkReadReferenceCompare(t, 1, ids)
 		}
 	default:
 		return bulkReadResult{}, errors.New("invalid bulk read test operation")
@@ -394,6 +376,11 @@ func TestBulkReadErrorParity(t *testing.T) {
 		for _, op := range []string{"export", "reveal", "compare"} {
 			bulkReadParity(t, f, op, 1, []int64{1, 2}, wantErr)
 		}
+		// The invalid environment or project must be rejected before
+		// decrypting the corrupt first environment.
+		bulkReadParity(t, f, "compare", 1, []int64{1, 3}, Missing)
+		bulkReadParity(t, f, "compare", 1, []int64{1, 999}, sql.ErrNoRows)
+		bulkReadParity(t, f, "compare", 1, []int64{2, 1}, wantErr)
 	}
 	if _, err := f.db.Exec("UPDATE variables SET envelope=? WHERE id=10010", last); err != nil {
 		t.Fatal(err)

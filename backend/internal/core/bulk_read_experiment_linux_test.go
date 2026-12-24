@@ -21,7 +21,9 @@ func bulkReadCPU(t *testing.T) (time.Duration, time.Duration) {
 }
 
 // Source-derived counts of SELECT calls per successful operation, not
-// measured driver calls. Excludes BEGIN/ROLLBACK and mandatory audit INSERT.
+// measured driver calls. Candidate=true is the actual optimized production
+// methods; false is the test-only pre-optimization reference.
+// Excludes BEGIN/ROLLBACK and mandatory audit INSERT.
 func bulkReadSelects(n int, op string, candidate bool) int {
 	if candidate {
 		n = 0
