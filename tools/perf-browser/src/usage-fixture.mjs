@@ -18,7 +18,7 @@ const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironme
 export async function runUsageFixture(page, config, controls, scheduled = false) {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
-    deleteEnvironment, deleteProject, phase, record } = controls
+    deleteEnvironment, deleteProject, phase, record, measurement } = controls
   const layout = usageFixture(10)
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
@@ -240,7 +240,7 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
           ownership.variables.size === 0 && ownership.tokens.size === 0)
         return { status: 'PASS' }
       },
-    }, { measureLimitMs: 360000 })
+    }, { measureLimitMs: 360000, onMeasureStart: measurement.start, onMeasureEnd: measurement.finish })
     record({ event: 'USAGE_SCHEDULE', ...result })
     await journal.write({ event: 'USAGE_SCHEDULE_RESULT', status: result.status, reason: result.reason,
       recoveryRequired: result.recoveryRequired, plannedActions: result.plannedActions, completedActions: result.actions.length })

@@ -223,3 +223,54 @@ test('scheduler sleep failure is bounded, redacted and never permits another act
   assert.equal(result.recoveryRequired, true)
   assert.ok(!JSON.stringify(result).includes('private data'))
 })
+
+test('measurement hooks bracket every admitted task, including the failure drain', async () => {
+  const c = clock()
+  const order = []
+  const admitted = deferred()
+  const drain = deferred()
+  const resultPromise = scheduleUsage({ ...input, workers: 5, warmupMs: 0 }, {
+    prepare: pass,
+    execute: async ({ worker }) => {
+      order.push('task-' + worker)
+      if (order.filter(item => item.startsWith('task-')).length === 5) {
+        admitted.resolve()
+      }
+      await drain.promise
+      return worker === 1 ? null : pass()
+    },
+    cleanup: () => { order.push('cleanup'); return pass() },
+  }, { ...c, measureLimitMs: 60000,
+    onMeasureStart: () => order.push('start'), onMeasureEnd: () => order.push('end') })
+  await admitted.promise
+  assert.equal(order[0], 'start')
+  assert.equal(order.length, 6)
+  drain.resolve()
+  const result = await resultPromise
+  assert.equal(result.reason, 'ACTION_FAILED')
+  assert.equal(result.actions.length, 5)
+  assert.equal(order.at(-1), 'end')
+  assert.ok(!order.includes('cleanup'))
+})
+
+test('measurement hooks are absent on failed preparation and errors stop admission safely', async () => {
+  const c = clock()
+  const seen = []
+  const hooks = { onMeasureStart: () => { seen.push('start'); throw new Error('private marker') },
+    onMeasureEnd: () => seen.push('end') }
+  const missing = await scheduleUsage(input, { ...callbacks, prepare: () => null },
+    { ...c, measureLimitMs: 60000, ...hooks })
+  assert.equal(missing.reason, 'PREPARE_FAILED')
+  assert.deepEqual(seen, [])
+  const failed = await scheduleUsage(input, callbacks, { ...c, measureLimitMs: 60000, ...hooks })
+  assert.equal(failed.reason, 'MEASUREMENT_FAILED')
+  assert.equal(failed.recoveryRequired, true)
+  assert.equal(failed.actions.length, 0)
+  assert.deepEqual(seen, ['start', 'end'])
+  assert.ok(!JSON.stringify(failed).includes('private marker'))
+  const endFailed = await scheduleUsage(input, callbacks, { ...c, measureLimitMs: 60000,
+    onMeasureEnd: () => { throw new Error('private marker') } })
+  assert.equal(endFailed.reason, 'MEASUREMENT_FAILED')
+  assert.equal(endFailed.actions.length, 100)
+  assert.equal(endFailed.cleaning.length, 0)
+})

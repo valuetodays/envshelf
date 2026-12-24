@@ -15,7 +15,7 @@ export function hasExpectedSelection([projectId, allowedEnvironmentIds]) {
   return Array.isArray(ids) && ids.length === 2 && ids[0] === projectId && allowedEnvironmentIds.includes(ids[1])
 }
 
-export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction, usageFixtureMode = false }) {
+export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction, usageFixtureMode = false, measurement }) {
   if (usageFixtureMode) {
     assertFixture(config, journalPath)
   }
@@ -268,7 +268,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
       const outcome = await runUsageFixture(page, config, {
         ownership, selected, action, mutate, check, safe, ready, journal, runId, permit,
         createProject, switchProject, createEnvironment, switchEnvironment, deleteEnvironment, deleteProject,
-        record,
+        record, measurement,
         phase: (name, task) => {
           currentStage = { fixturePhase: name, ...(task ? { logicalIndex: task.index, family: task.family, variant: task.variant } : {}) }
         },

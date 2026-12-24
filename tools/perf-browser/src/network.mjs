@@ -1,6 +1,8 @@
 import { performance } from 'node:perf_hooks'
 
 export const NETWORK_LIMIT = 512
+// Separate per-worker budget for finite usage schedules; legacy cap unchanged.
+export const USAGE_NETWORK_LIMIT = 16384
 export const NETWORK_GROUPS = ['auth', 'projects', 'environments', 'variables', 'compare', 'import', 'export', 'tokens', 'activity', 'other']
 export const NETWORK_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER']
 export const NETWORK_OUTCOMES = ['1xx', '2xx', '3xx', '4xx', '5xx', 'unknown', 'failed']
@@ -53,15 +55,37 @@ export function classifyRequest(raw, method, origin) {
 // Observer timings include browser/driver routing and response transfer, not
 // just wire latency. No new HTTP requests, response body reads or route changes.
 export function observeNetwork(context, origin, { now = () => performance.now(), utc = () => new Date().toISOString() } = {}) {
+  return networkObserver(context, origin, { now, utc, limit: NETWORK_LIMIT, windowed: false }).finish
+}
+
+export function observeUsageNetwork(context, origin, { now = () => performance.now(), utc = () => new Date().toISOString() } = {}) {
+  return networkObserver(context, origin, { now, utc, limit: USAGE_NETWORK_LIMIT, windowed: true })
+}
+
+function networkObserver(context, origin, { now, utc, limit, windowed }) {
   const pending = new Map()
+  const before = new Set()
   const records = []
   let dropped = 0
+  let preWindowDropped = 0
+  let overlap = 0
+  let active = !windowed
+  let windowStartedAt
+  let result
   const start = request => {
     const kind = classifyRequest(request.url(), request.method(), origin)
     if (!kind) {
       return
     }
-    if (records.length + pending.size >= NETWORK_LIMIT) {
+    if (!active) {
+      if (before.size < NETWORK_LIMIT) {
+        before.add(request)
+      } else {
+        preWindowDropped += 1
+      }
+      return
+    }
+    if (records.length + pending.size >= limit) {
       dropped += 1
       return
     }
@@ -78,6 +102,7 @@ export function observeNetwork(context, origin, { now = () => performance.now(),
     }
   }
   const end = (request, failed) => {
+    before.delete(request)
     const entry = pending.get(request)
     if (!entry) {
       return
@@ -96,13 +121,32 @@ export function observeNetwork(context, origin, { now = () => performance.now(),
   context.on('response', response)
   context.on('requestfinished', finished)
   context.on('requestfailed', failed)
-  return () => {
+  function startWindow() {
+    if (!windowed || active || result) {
+      throw new Error('INVALID_NETWORK_WINDOW')
+    }
+    overlap = before.size
+    before.clear()
+    windowStartedAt = utc()
+    active = true
+  }
+
+  function finish() {
+    if (result) {
+      return result
+    }
+    const windowEndedAt = windowStartedAt === undefined ? undefined : utc()
     context.off('request', start)
     context.off('response', response)
     context.off('requestfinished', finished)
     context.off('requestfailed', failed)
     const unfinished = pending.size
     pending.clear()
-    return { records, dropped, unfinished }
+    before.clear()
+    result = { records, dropped, unfinished, ...(windowed ? {
+      limit, overlap, preWindowDropped, windowStartedAt: windowStartedAt ?? null, windowEndedAt: windowEndedAt ?? null,
+    } : {}) }
+    return result
   }
+  return { start: startWindow, finish }
 }
