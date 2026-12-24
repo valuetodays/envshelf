@@ -68,18 +68,43 @@ func (t Tx) Reveal(id int64, purpose string) (Value, error) {
 	return Value{id, text}, t.audit("fetch_"+purpose, "variable", id, 1, "success")
 }
 
-func (t Tx) RevealAll(id int64) ([]Value, error) {
-	vars, err := t.Variables(id)
+// visitDecryptedVariables reads only the encrypted rows for one collection in
+// key order. Callers check collection membership first and discard accumulated
+// output on error. The visitor must not execute SQL while the cursor is open.
+func (t Tx) visitDecryptedVariables(id int64, visit func(int64, string, string)) error {
+	rows, err := t.Query("SELECT id,key,envelope FROM variables WHERE collection_id=? ORDER BY key,id", id)
 	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var rowID int64
+		var key string
+		var envelope []byte
+		if err := rows.Scan(&rowID, &key, &envelope); err != nil {
+			return err
+		}
+		plain, err := t.Cipher.Decrypt(envelope, aad(rowID))
+		if err != nil {
+			return err
+		}
+		visit(rowID, key, string(plain))
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return rows.Close()
+}
+
+func (t Tx) RevealAll(id int64) ([]Value, error) {
+	if _, err := t.getCollection(id); err != nil {
 		return nil, err
 	}
 	values := []Value{}
-	for _, v := range vars {
-		text, err := t.decrypt(v.ID)
-		if err != nil {
-			return nil, err
-		}
-		values = append(values, Value{v.ID, text})
+	if err := t.visitDecryptedVariables(id, func(rowID int64, _ string, text string) {
+		values = append(values, Value{rowID, text})
+	}); err != nil {
+		return nil, err
 	}
 	return values, t.audit("reveal_all", "collection", id, len(values), "success")
 }

@@ -44,23 +44,21 @@ func (t Tx) Compare(parent int64, ids []int64) ([]ComparisonRow, error) {
 	}
 	byKey := map[string]*entry{}
 	for i, id := range ids {
-		vars, err := t.Variables(id)
-		if err != nil {
+		// Recheck the collection as before; the cursor is scoped to it.
+		if _, err := t.getCollection(id); err != nil {
 			return nil, err
 		}
-		for _, v := range vars {
-			value, err := t.decrypt(v.ID)
-			if err != nil {
-				return nil, err
-			}
-			e := byKey[v.Key]
+		if err := t.visitDecryptedVariables(id, func(rowID int64, key, value string) {
+			e := byKey[key]
 			if e == nil {
-				e = &entry{row: ComparisonRow{Key: v.Key, IDs: make([]int64, len(ids))}, first: value}
-				byKey[v.Key] = e
+				e = &entry{row: ComparisonRow{Key: key, IDs: make([]int64, len(ids))}, first: value}
+				byKey[key] = e
 			} else if e.first != value {
 				e.row.Different = true
 			}
-			e.row.IDs[i] = v.ID
+			e.row.IDs[i] = rowID
+		}); err != nil {
+			return nil, err
 		}
 	}
 	rows := make([]ComparisonRow, 0, len(byKey))
