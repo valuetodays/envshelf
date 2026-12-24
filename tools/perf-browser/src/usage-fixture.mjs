@@ -1,11 +1,14 @@
 import { usageFixture } from './usage-plan.mjs'
-import { usageCommonActions } from './usage-common.mjs'
+import { usageCommonActions, withUsageRequests } from './usage-common.mjs'
+import { browserExportActions } from './browser-export.mjs'
+import { comparisonActions } from './comparison.mjs'
+import { expectedUsageDotenv } from './usage-bulk.mjs'
 
 // One bounded browser fixture. Setup, revisit and cleanup are correctness
 // checks, not measured business traffic. Expand only after real fixture CI.
 export async function runUsageFixture(page, config, controls) {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
-    runId, createProject, switchProject, createEnvironment, switchEnvironment,
+    runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase } = controls
   const layout = usageFixture(10)
   const root = page.locator('.workspace')
@@ -142,6 +145,31 @@ export async function runUsageFixture(page, config, controls) {
     }
   }
   await journal.write({ event: 'USAGE_COMMON_PATH_VERIFIED', browsed: 4, searched: 4, copiedKeys: 4, copiedValues: 4 })
+  // Bulk read paths use the same already owned data, with no new writes.
+  phase('bulk_path')
+  for (const { parent, environments } of projects) {
+    await switchProject(parent, environments[0].env)
+    for (const { env, entries } of environments) {
+      await switchEnvironment(parent, env)
+      const exports = browserExportActions(page, config, parent, env, {
+        items: entries.map(entry => entry.item), bytes: expectedUsageDotenv(entries),
+        ownedRow: item => masked(parent, env, item), selected, check, safe, permit,
+      })
+      await action('usage_download_dotenv', exports.downloadDotenv)
+      await journal.write({ event: 'USAGE_EXPORT_VERIFIED', collectionId: env.id, kind: 'download' })
+      await action('usage_copy_dotenv', exports.copyDotenv)
+      await journal.write({ event: 'USAGE_EXPORT_VERIFIED', collectionId: env.id, kind: 'copy_all' })
+    }
+    const [left, right] = environments
+    await switchEnvironment(parent, left.env)
+    const records = environments.map(({ entries }) => new Map(entries.map(entry => [entry.item.key, entry])))
+    const comparison = comparisonActions(page, config, parent, left.env, right.env, records,
+      { ownership, selected, mutate, check, safe })
+    await action('usage_compare', comparison.enter)
+    await action('usage_filter_comparison', () => withUsageRequests(page, config.origin, 0,
+      () => comparison.filter('PERF_USAGE_0005'), check))
+  }
+  await journal.write({ event: 'USAGE_BULK_PATH_VERIFIED', downloaded: 4, copied: 4, compared: 2, filtered: 2 })
   phase('cleanup')
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)

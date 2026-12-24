@@ -518,7 +518,34 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.ok(commonIntents.every(record => record.method === 'POST' &&
       JSON.stringify(record.body) === JSON.stringify({ purpose: 'copy' })))
     assert.deepEqual(commonIntents.map(record => record.path).sort(), commonCommits.map(record => record.path).sort())
-    const removed = usageRecords.slice(commonVerified).filter(record => record.event === 'COMMITTED')
+    const bulkVerified = usageRecords.findIndex(record => record.event === 'USAGE_BULK_PATH_VERIFIED')
+    assert.ok(bulkVerified > commonVerified)
+    assert.deepEqual([usageRecords[bulkVerified].downloaded, usageRecords[bulkVerified].copied,
+      usageRecords[bulkVerified].compared, usageRecords[bulkVerified].filtered], [4, 4, 2, 2])
+    const bulkRecords = usageRecords.slice(commonVerified, bulkVerified)
+    const exported = bulkRecords.filter(record => record.event === 'USAGE_EXPORT_VERIFIED')
+    assert.equal(exported.length, 8)
+    for (const kind of ['download', 'copy_all']) {
+      assert.deepEqual(exported.filter(record => record.kind === kind).map(record => record.collectionId).sort((a, b) => a - b),
+        environments.map(record => record.object.id).sort((a, b) => a - b))
+    }
+    const compareIntents = bulkRecords.filter(record => record.event === 'INTENT')
+    const compareCommits = bulkRecords.filter(record => record.event === 'COMMITTED')
+    assert.equal(compareIntents.length, 2)
+    assert.equal(compareCommits.length, 2)
+    for (const { object: project } of projects) {
+      const children = environments.filter(record => record.object.folderId === project.id).map(record => record.object.id)
+      const path = '/api/v1/folders/' + project.id + '/compare'
+      const intent = compareIntents.find(record => record.path === path)
+      const commit = compareCommits.find(record => record.path === path)
+      assert.equal(intent.method, 'POST')
+      assert.equal(commit.method, 'POST')
+      assert.deepEqual(intent.body, { ids: children })
+      assert.deepEqual(commit.object.environments, children)
+      assert.equal(commit.object.id, project.id)
+      assert.equal(commit.object.keys.length, 13)
+    }
+    const removed = usageRecords.slice(bulkVerified).filter(record => record.event === 'COMMITTED')
     assert.equal(removed.length, 46)
     for (const [original, deleted] of [
       [variables, removed.filter(record => record.path.endsWith('/bulk-delete'))],
@@ -535,6 +562,10 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.equal(usageActions.filter(event => event.fixturePhase === 'revisit' && event.action === 'usage_verify_value').length, 40)
     for (const name of ['usage_browse', 'usage_search', 'usage_copy_key', 'usage_copy_value']) {
       assert.equal(usageActions.filter(event => event.fixturePhase === 'common_path' && event.action === name).length, 4)
+    }
+    for (const [name, count] of [['usage_download_dotenv', 4], ['usage_copy_dotenv', 4],
+      ['usage_compare', 2], ['usage_filter_comparison', 2]]) {
+      assert.equal(usageActions.filter(event => event.fixturePhase === 'bulk_path' && event.action === name).length, count)
     }
     assert.equal(usageActions.filter(event => event.fixturePhase === 'cleanup' && event.action === 'usage_delete_variable').length, 40)
     assert.deepEqual(usageActions.filter(event => event.fixturePhase === undefined).map(event => event.action),

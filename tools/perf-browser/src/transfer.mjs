@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { browserExportActions } from './browser-export.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { IMPORT_CONTENT, validId } from './ownership.mjs'
 
@@ -125,56 +125,9 @@ export async function runTransfer(page, config, parent, env, { ownership, select
     return r
   }
 
-  async function confirmExport(label, confirm) {
-    await selected(parent, env)
-    for (const item of items) {
-      await ownedRow(item)
-    }
-    check(await root.locator('tbody tr').count() === items.length)
-    await button(label).click(opts)
-    await button(confirm, dialog).waitFor(visible)
-    const path = '/api/v1/' + collection + '/export'
-    permit({ method: 'GET', path, body: null })
-    const [response] = await Promise.all([
-      page.waitForResponse(res => new URL(res.url()).origin === config.origin &&
-        new URL(res.url()).pathname === path && res.request().method() === 'GET', opts),
-      button(confirm, dialog).click(opts),
-    ])
-    permit(null)
-    check(response.status() === 200 && (await response.body()).equals(bytes), 'EXPORT_BYTES_MISMATCH')
-    safe()
-  }
-
-  await action('download_dotenv', async () => {
-    let download
-    try {
-      await Promise.all([
-        page.waitForEvent('download', opts).then(value => { download = value }),
-        confirmExport('Download dotenv', 'Download'),
-      ])
-      check(download.suggestedFilename() === 'collection-' + env.id + '.env')
-      check((await readFile(await download.path())).equals(bytes), 'DOWNLOAD_BYTES_MISMATCH')
-    } finally {
-      if (download) {
-        await download.delete()
-      }
-    }
-  })
-
-  await action('copy_dotenv', async () => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: config.origin })
-    try {
-      safe()
-      await page.evaluate(() => navigator.clipboard.writeText(''))
-      await confirmExport('Copy all', 'Copy all')
-      await root.getByText('Copied dotenv. Clipboard line endings may vary by platform.', { exact: true }).waitFor(visible)
-      check(await page.evaluate(async text => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n') === text, bytes.toString('utf8')), 'CLIPBOARD_MISMATCH')
-    } finally {
-      check(new URL(page.url()).origin === config.origin)
-      await page.evaluate(() => navigator.clipboard.writeText(''))
-      check(await page.evaluate(async () => (await navigator.clipboard.readText()) === ''), 'CLIPBOARD_CLEANUP_FAILED')
-    }
-  })
+  const exports = browserExportActions(page, config, parent, env, { items, bytes, ownedRow, selected, check, safe, permit })
+  await action('download_dotenv', exports.downloadDotenv)
+  await action('copy_dotenv', exports.copyDotenv)
 
   for (const item of items) {
     await action('delete_imported_variable', async () => {
