@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture } from '../src/probe.mjs'
 
 const config = parseConfig(['--target', 'https://test.example.com'])
 test('request policy allows same-origin reads but not mutating/cross-origin requests', () => {
@@ -180,5 +180,19 @@ test('scheduled usage entry is closed and rejects non-fixture inputs before laun
   for (const inputs of [null, {}, { ...journal, launch: () => {} }, { ...journal, deploymentGrant: {} },
     { ...journal, plan: {} }, { ...journal, measureLimitMs: 1 }, { ...journal, signal: {} }, { ...journal, emit: true }]) {
     await assert.rejects(probeUsageSchedule(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+})
+
+test('larger usage fixture is fixed and rejects remote or caller-selected size before launch', async () => {
+  const credentials = { username: 'synthetic-user', password: 'Synthetic-pass-A1' }
+  const local = { ...config, ...credentials, origin: 'http://127.0.0.1:8080', target: 'http://127.0.0.1:8080/' }
+  const journal = { workspaceJournal: 'never-created.jsonl' }
+  for (const target of [{ ...config, ...credentials }, { ...local, target: config.target }]) {
+    await assert.rejects(probeLargeUsageFixture(target, journal), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  for (const inputs of [null, {}, { ...journal, variablesPerEnvironment: 100 }, { ...journal, variablesPerEnvironment: 500 },
+    { ...journal, workers: 5 }, { ...journal, plan: {} }, { ...journal, launch: () => {} },
+    { ...journal, deploymentGrant: {} }, { ...journal, emit: true }]) {
+    await assert.rejects(probeLargeUsageFixture(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
   }
 })
