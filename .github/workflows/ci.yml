@@ -192,6 +192,11 @@ jobs:
         env:
           ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
         run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
+      - name: Transaction diagnostics experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        env:
+          ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
+        run: go test -count=1 -v -run '^TestTransactionDiagnostics$' ./backend/internal/httpapi
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
