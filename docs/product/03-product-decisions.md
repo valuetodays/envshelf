@@ -133,3 +133,8 @@ and the provisional resource targets; no new numerical capacity goal
 or waiver is established. See [Phase 07 optimization scope](../tasks/phase-07-external-browser-workload.md#owner-confirmed-optimization-boundary-2026-12-23).
 This is a scope clarification, not authorization for a runtime change,
 new dependency, tag, deployment or formal release.
+
+
+## 2026-12-24 — Prioritize representative common-path performance
+
+Owner disposition (2026-12-24): mark `access_token.create`, `access_token.revoke` and `access_token.delete` Activity Log equality-filter scans as a known low-priority performance observation. Token administration is expected to be infrequent in individual/small-team use; the stability driver's repeated token lifecycle is intentionally stress-oriented and is not evidence of normal operation frequency. Do not pursue perfect latency for these rare paths or add an action-composite/partial index solely to improve the synthetic benchmark. PERF-03.05.03 action-filter experiment is deferred, not implemented or accepted as fixed. Retain migration 006 single time/order index, existing guarded residual queries, functional/security/audit correctness, CI coverage and existing resource/acceptance criteria. Reopen only if representative deployed evidence shows material user impact or sustained resource bottlenecks. Prioritize common-path behavior, representative post-optimization validation and unresolved CPU/Project/DB/resource findings; corrected 60-minute retest remains open. Any new image/tag/deployment or production change requires separate authorization.
