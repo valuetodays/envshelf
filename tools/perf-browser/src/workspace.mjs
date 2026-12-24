@@ -265,17 +265,21 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
 
   try {
     if (usageFixtureMode) {
-      await runUsageFixture(page, config, {
+      const outcome = await runUsageFixture(page, config, {
         ownership, selected, action, mutate, check, safe, ready, journal, runId, permit,
         createProject, switchProject, createEnvironment, switchEnvironment, deleteEnvironment, deleteProject,
-        phase: name => {
-          currentStage = { fixturePhase: name }
+        record,
+        phase: (name, task) => {
+          currentStage = { fixturePhase: name, ...(task ? { logicalIndex: task.index, family: task.family, variant: task.variant } : {}) }
         },
-      })
+      }, usageFixtureMode === 'schedule')
+      if (outcome?.recoveryRequired) {
+        throw new ProbeError('USAGE_SCHEDULE_FAILED')
+      }
       check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
         ownership.variables.size === 0 && ownership.tokens.size === 0)
       await journal.write({ event: 'COMPLETE', remaining: 0 })
-      return
+      return outcome
     }
     await journal.write({ event: 'SCENARIO_PLAN', ...plan })
     const a = await createProject(nameA)
