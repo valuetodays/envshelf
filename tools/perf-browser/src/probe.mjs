@@ -23,6 +23,14 @@ export async function probe(config, inputs = {}) {
 // The new fixture path is intentionally not exposed through deployment or the
 // persistent-workload CLI. Only a disposable loopback session is eligible.
 export async function probeUsageFixture(config, inputs) {
+  return usageProbe(config, inputs, 'fixture')
+}
+
+export async function probeUsageSchedule(config, inputs) {
+  return usageProbe(config, inputs, 'schedule')
+}
+
+async function usageProbe(config, inputs, mode) {
   if (!config || typeof config !== 'object' || !inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
       typeof inputs.workspaceJournal !== 'string' || !inputs.workspaceJournal.trim() ||
       Object.keys(inputs).some(key => !['workspaceJournal', 'emit'].includes(key)) ||
@@ -32,7 +40,7 @@ export async function probeUsageFixture(config, inputs) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
   assertFixture(config, inputs.workspaceJournal)
-  return runProbe(config, { ...inputs, session: true }, undefined, true)
+  return runProbe(config, { ...inputs, session: true }, undefined, mode)
 }
 
 async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared, usageFixtureMode = false) {
@@ -53,7 +61,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
@@ -143,6 +151,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
       }
     }
     const page = state.page
+    let usageOutcome
     if (session) {
       code = 'SESSION_INVALID'
       const controls = {
@@ -162,9 +171,14 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
         logout: !shared,
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
-          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode })
+          usageOutcome = await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode })
         } : undefined,
       })
+    }
+    // A safe incomplete schedule may clean and sign out, but cannot pass.
+    // An ambiguous workspace failure already threw and requires recovery.
+    if (usageOutcome?.status === 'FAIL') {
+      throw new ProbeError('USAGE_SCHEDULE_FAILED')
     }
     code = 'OK'
     status = 'PASS'
