@@ -213,3 +213,153 @@ test('120-minute stability plus observation phases uses a bounded extended monit
     assert.equal((await collectPrometheus(config, invalid, { fetcher: () => assert.fail('network') })).reason, 'INVALID_WINDOW')
   }
 })
+
+const runId = '12345678-1234-4123-8123-123456789abc'
+const at = seconds => new Date((start + seconds) * 1000).toISOString()
+function usageEvidence(duration = 300) {
+  const phases = [
+    ['prepare', -40, -2], ['warmup', -2, 0], ['measure', 0, duration],
+    ['cooldown', duration, duration + 1], ['cleanup', duration + 1, duration + 10],
+  ].map(([name, from, until]) => ({ name, startedAt: at(from), endedAt: at(until) }))
+  return {
+    schedule: { event: 'USAGE_SCHEDULE', kind: 'usage-schedule', runId, status: 'PASS', reason: 'PLAN_COMPLETE',
+      recoveryRequired: false, plannedActions: 100, summary: { total: 100, passed: 100, failed: 0 }, phases },
+    network: { event: 'USAGE_NETWORK', kind: 'usage-network', runId, status: 'COMPLETE',
+      windowStartedAt: at(0), windowEndedAt: at(duration), dropped: 0, unfinished: 0, overlap: 0, preWindowDropped: 0,
+      observedStarts: 200, summary: { total: 200, passed: 200, failed: 0 } },
+    end: { event: 'END', runId, status: 'PASS', code: 'OK', startedAt: at(-50), endedAt: at(duration + 20) },
+  }
+}
+
+function usageSamples(url, value = t => t - start + 100) {
+  const values = []
+  for (let t = Number(url.searchParams.get('start')); t <= Number(url.searchParams.get('end'));
+    t += Number(url.searchParams.get('step'))) {
+    values.push([t, String(value(t))])
+  }
+  return json(result(values))
+}
+
+test('usage monitoring excludes setup, cleanup and the leading rate lookback', async () => {
+  const config = prometheusConfig({ ...env, [P+'BEARER_TOKEN']: 'synthetic-token' })
+  const evidence = usageEvidence()
+  const seen = []
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  const collected = await collectUsagePrometheus(config, evidence, { fetcher: async (url, options) => {
+    const q = url.searchParams.get('query')
+    const rate = q.includes('rate(')
+    assert.equal(Number(url.searchParams.get('start')), start + (rate ? 180 : 0))
+    assert.equal(Number(url.searchParams.get('end')), start + 299)
+    assert.ok(q.includes('>= ' + start))
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.headers.Authorization, 'Bearer synthetic-token')
+    seen.push(q)
+    return usageSamples(url, q.startsWith('(up{') ? () => 1 : undefined)
+  } })
+  assert.equal(seen.length, 15)
+  assert.equal(collected.status, 'COMPLETE')
+  assert.deepEqual(collected.window, { runId, startedAt: at(0), endedAt: at(300), logicalActions: 100, httpRequests: 200 })
+  assert.equal(collected.metrics.rss.summary.samples, 10)
+  assert.equal(collected.metrics.cpu.excludedLookback, 6)
+  assert.equal(collected.metrics.cpu.summary.samples, 4)
+  assert.equal(collected.serverTiming.metrics.p95Seconds.summary.samples, 4)
+  assert.deepEqual(collected.changes.db, { status: 'OBSERVED', from: at(0), until: at(270),
+    samples: 10, first: 100, last: 370, delta: 270 })
+  assert.equal(collected.changes.cpuSeconds.delta, 270)
+  assert.doesNotMatch(JSON.stringify(collected), /synthetic-token|fixture:8080|monitor.example/)
+})
+
+test('short usage window keeps gauges but never queries rates contaminated by preparation', async () => {
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  let calls = 0
+  const observed = await collectUsagePrometheus(prometheusConfig(env), usageEvidence(60), { fetcher: async url => {
+    calls += 1
+    const q = url.searchParams.get('query')
+    assert.ok(!q.includes('rate('))
+    return usageSamples(url, q.startsWith('(up{') ? () => 1 : undefined)
+  } })
+  assert.equal(calls, 11)
+  assert.equal(observed.status, 'PARTIAL')
+  assert.equal(observed.metrics.cpu.code, 'INSUFFICIENT_WINDOW')
+  assert.equal(observed.metrics.cpu.summary.samples, 0)
+  assert.equal(observed.serverTiming.status, 'UNAVAILABLE')
+  assert.equal(observed.metrics.rss.summary.samples, 2)
+  assert.equal(observed.changes.db.delta, 30)
+})
+
+test('usage monitor refuses mismatched or incomplete evidence before HTTP', async () => {
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  const config = prometheusConfig(env)
+  for (const evidence of [null, {}, usageEvidence(1801),
+    { ...usageEvidence(), end: { ...usageEvidence().end, status: 'FAIL' } },
+    { ...usageEvidence(), schedule: { ...usageEvidence().schedule, runId: 'wrong' } },
+    { ...usageEvidence(), network: { ...usageEvidence().network, windowEndedAt: at(301) } },
+    { ...usageEvidence(), network: { ...usageEvidence().network, dropped: 1 } },
+    { ...usageEvidence(), network: { ...usageEvidence().network, observedStarts: 201 } },
+    { ...usageEvidence(), schedule: { ...usageEvidence().schedule, phases: usageEvidence().schedule.phases.slice(1) } }]) {
+    const observed = await collectUsagePrometheus(config, evidence, { fetcher: () => assert.fail('network') })
+    assert.equal(observed.reason, 'INVALID_WINDOW')
+    assert.equal(observed.status, 'UNAVAILABLE')
+  }
+  assert.equal((await collectUsagePrometheus(undefined, usageEvidence(), { fetcher: () => assert.fail('network') })).reason, 'NOT_CONFIGURED')
+  const controller = new AbortController()
+  controller.abort()
+  assert.equal((await collectUsagePrometheus(config, usageEvidence(), { signal: controller.signal,
+    fetcher: () => assert.fail('network') })).reason, 'CANCELLED')
+})
+
+test('counter reset, process restart and missing observations do not fabricate deltas', async () => {
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  for (const restart of [false, true]) {
+    const observed = await collectUsagePrometheus(prometheusConfig(env), usageEvidence(), { fetcher: async url => {
+      const q = url.searchParams.get('query')
+      if (q.includes('envshelf_db_size_bytes')) {
+        return json(result([[start, '10']]))
+      }
+      if (q.startsWith('(up{')) {
+        return usageSamples(url, () => 1)
+      }
+      if (q.includes('process_cpu_seconds_total') || (restart && q.includes('envshelf_uptime_seconds'))) {
+        return usageSamples(url, t => t < start + 150 ? t - start + 100 : t - start - 150)
+      }
+      return usageSamples(url)
+    } })
+    assert.equal(observed.changes.db.status, 'UNAVAILABLE')
+    assert.equal(observed.changes.cpuSeconds.status, 'UNAVAILABLE')
+    assert.equal(observed.changes.wal.status, restart ? 'UNAVAILABLE' : 'OBSERVED')
+    assert.equal(observed.status, 'PARTIAL')
+  }
+})
+
+test('usage grid conservatively rounds subsecond start and excludes exact end', async () => {
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  const evidence = usageEvidence(60)
+  evidence.network.windowStartedAt = at(0.5)
+  const observed = await collectUsagePrometheus(prometheusConfig(env), evidence, { fetcher: async url => {
+    assert.equal(Number(url.searchParams.get('start')), start + 1)
+    assert.equal(Number(url.searchParams.get('end')), start + 59)
+    return usageSamples(url, url.searchParams.get('query').startsWith('(up{') ? () => 1 : undefined)
+  } })
+  assert.deepEqual(observed.metrics.db.points.map(p => p.at), [at(1), at(31)])
+})
+
+test('usage server timing reports zero traffic separately and signed WAL changes', async () => {
+  const { collectUsagePrometheus } = await import('../src/prometheus.mjs')
+  const observed = await collectUsagePrometheus(prometheusConfig(env), usageEvidence(), { fetcher: async url => {
+    const q = url.searchParams.get('query')
+    if (q.includes('histogram_quantile') || q.includes('envshelf_http_request_duration_seconds_sum')) {
+      return json({ status: 'success', data: { resultType: 'matrix', result: [] } })
+    }
+    if (q.includes('envshelf_http_request_duration_seconds_count')) {
+      return usageSamples(url, () => 0)
+    }
+    if (q.includes('envshelf_db_wal_size_bytes')) {
+      return usageSamples(url, t => 500 - (t - start))
+    }
+    return usageSamples(url, q.startsWith('(up{') ? () => 1 : undefined)
+  } })
+  assert.equal(observed.status, 'COMPLETE')
+  assert.equal(observed.serverTiming.metrics.meanSeconds.summary.samples, 0)
+  assert.equal(observed.serverTiming.metrics.meanSeconds.points.at(-1).reason, 'NO_TRAFFIC')
+  assert.equal(observed.changes.wal.delta, -270)
+})
