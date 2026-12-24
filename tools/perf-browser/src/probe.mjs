@@ -20,7 +20,22 @@ export async function probe(config, inputs = {}) {
   return runProbe(config, inputs)
 }
 
-async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared) {
+// The new fixture path is intentionally not exposed through deployment or the
+// persistent-workload CLI. Only a disposable loopback session is eligible.
+export async function probeUsageFixture(config, inputs) {
+  if (!config || typeof config !== 'object' || !inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
+      typeof inputs.workspaceJournal !== 'string' || !inputs.workspaceJournal.trim() ||
+      Object.keys(inputs).some(key => !['workspaceJournal', 'emit'].includes(key)) ||
+      (inputs.emit !== undefined && typeof inputs.emit !== 'function') ||
+      typeof config.username !== 'string' || typeof config.password !== 'string' ||
+      config.target !== config.origin + '/') {
+    throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+  assertFixture(config, inputs.workspaceJournal)
+  return runProbe(config, { ...inputs, session: true }, undefined, true)
+}
+
+async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared, usageFixtureMode = false) {
   if (scenario !== undefined && workspaceJournal === undefined) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
@@ -38,8 +53,8 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
-  if (workspaceJournal !== undefined) {
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
   const state = shared ?? newState()
@@ -147,7 +162,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
         logout: !shared,
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
-          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan })
+          await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode })
         } : undefined,
       })
     }
