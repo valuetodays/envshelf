@@ -1,13 +1,17 @@
 import { performance } from 'node:perf_hooks'
 import { ProbeError } from './config.mjs'
-import { Ownership, openJournal, journalIntent } from './ownership.mjs'
+import { Ownership, openJournal, journalIntent, assertFixture } from './ownership.mjs'
 import { runVariables } from './variables.mjs'
 import { runTransfer } from './transfer.mjs'
 import { runComparison } from './comparison.mjs'
 import { runTokenActivity } from './token-activity.mjs'
 import { executeScenario } from './scenario.mjs'
+import { runUsageFixture } from './usage-fixture.mjs'
 
-export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction }) {
+export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction, usageFixtureMode = false }) {
+  if (usageFixtureMode) {
+    assertFixture(config, journalPath)
+  }
   const ownership = new Ownership()
   const journal = await openJournal(journalPath, runId, config.origin)
   const root = page.locator('.workspace')
@@ -128,11 +132,11 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     return item
   }
 
-  async function switchProject(item) {
+  async function switchProject(item, env) {
     await action('switch_project', async () => {
       ownership.project(item)
       await projectButton(item.name).click(opts)
-      await selected(item)
+      await selected(item, env)
     })
   }
 
@@ -234,6 +238,19 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
   }
 
   try {
+    if (usageFixtureMode) {
+      await runUsageFixture(page, config, {
+        ownership, selected, action, mutate, check, safe, ready, journal, runId,
+        createProject, switchProject, createEnvironment, switchEnvironment, deleteEnvironment, deleteProject,
+        phase: name => {
+          currentStage = { fixturePhase: name }
+        },
+      })
+      check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
+        ownership.variables.size === 0 && ownership.tokens.size === 0)
+      await journal.write({ event: 'COMPLETE', remaining: 0 })
+      return
+    }
     await journal.write({ event: 'SCENARIO_PLAN', ...plan })
     const a = await createProject(nameA)
     const b = await createProject(nameB)
