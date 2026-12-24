@@ -13,13 +13,17 @@ import { scheduleUsage } from './usage-schedule.mjs'
 const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
   seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
 
-// One bounded browser fixture. Setup, revisit and cleanup are correctness
-// checks, not measured business traffic. Expand only after real fixture CI.
-export async function runUsageFixture(page, config, controls, scheduled = false) {
+// Closed disposable modes. The larger fixture is a correctness-only
+// sample, not a measured workload. The 10-row scheduled case is unchanged.
+export async function runUsageFixture(page, config, controls, mode = 'fixture') {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase, record, measurement } = controls
-  const layout = usageFixture(10)
+  check(['fixture', 'schedule', 'large-fixture'].includes(mode))
+  const size = mode === 'large-fixture' ? 100 : 10
+  const layout = usageFixture(size)
+  const fixtureVariables = layout.reduce((sum, project) => sum +
+    project.environments.reduce((count, env) => count + env.variables.length, 0), 0)
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
@@ -107,7 +111,7 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
   const projects = []
   async function prepareFixture() {
     phase('prepare')
-    await journal.write({ event: 'USAGE_FIXTURE_BEGIN', variablesPerEnvironment: 10, projects: 2, environments: 4 })
+    await journal.write({ event: 'USAGE_FIXTURE_BEGIN', variablesPerEnvironment: size, projects: 2, environments: 4 })
     for (const definition of layout) {
       const parent = await createProject('perf-' + runId + '-usage-' + definition.slot)
       const environments = []
@@ -123,8 +127,8 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
       }
     }
     check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
-      ownership.variables.size === 40 && ownership.tokens.size === 0)
-    await journal.write({ event: 'USAGE_FIXTURE_READY', projects: 2, environments: 4, variables: 40 })
+      ownership.variables.size === fixtureVariables && ownership.tokens.size === 0)
+    await journal.write({ event: 'USAGE_FIXTURE_READY', projects: 2, environments: 4, variables: fixtureVariables })
 
     // Re-enter every environment after all resources exist, not just immediately
     // after a write. This verifies actual reads, identity and masked data.
@@ -139,7 +143,7 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
         }
       }
     }
-    await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: 40 })
+    await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: fixtureVariables })
   }
 
   const common = usageCommonActions(page, config, { selected, masked, verifyRows, check, safe, mutate })
@@ -182,7 +186,7 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
 
   function assertBaselineOwnership() {
     check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
-      ownership.variables.size === 40 && ownership.tokens.size === 0)
+      ownership.variables.size === fixtureVariables && ownership.tokens.size === 0)
   }
 
   function browserFor(plan) {
@@ -207,7 +211,33 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
     }
   }
 
-  if (scheduled) {
+  async function routerSample() {
+    // Route a bounded sample from the actual compiled plan. This is not
+    // the 100-action measured schedule: one per route, plus the other search
+    // and a cross-Project browse after the first Environment switch.
+    phase('router_sample')
+    const plan = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: size, blocksPerWorker: 1,
+      seed: 42, paceMs: 250, warmupMs: 0, cooldownMs: 0 })
+    const browser = browserFor(plan)
+    const tasks = plan.workers[0].actions.map(task => ({ worker: 1, ...task }))
+    const routes = ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey', 'copyValue', 'download', 'copyAll',
+      'compare', 'write', 'importAdditive']
+    const seen = new Set()
+    for (const route of routes) {
+      const task = tasks.find(candidate => !seen.has(candidate.index) &&
+        usageTaskRoute(candidate, { worker: 1, clipboard: plan.clipboard }) === route)
+      check(task !== undefined)
+      seen.add(task.index)
+      const result = await browser.execute(task)
+      check(result.status === 'PASS' && result.route === route)
+      await journal.write({ event: 'USAGE_ROUTER_TASK_VERIFIED', ...task, route })
+    }
+    await browser.restoreFirst()
+    assertBaselineOwnership()
+    await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
+  }
+
+  if (mode === 'schedule') {
     let browser
     const plan = compileUsagePlan(serialPlan)
     const result = await scheduleUsage(serialPlan, {
@@ -248,6 +278,16 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
   }
 
   await prepareFixture()
+  if (mode === 'large-fixture') {
+    // Keep the larger correctness case bounded: run every business route
+    // on the populated fixture, rather than duplicating the fixed small
+    // samples or claiming a complete measurement block.
+    phase('router_sample')
+    await switchProject(projects[0].parent, projects[0].environments[0].env)
+    await routerSample()
+    await cleanupFixture()
+    return
+  }
   // Exercise a fixed common-path sample on populated owned environments.
   // This is a functional adapter check, not the scheduled measurement mix.
   phase('common_path')
@@ -299,32 +339,9 @@ export async function runUsageFixture(page, config, controls, scheduled = false)
   const temporary = await exerciseWrite(parent, env, entries)
   const imported = await exerciseImport(parent, env, entries)
   check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
-    ownership.variables.size === 40 && ownership.tokens.size === 0)
+    ownership.variables.size === fixtureVariables && ownership.tokens.size === 0)
   await journal.write({ event: 'USAGE_WRITE_PATH_VERIFIED', collectionId: env.id, temporaryId: temporary.item.id,
     importedIds: imported.map(item => item.id), retained: entries.length })
-  // Route a bounded sample from the actual compiled plan. This is not
-  // the 100-action measured schedule: one per route, plus the other search
-  // and a cross-Project browse after the first Environment switch.
-  phase('router_sample')
-  const plan = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
-    seed: 42, paceMs: 250, warmupMs: 0, cooldownMs: 0 })
-  const browser = browserFor(plan)
-  const tasks = plan.workers[0].actions.map(task => ({ worker: 1, ...task }))
-  const routes = ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey', 'copyValue', 'download', 'copyAll',
-    'compare', 'write', 'importAdditive']
-  const seen = new Set()
-  for (const route of routes) {
-    const task = tasks.find(candidate => !seen.has(candidate.index) &&
-      usageTaskRoute(candidate, { worker: 1, clipboard: plan.clipboard }) === route)
-    check(task !== undefined)
-    seen.add(task.index)
-    const result = await browser.execute(task)
-    check(result.status === 'PASS' && result.route === route)
-    await journal.write({ event: 'USAGE_ROUTER_TASK_VERIFIED', ...task, route })
-  }
-  await browser.restoreFirst()
-  check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
-    ownership.variables.size === 40 && ownership.tokens.size === 0)
-  await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
+  await routerSample()
   await cleanupFixture()
 }

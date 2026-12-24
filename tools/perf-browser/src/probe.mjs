@@ -27,6 +27,11 @@ export async function probeUsageFixture(config, inputs) {
   return usageProbe(config, inputs, 'fixture')
 }
 
+// Fixed larger correctness case; no measured schedule or caller-selected size.
+export async function probeLargeUsageFixture(config, inputs) {
+  return usageProbe(config, inputs, 'large-fixture')
+}
+
 export async function probeUsageSchedule(config, inputs) {
   return usageProbe(config, inputs, 'schedule')
 }
@@ -62,7 +67,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }

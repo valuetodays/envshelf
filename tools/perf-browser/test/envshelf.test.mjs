@@ -11,9 +11,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture, probeUsageSchedule } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
-import { compileUsagePlan, USAGE_WEIGHTS } from '../src/usage-plan.mjs'
+import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
 import { collectUsagePrometheus, prometheusConfig } from '../src/prometheus.mjs'
@@ -28,7 +28,8 @@ async function dockerCommand(args, env) {
   }
 }
 
-test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 840000 }, async () => {
+// Both cases independently bootstrap and tear down a disposable service.
+async function verifyFixture(larger = false) {
   const port = createServer()
   port.listen(0, '127.0.0.1')
   await once(port, 'listening')
@@ -129,6 +130,20 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     const baseline = await fixtureApi('folders')
     const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
+    if (larger) {
+      await verifyLargeUsageFixture(dir, sessionConfig, { unrelated, existing, existingVariable, seed }, env)
+      // The fixture has a foreign project, environment, variable and token.
+      // No change to their identity, metadata, grant or plaintext value.
+      assert.deepEqual(await fixtureApi('folders'), baseline)
+      assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+      assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+      assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+      assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+      const unchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+      assert.ok(unchanged.id === existingVariable.id && unchanged.value === 'synthetic')
+      await fixtureApi('auth/logout', 'POST')
+      return
+    }
     const journalPath = join(dir, 'workspace-run.jsonl')
     const workspaceEvents = []
     const scenario = { seed: 42, paceMs: 5, counts: { variables: 2, transfer: 1, comparison: 1, token_activity: 1 } }
@@ -919,4 +934,119 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       }
     }
   }
-})
+}
+
+
+async function verifyLargeUsageFixture(dir, config, { unrelated, existing, existingVariable }, env) {
+  const journalPath = join(dir, 'usage-large.jsonl')
+  const events = []
+  const result = await probeLargeUsageFixture(config, { workspaceJournal: journalPath, emit: event => events.push(event) })
+  if (result.status !== 'PASS') {
+    // Bounded, redacted diagnostics; retain the last actions and final code.
+    console.log(JSON.stringify(events.filter(event => event.event !== 'NETWORK').slice(-24)))
+  }
+  assert.deepEqual([result.status, result.code], ['PASS', 'OK'])
+  assert.equal(events[0].scenario, 'usage_large_fixture')
+  assert.deepEqual(events.at(-1), result)
+  assert.ok(!events.some(event => ['USAGE_SCHEDULE', 'USAGE_NETWORK'].includes(event.event)))
+  const records = (await readFile(journalPath, 'utf8')).trim().split('\n').map(JSON.parse)
+  assert.ok(records.every(record => record.runId === result.runId))
+  const begin = records.findIndex(record => record.event === 'USAGE_FIXTURE_BEGIN')
+  const ready = records.findIndex(record => record.event === 'USAGE_FIXTURE_READY')
+  const revisit = records.findIndex(record => record.event === 'USAGE_FIXTURE_REVISITED')
+  const router = records.findIndex(record => record.event === 'USAGE_ROUTER_SAMPLE_VERIFIED')
+  assert.ok(begin > 0 && begin < ready && ready < revisit && revisit < router)
+  assert.deepEqual([records[begin].variablesPerEnvironment, records[ready].projects, records[ready].environments,
+    records[ready].variables, records[revisit].variables, records[router].tasks], [100, 2, 4, 400, 400, 12])
+  const intents = records.filter(record => record.event === 'INTENT')
+  const commits = records.filter(record => record.event === 'COMMITTED')
+  assert.deepEqual(intents.map(record => [record.method, record.path]), commits.map(record => [record.method, record.path]))
+  assert.ok(!records.some(record => ['REJECTED', 'RECOVERY_REQUIRED'].includes(record.event)))
+  const created = records.slice(begin, ready).filter(record => record.event === 'COMMITTED')
+  const projects = created.filter(record => record.path === '/api/v1/folders')
+  const environments = created.filter(record => /^\/api\/v1\/folders\/\d+\/collections$/.test(record.path))
+  const variables = created.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path))
+  const ids = rows => rows.map(record => record.object.id).sort((a, b) => a - b)
+  assert.deepEqual([created.length, projects.length, environments.length, variables.length], [406, 2, 4, 400])
+  for (const [rows, foreign] of [[projects, unrelated], [environments, existing], [variables, existingVariable]]) {
+    assert.equal(new Set(ids(rows)).size, rows.length)
+    assert.ok(!ids(rows).includes(foreign.id))
+  }
+  const layout = usageFixture(100)
+  for (const [i, project] of projects.entries()) {
+    const children = environments.filter(record => record.object.folderId === project.object.id)
+    assert.equal(children.length, 2)
+    for (const [j, child] of children.entries()) {
+      const entries = variables.filter(record => record.object.collectionId === child.object.id)
+      assert.deepEqual(entries.map(record => record.object.key), layout[i].environments[j].variables.map(item => item.key))
+    }
+  }
+  const revisited = records.slice(ready, revisit).filter(record => record.event === 'COMMITTED')
+  assert.ok(revisited.every(record => record.path === '/api/v1/variables/' + record.object.id + '/reveal'))
+  assert.deepEqual(ids(revisited), ids(variables))
+  const sample = records.slice(revisit, router)
+  const tasks = sample.filter(record => record.event === 'USAGE_ROUTER_TASK_VERIFIED')
+  const routes = ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey', 'copyValue', 'download', 'copyAll',
+    'compare', 'write', 'importAdditive']
+  assert.deepEqual(tasks.map(record => record.route), routes)
+  const plan = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 100, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 0, cooldownMs: 0 })
+  const seen = new Set()
+  for (const [i, task] of tasks.entries()) {
+    const expected = plan.workers[0].actions.find(candidate => !seen.has(candidate.index) &&
+      usageTaskRoute({ worker: 1, ...candidate }, { worker: 1, clipboard: 'serial' }) === routes[i])
+    assert.deepEqual([task.worker, task.index, task.block, task.family, task.variant],
+      [1, expected.index, expected.block, expected.family, expected.variant])
+    seen.add(task.index)
+  }
+  const sampleCommits = sample.filter(record => record.event === 'COMMITTED')
+  assert.equal(sampleCommits.length, 116)
+  const collectionId = environments[2].object.id
+  const path = '/api/v1/collections/' + collectionId
+  const temp = sampleCommits.filter(record => record.path === path + '/variables')
+  const imported = sample.filter(record => record.event === 'IMPORTED_VARIABLES')
+  assert.equal(temp.length, 1)
+  assert.equal(imported.length, 1)
+  assert.equal(imported[0].collectionId, collectionId)
+  assert.deepEqual(imported[0].objects.map(item => item.key), ['PERF_IMPORT_A', 'PERF_IMPORT_Z'])
+  const newIds = [temp[0].object.id, ...imported[0].objects.map(item => item.id)]
+  assert.equal(new Set(newIds).size, 3)
+  assert.ok(newIds.every(id => !ids(variables).includes(id) && id !== existingVariable.id))
+  assert.deepEqual(sampleCommits.filter(record => record.path === path + '/variables/bulk-delete')
+    .map(record => record.object.id), newIds)
+  const compares = sampleCommits.filter(record => record.path === '/api/v1/folders/' + projects[1].object.id + '/compare')
+  assert.equal(compares.length, 1)
+  assert.equal(compares[0].object.keys.length, 125)
+  assert.deepEqual(compares[0].object.environments, environments.slice(2).map(record => record.object.id))
+  assert.equal(sampleCommits.filter(record => record.path === path + '/import/apply').length, 1)
+  const cleanup = records.slice(router).filter(record => record.event === 'COMMITTED')
+  assert.equal(cleanup.length, 406)
+  for (const [original, deleted] of [
+    [variables, cleanup.filter(record => record.path.endsWith('/bulk-delete'))],
+    [environments, cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/collections/'))],
+    [projects, cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/folders/'))],
+  ]) {
+    assert.deepEqual(ids(deleted), ids(original))
+  }
+  assert.deepEqual([records.at(-1).event, records.at(-1).remaining], ['COMPLETE', 0])
+  const actions = events.filter(event => event.event === 'ACTION')
+  assert.ok(actions.every(event => event.status === 'PASS'))
+  assert.deepEqual(actions.filter(event => event.fixturePhase === undefined).map(event => event.action),
+    ['login', 'session_reload', 'logout', 'signed_out_reload'])
+  for (const [phase, action, count] of [
+    ['prepare', 'usage_create_variable', 400], ['revisit', 'usage_verify_value', 400],
+    ['router_sample', 'usage_baseline_verify', 100], ['router_sample', 'usage_download_dotenv', 1],
+    ['router_sample', 'usage_copy_dotenv', 1], ['router_sample', 'usage_compare', 1],
+    ['router_sample', 'usage_filter_comparison', 1], ['router_sample', 'usage_write_create', 1],
+    ['router_sample', 'usage_import_apply', 1], ['cleanup', 'usage_delete_variable', 400],
+  ]) {
+    assert.equal(actions.filter(event => event.fixturePhase === phase && event.action === action).length, count)
+  }
+  const evidence = JSON.stringify({ records, events })
+  for (const secret of ['synthetic-1-', 'synthetic-2-', 'synthetic-write-', 'synthetic-中文', env.ENVSHELF_PASSWORD]) {
+    assert.ok(!evidence.includes(secret))
+  }
+}
+
+test('standalone driver against a disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture())
+test('larger usage correctness against a separate disposable real EnvShelf HTTP target', { timeout: 840000 }, () => verifyFixture(true))
