@@ -16,6 +16,7 @@ import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
+import { collectUsagePrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const docker = promisify(execFile)
 
@@ -796,6 +797,45 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       const actualMutations = Object.fromEntries(Object.entries(network.byOperation)
         .filter(([key]) => !key.startsWith('GET ')).map(([key, stats]) => [key, stats.total]))
       assert.deepEqual(actualMutations, expectedMutations)
+
+      // Bind the monitor adapter to this actual browser run. The monitor
+      // responses are synthetic; no deployed Prometheus or server timings
+      // are inferred from this fixture.
+      const monitor = prometheusConfig({
+        ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test',
+        ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'synthetic-fixture',
+        ENVSHELF_PERF_PROMETHEUS_STEP_SECONDS: '15',
+        ENVSHELF_PERF_PROMETHEUS_MAX_AGE_SECONDS: '15',
+      })
+      const monitorStart = Math.ceil(Date.parse(network.windowStartedAt) / 1000)
+      const monitorEnd = Math.ceil(Date.parse(network.windowEndedAt) / 1000) - 1
+      let monitorQueries = 0
+      const monitored = await collectUsagePrometheus(monitor, { schedule: report, network, end: scheduled },
+        { fetcher: async url => {
+          monitorQueries += 1
+          const query = url.searchParams.get('query')
+          const from = Number(url.searchParams.get('start'))
+          const until = Number(url.searchParams.get('end'))
+          assert.equal(from, monitorStart + (query.includes('rate(') ? 120 : 0))
+          assert.equal(until, monitorEnd)
+          assert.ok(query.includes('>= ' + monitorStart))
+          const values = []
+          for (let t = from; t <= until; t += 15) {
+            values.push([t, query.startsWith('(up{') ? '1' : String(t - monitorStart + 100)])
+          }
+          return new Response(JSON.stringify({ status: 'success',
+            data: { resultType: 'matrix', result: [{ metric: { job: 'envshelf', instance: 'synthetic-fixture' }, values }] } }))
+        } })
+      assert.equal(monitored.window.runId, scheduled.runId)
+      assert.equal(monitored.window.startedAt, network.windowStartedAt)
+      assert.equal(monitored.window.endedAt, network.windowEndedAt)
+      assert.equal(monitored.window.httpRequests, network.observedStarts)
+      assert.equal(monitored.window.logicalActions, 100)
+      assert.equal(monitored.metrics.rss.code, 'OK')
+      assert.ok(monitored.metrics.rss.summary.samples >= 1)
+      assert.equal(monitorQueries, monitorStart + 120 <= monitorEnd ? 15 : 11)
+      assert.equal(monitored.status, monitorStart + 120 <= monitorEnd ? 'COMPLETE' : 'PARTIAL')
+      assert.ok(!JSON.stringify(monitored).includes('synthetic-fixture'))
       const cleanup = records.slice(taskEnds.at(-1) + 1).filter(record => record.event === 'COMMITTED')
       assert.equal(cleanup.length, 46)
       for (const [created, deleted] of [
