@@ -7,13 +7,18 @@ import { usageWriteActions } from './usage-write.mjs'
 import { browserImportActions } from './transfer.mjs'
 import { usageTaskRoute } from './usage-dispatch.mjs'
 import { usageBrowserDispatch } from './usage-browser-dispatch.mjs'
+import { scheduleUsage } from './usage-schedule.mjs'
+
+// Fixed disposable serial integration case, not a deployable workload.
+const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
+  seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
 
 // One bounded browser fixture. Setup, revisit and cleanup are correctness
 // checks, not measured business traffic. Expand only after real fixture CI.
-export async function runUsageFixture(page, config, controls) {
+export async function runUsageFixture(page, config, controls, scheduled = false) {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
-    deleteEnvironment, deleteProject, phase } = controls
+    deleteEnvironment, deleteProject, phase, record } = controls
   const layout = usageFixture(10)
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
@@ -99,45 +104,153 @@ export async function runUsageFixture(page, config, controls) {
     })
   }
 
-  phase('prepare')
-  await journal.write({ event: 'USAGE_FIXTURE_BEGIN', variablesPerEnvironment: 10, projects: 2, environments: 4 })
   const projects = []
-  for (const definition of layout) {
-    const parent = await createProject('perf-' + runId + '-usage-' + definition.slot)
-    const environments = []
-    projects.push({ parent, environments })
-    for (const [index, spec] of definition.environments.entries()) {
-      const env = await createEnvironment(parent, index === 0 ? 'dev' : 'test', environments.at(-1)?.env)
-      const entries = []
-      environments.push({ env, entries })
-      for (const variable of spec.variables) {
-        entries.push(await create(parent, env, variable))
+  async function prepareFixture() {
+    phase('prepare')
+    await journal.write({ event: 'USAGE_FIXTURE_BEGIN', variablesPerEnvironment: 10, projects: 2, environments: 4 })
+    for (const definition of layout) {
+      const parent = await createProject('perf-' + runId + '-usage-' + definition.slot)
+      const environments = []
+      projects.push({ parent, environments })
+      for (const [index, spec] of definition.environments.entries()) {
+        const env = await createEnvironment(parent, index === 0 ? 'dev' : 'test', environments.at(-1)?.env)
+        const entries = []
+        environments.push({ env, entries })
+        for (const variable of spec.variables) {
+          entries.push(await create(parent, env, variable))
+        }
+        await verifyRows(parent, env, entries)
       }
-      await verifyRows(parent, env, entries)
     }
-  }
-  check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
-    ownership.variables.size === 40 && ownership.tokens.size === 0)
-  await journal.write({ event: 'USAGE_FIXTURE_READY', projects: 2, environments: 4, variables: 40 })
+    check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
+      ownership.variables.size === 40 && ownership.tokens.size === 0)
+    await journal.write({ event: 'USAGE_FIXTURE_READY', projects: 2, environments: 4, variables: 40 })
 
-  // Re-enter every environment after all resources exist, not just immediately
-  // after a write. This verifies actual reads, identity and masked data.
-  phase('revisit')
-  for (const { parent, environments } of projects) {
-    await switchProject(parent, environments[0].env)
-    for (const { env, entries } of environments) {
-      await switchEnvironment(parent, env)
-      await action('usage_verify_rows', () => verifyRows(parent, env, entries))
-      for (const entry of entries) {
-        await verifyValue(parent, env, entry)
+    // Re-enter every environment after all resources exist, not just immediately
+    // after a write. This verifies actual reads, identity and masked data.
+    phase('revisit')
+    for (const { parent, environments } of projects) {
+      await switchProject(parent, environments[0].env)
+      for (const { env, entries } of environments) {
+        await switchEnvironment(parent, env)
+        await action('usage_verify_rows', () => verifyRows(parent, env, entries))
+        for (const entry of entries) {
+          await verifyValue(parent, env, entry)
+        }
       }
     }
+    await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: 40 })
   }
-  await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: 40 })
+
+  const common = usageCommonActions(page, config, { selected, masked, verifyRows, check, safe, mutate })
+  const writer = usageWriteActions(page, config, { ownership, selected, masked, mutate, check, safe })
+
+  async function exerciseWrite(parent, env, entries) {
+    await verifyRows(parent, env, entries)
+    const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
+    await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
+    await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
+    await verifyValue(parent, env, temporary, 'usage_write_verify')
+    await remove(parent, env, temporary.item, 'usage_write_delete')
+    await verifyRows(parent, env, entries)
+    return temporary
+  }
+
+  async function exerciseImport(parent, env, entries) {
+    await verifyRows(parent, env, entries)
+    const importer = browserImportActions(page, config, parent, env, {
+      ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
+    })
+    await action('usage_import_preview_cancel', importer.previewCancel)
+    await action('usage_import_preview_file', importer.previewFile)
+    let imported
+    await action('usage_import_apply', async () => {
+      imported = await importer.apply()
+    })
+    for (const item of imported) {
+      await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
+    }
+    for (const item of imported) {
+      await remove(parent, env, item, 'usage_import_delete')
+    }
+    await verifyRows(parent, env, entries)
+    for (const entry of entries) {
+      await verifyValue(parent, env, entry, 'usage_baseline_verify')
+    }
+    return imported
+  }
+
+  function assertBaselineOwnership() {
+    check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
+      ownership.variables.size === 40 && ownership.tokens.size === 0)
+  }
+
+  function browserFor(plan) {
+    return usageBrowserDispatch(page, config, projects, { common, writer, action, selected, masked, verifyRows,
+      verifyValue, exerciseWrite, exerciseImport, switchProject, switchEnvironment, ownership, mutate, check, safe, permit,
+    }, { worker: 1, clipboard: plan.clipboard })
+  }
+
+  async function cleanupFixture() {
+    phase('cleanup')
+    for (const { parent, environments } of projects) {
+      await switchProject(parent, environments[0].env)
+      for (const { env, entries } of environments) {
+        await switchEnvironment(parent, env)
+        await verifyRows(parent, env, entries)
+        for (const { item } of entries) {
+          await remove(parent, env, item)
+        }
+        await deleteEnvironment(parent, env)
+      }
+      await deleteProject(parent)
+    }
+  }
+
+  if (scheduled) {
+    let browser
+    const plan = compileUsagePlan(serialPlan)
+    const result = await scheduleUsage(serialPlan, {
+      prepare: async ({ worker }) => {
+        check(worker === 1)
+        await prepareFixture()
+        // Prepare ends with the exact initial Environment selected.
+        const { parent, environments } = projects[0]
+        await switchProject(parent, environments[0].env)
+        browser = browserFor(plan)
+        assertBaselineOwnership()
+        return { status: 'PASS' }
+      },
+      execute: async task => {
+        phase('measure', task)
+        await journal.write({ event: 'USAGE_TASK_BEGIN', ...task })
+        const result = await browser.execute(task)
+        safe()
+        assertBaselineOwnership()
+        check(result.status === 'PASS')
+        await journal.write({ event: 'USAGE_TASK_VERIFIED', ...task, route: result.route })
+        return result
+      },
+      cleanup: async ({ worker }) => {
+        check(worker === 1)
+        phase('cleanup')
+        await browser.restoreFirst()
+        await cleanupFixture()
+        check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
+          ownership.variables.size === 0 && ownership.tokens.size === 0)
+        return { status: 'PASS' }
+      },
+    }, { measureLimitMs: 360000 })
+    record({ event: 'USAGE_SCHEDULE', ...result })
+    await journal.write({ event: 'USAGE_SCHEDULE_RESULT', status: result.status, reason: result.reason,
+      recoveryRequired: result.recoveryRequired, plannedActions: result.plannedActions, completedActions: result.actions.length })
+    return result
+  }
+
+  await prepareFixture()
   // Exercise a fixed common-path sample on populated owned environments.
   // This is a functional adapter check, not the scheduled measurement mix.
   phase('common_path')
-  const common = usageCommonActions(page, config, { selected, masked, verifyRows, check, safe, mutate })
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)
     for (const { env, entries } of environments) {
@@ -177,48 +290,12 @@ export async function runUsageFixture(page, config, controls) {
   // Keep all original data unchanged. A single bounded sample covers the
   // reversible write/import paths before the actual scheduler integration.
   phase('write_path')
-  const writer = usageWriteActions(page, config, { ownership, selected, masked, mutate, check, safe })
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)
     await action('usage_search_project', () => writer.searchProject(parent, environments[0].env, projects.map(p => p.parent)))
   }
   const { parent, environments: [{ env, entries }] } = projects[0]
   await switchProject(parent, env)
-  async function exerciseWrite(parent, env, entries) {
-    await verifyRows(parent, env, entries)
-    const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
-    await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
-    await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
-    await verifyValue(parent, env, temporary, 'usage_write_verify')
-    await remove(parent, env, temporary.item, 'usage_write_delete')
-    await verifyRows(parent, env, entries)
-    return temporary
-  }
-
-  async function exerciseImport(parent, env, entries) {
-    await verifyRows(parent, env, entries)
-    const importer = browserImportActions(page, config, parent, env, {
-      ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
-    })
-    await action('usage_import_preview_cancel', importer.previewCancel)
-    await action('usage_import_preview_file', importer.previewFile)
-    let imported
-    await action('usage_import_apply', async () => {
-      imported = await importer.apply()
-    })
-    for (const item of imported) {
-      await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
-    }
-    for (const item of imported) {
-      await remove(parent, env, item, 'usage_import_delete')
-    }
-    await verifyRows(parent, env, entries)
-    for (const entry of entries) {
-      await verifyValue(parent, env, entry, 'usage_baseline_verify')
-    }
-    return imported
-  }
-
   const temporary = await exerciseWrite(parent, env, entries)
   const imported = await exerciseImport(parent, env, entries)
   check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
@@ -231,9 +308,7 @@ export async function runUsageFixture(page, config, controls) {
   phase('router_sample')
   const plan = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
     seed: 42, paceMs: 250, warmupMs: 0, cooldownMs: 0 })
-  const browser = usageBrowserDispatch(page, config, projects, { common, writer, action, selected, masked, verifyRows,
-    verifyValue, exerciseWrite, exerciseImport, switchProject, switchEnvironment, ownership, mutate, check, safe, permit,
-  }, { worker: 1, clipboard: plan.clipboard })
+  const browser = browserFor(plan)
   const tasks = plan.workers[0].actions.map(task => ({ worker: 1, ...task }))
   const routes = ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey', 'copyValue', 'download', 'copyAll',
     'compare', 'write', 'importAdditive']
@@ -251,17 +326,5 @@ export async function runUsageFixture(page, config, controls) {
   check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
     ownership.variables.size === 40 && ownership.tokens.size === 0)
   await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
-  phase('cleanup')
-  for (const { parent, environments } of projects) {
-    await switchProject(parent, environments[0].env)
-    for (const { env, entries } of environments) {
-      await switchEnvironment(parent, env)
-      await verifyRows(parent, env, entries)
-      for (const { item } of entries) {
-        await remove(parent, env, item)
-      }
-      await deleteEnvironment(parent, env)
-    }
-    await deleteProject(parent)
-  }
+  await cleanupFixture()
 }
