@@ -272,7 +272,7 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
         phase: (name, task) => {
           currentStage = { fixturePhase: name, ...(task ? { logicalIndex: task.index, family: task.family, variant: task.variant } : {}) }
         },
-      }, usageFixtureMode === 'schedule')
+      }, usageFixtureMode)
       if (outcome?.recoveryRequired) {
         throw new ProbeError('USAGE_SCHEDULE_FAILED')
       }
