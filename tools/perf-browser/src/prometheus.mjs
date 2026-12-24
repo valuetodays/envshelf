@@ -67,10 +67,11 @@ export function prometheusConfig(env) {
 }
 
 // Exact labels, never caller-supplied expressions or regex matchers.
-export function metricQuery(config, key) {
+export function metricQuery(config, key, { notBefore } = {}) {
   const selector = '{job=' + JSON.stringify(config.job) + ',instance=' + JSON.stringify(config.instance) + '}'
   const up = 'up' + selector
-  const fresh = series => '(' + series + ' and (time() - timestamp(' + series + ') <= ' + config.maxAge + '))'
+  const fresh = series => '(' + series + ' and (time() - timestamp(' + series + ') <= ' + config.maxAge + ')' +
+    (notBefore === undefined ? '' : ' and (timestamp(' + series + ') >= ' + notBefore + ')') + ')'
   if (Object.hasOwn(HANDLER_METRICS, key)) {
     const histogram = 'envshelf_http_request_duration_seconds'
     const window = Math.max(120, config.maxAge * 2)
@@ -85,7 +86,7 @@ export function metricQuery(config, key) {
       '(histogram_quantile(0.95, ' + rate('_bucket') + ') and ' + positive + ')'
     return '(' + value + ') and on(job,instance) (' + fresh(up) + ' == 1)'
   }
-  const metric = METRICS[key][0] + selector
+  const metric = (key === 'cpuSeconds' ? 'process_cpu_seconds_total' : METRICS[key][0]) + selector
   if (key === 'up') {
     return fresh(up)
   }
@@ -134,9 +135,9 @@ async function boundedJSON(response) {
   }
 }
 
-async function range(config, key, grid, signal, fetcher) {
+async function range(config, key, grid, signal, fetcher, queryOptions) {
   const url = new URL(config.endpoint)
-  url.search = new URLSearchParams({ query: metricQuery(config, key),
+  url.search = new URLSearchParams({ query: metricQuery(config, key, queryOptions),
     start: String(grid.start), end: String(grid.end), step: String(config.step), timeout: '8s' }).toString()
   try {
     const timeout = AbortSignal.timeout(10000)
@@ -231,4 +232,146 @@ export async function collectPrometheus(config, report, { signal, fetcher = fetc
   const any = all.some(metric => metric.points.some(point => point.value !== null))
   return { ...base, status: complete ? 'COMPLETE' : any ? 'PARTIAL' : 'FAILED',
     reason: signal?.aborted ? 'CANCELLED' : complete ? 'OK' : 'MISSING_OR_INVALID_SAMPLES', metrics, serverTiming }
+}
+
+// Usage reports use the actual closed HTTP window, not legacy cycle phases.
+// A query evaluation at the exclusive end can already contain cleanup traffic.
+const USAGE_PHASES = ['prepare', 'warmup', 'measure', 'cooldown', 'cleanup']
+const MAX_USAGE_SECONDS = 1800
+const validUtc = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
+  new Date(Date.parse(value)).toISOString() === value
+const validRunId = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+
+function usageWindow(evidence) {
+  if (!evidence || typeof evidence !== 'object') {
+    return null
+  }
+  const { schedule, network, end } = evidence
+  if (!validRunId(end?.runId) || end.event !== 'END' || end.status !== 'PASS' || end.code !== 'OK' ||
+      schedule?.event !== 'USAGE_SCHEDULE' || schedule.kind !== 'usage-schedule' || schedule.runId !== end.runId ||
+      schedule.status !== 'PASS' || schedule.reason !== 'PLAN_COMPLETE' || schedule.recoveryRequired !== false ||
+      network?.event !== 'USAGE_NETWORK' || network.kind !== 'usage-network' || network.runId !== end.runId ||
+      network.status !== 'COMPLETE' || network.dropped !== 0 || network.unfinished !== 0 ||
+      network.overlap !== 0 || network.preWindowDropped !== 0 ||
+      !Number.isInteger(schedule.plannedActions) || schedule.plannedActions < 100 || schedule.plannedActions > 1500 ||
+      schedule.summary?.total !== schedule.plannedActions || schedule.summary.passed !== schedule.plannedActions ||
+      schedule.summary.failed !== 0 ||
+      !Number.isSafeInteger(network.observedStarts) || network.observedStarts <= 0 ||
+      network.summary?.total !== network.observedStarts || network.summary.passed !== network.observedStarts ||
+      network.summary.failed !== 0 || !Array.isArray(schedule.phases) || schedule.phases.length !== USAGE_PHASES.length ||
+      ![end.startedAt, end.endedAt, network.windowStartedAt, network.windowEndedAt].every(validUtc)) {
+    return null
+  }
+  const phases = schedule.phases
+  if (!phases.every((phase, index) => phase?.name === USAGE_PHASES[index] &&
+      validUtc(phase.startedAt) && validUtc(phase.endedAt) && phase.startedAt <= phase.endedAt &&
+      (index === 0 || phases[index - 1].endedAt <= phase.startedAt))) {
+    return null
+  }
+  const measure = phases[2]
+  const from = network.windowStartedAt
+  const until = network.windowEndedAt
+  if (end.startedAt > phases[0].startedAt || end.endedAt < phases.at(-1).endedAt ||
+      from < measure.startedAt || until > measure.endedAt || from >= until ||
+      Date.parse(until) - Date.parse(from) > MAX_USAGE_SECONDS * 1000) {
+    return null
+  }
+  return { runId: end.runId, startedAt: from, endedAt: until,
+    logicalActions: schedule.plannedActions, httpRequests: network.observedStarts }
+}
+
+function usageGrid(window, step) {
+  const start = Math.ceil(Date.parse(window.startedAt) / 1000)
+  const end = Math.ceil(Date.parse(window.endedAt) / 1000) - 1
+  const points = []
+  for (let t = start; t <= end; t += step) {
+    points.push({ t, phase: 'measure' })
+  }
+  return { start, end, points }
+}
+
+// Only consecutive, complete, non-reset observed samples support deltas.
+// These are evaluation-time observations, not exact boundary counter values.
+function observedChange(metric, uptime, counter) {
+  if (metric.points.length < 2 || metric.points.some(point => point.value === null) ||
+      uptime.points.some((point, index) => point.value === null ||
+        (index > 0 && point.value <= uptime.points[index - 1].value)) ||
+      (counter && metric.points.some((point, index) => index > 0 && point.value < metric.points[index - 1].value))) {
+    return { status: 'UNAVAILABLE' }
+  }
+  const first = metric.points[0]
+  const last = metric.points.at(-1)
+  return { status: 'OBSERVED', from: first.at, until: last.at, samples: metric.points.length,
+    first: first.value, last: last.value, delta: last.value - first.value }
+}
+
+// Internal read-only collector. No automatic call from a browser session or
+// new remote execution entry. Caller explicitly supplies monitoring config.
+export async function collectUsagePrometheus(config, evidence, { signal, fetcher = fetch } = {}) {
+  const window = usageWindow(evidence)
+  const base = { schemaVersion: 1, kind: 'usage-prometheus', window }
+  const validConfig = config && Number.isInteger(config.step) && config.step >= 15 && config.step <= 120 &&
+    Number.isInteger(config.maxAge) && config.maxAge >= config.step && config.maxAge <= 300
+  if (!window || !validConfig || signal?.aborted) {
+    return { ...base, status: 'UNAVAILABLE', reason: signal?.aborted ? 'CANCELLED' : !window ? 'INVALID_WINDOW' : !config ? 'NOT_CONFIGURED' : 'INVALID_CONFIG',
+      metrics: {}, serverTiming: { status: 'UNAVAILABLE', metrics: {} }, changes: {} }
+  }
+  const grid = usageGrid(window, config.step)
+  const rateWindowSeconds = Math.max(120, config.maxAge * 2)
+  const details = { ...base, stepSeconds: config.step, maxAgeSeconds: config.maxAge, rateWindowSeconds }
+  const metrics = {}
+  const handlerMetrics = {}
+  const usageMetrics = { ...METRICS, cpuSeconds: ['process_cpu_seconds_total', 'seconds'] }
+  let up = new Map()
+
+  async function collect(key, unit, rateLimited, handler = false) {
+    const eligible = rateLimited ? grid.points.filter(point => point.t - rateWindowSeconds >= grid.start) : grid.points
+    const allowed = new Set(eligible.map(point => point.t))
+    let result = { code: 'INSUFFICIENT_WINDOW', values: new Map() }
+    if (eligible.length) {
+      result = signal?.aborted ? { code: 'CANCELLED', values: new Map() } :
+        await range(config, key, { start: eligible[0].t, end: grid.end, points: eligible }, signal, fetcher, { notBefore: grid.start })
+    }
+    if (key === 'up') {
+      up = result.values
+    }
+    const points = grid.points.map(({ t, phase }, index) => {
+      const at = new Date(t * 1000).toISOString()
+      if (!allowed.has(t)) {
+        return { at, phase, value: null, reason: 'LOOKBACK_OUTSIDE_WINDOW' }
+      }
+      const count = handlerMetrics.requestsPerSecond?.points[index]?.value
+      const noTraffic = handler && key !== 'requestsPerSecond' && count === 0 && up.get(t) === 1
+      const valid = key === 'up' || (up.get(t) === 1 && (!handler || key === 'requestsPerSecond' || count > 0))
+      return { at, phase, value: valid ? result.values.get(t) ?? null : null, ...(noTraffic ? { reason: 'NO_TRAFFIC' } : {}) }
+    })
+    const included = points.filter(point => point.reason !== 'LOOKBACK_OUTSIDE_WINDOW')
+    return { unit, code: result.code, points, excludedLookback: points.length - included.length,
+      summary: summarize(included, 'measure') }
+  }
+
+  for (const [key, [, unit]] of Object.entries(usageMetrics)) {
+    metrics[key] = await collect(key, unit, key === 'cpu')
+  }
+  for (const [key, unit] of Object.entries(HANDLER_METRICS)) {
+    handlerMetrics[key] = await collect(key, unit, true, true)
+  }
+  function complete(metric, handler = false) {
+    return metric.summary.expected > 0 && (metric.code === 'OK' || (handler && metric.code === 'NO_DATA')) &&
+      metric.points.every(point => point.value !== null || point.reason === 'LOOKBACK_OUTSIDE_WINDOW' ||
+        (handler && point.reason === 'NO_TRAFFIC'))
+  }
+  const any = rows => rows.some(metric => metric.points.some(point => point.value !== null))
+  const resources = Object.values(metrics)
+  const timings = Object.values(handlerMetrics)
+  const resourceStatus = resources.every(metric => complete(metric)) && metrics.up.points.every(point => point.value === 1)
+    ? 'COMPLETE' : any(resources) ? 'PARTIAL' : 'UNAVAILABLE'
+  const timingStatus = timings.every(metric => complete(metric, true)) ? 'COMPLETE' : any(timings) ? 'PARTIAL' : 'UNAVAILABLE'
+  const changes = Object.fromEntries(['db', 'wal', 'cpuSeconds', 'gcCount', 'gcPause'].map(key =>
+    [key, observedChange(metrics[key], metrics.uptime, !['db', 'wal'].includes(key))]))
+  const status = resourceStatus === 'COMPLETE' && timingStatus === 'COMPLETE' ? 'COMPLETE' :
+    resourceStatus === 'UNAVAILABLE' && timingStatus === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'PARTIAL'
+  return { ...details, status, reason: signal?.aborted ? 'CANCELLED' : status === 'COMPLETE' ? 'OK' : 'MISSING_OR_INSUFFICIENT_SAMPLES',
+    resourceStatus, metrics, serverTiming: { status: timingStatus, metrics: handlerMetrics }, changes }
 }
