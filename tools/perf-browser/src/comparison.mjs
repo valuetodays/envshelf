@@ -15,56 +15,16 @@ export function expectedComparison(left, right) {
   })
 }
 
-export async function runComparison(page, config, parent, left, right, { ownership, selected, action, mutate, check, safe, switchEnvironment }) {
+export function comparisonActions(page, config, parent, left, right, records, { ownership, selected, mutate, check, safe }) {
   const root = page.locator('.workspace')
   const compare = root.locator('.comparison')
-  const dialog = root.getByRole('dialog')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
   const opts = { timeout: config.timeoutMs }
   const visible = { ...opts, state: 'visible' }
   const sides = [left, right]
-  const records = [new Map(), new Map()]
-  const row = key => root.locator('tbody tr').filter({ has: page.getByRole('checkbox', { name: key, exact: true }) })
   const comparisonRow = key => compare.locator('tbody tr').filter({ has: page.getByText(key, { exact: true }) })
   const diffOnly = compare.getByRole('checkbox', { name: 'Diff only' })
   const search = compare.getByRole('searchbox', { name: 'Search keys' })
-
-  async function ownedRow(env, item) {
-    ownership.variable(item, parent, env)
-    await selected(parent, env)
-    const r = row(item.key)
-    await r.waitFor(visible)
-    check(await r.count() === 1 && await r.getByRole('checkbox', { name: item.key, exact: true }).inputValue(opts) === String(item.id))
-    await r.locator('td:nth-child(3) code').filter({ hasText: /^••••••••$/ }).waitFor(visible)
-    return r
-  }
-
-  async function create(env, key, value) {
-    let item
-    await action('create_compare_entry', async () => {
-      await selected(parent, env)
-      check(await row(key).count() === 0)
-      await button('Add variable').click(opts)
-      await dialog.getByRole('heading', { name: 'Add variable', exact: true }).waitFor(visible)
-      await dialog.locator('input').fill(key, opts)
-      await dialog.locator('textarea').nth(0).fill(value, opts)
-      await dialog.locator('textarea').nth(1).fill('', opts)
-      item = await mutate('POST', 'collections/' + env.id + '/variables', { key, value, remark: '' }, 'Save',
-        data => ownership.addVariable(data, parent, env, key, ''))
-      await ownedRow(env, item)
-    })
-    return { item, value }
-  }
-
-  for (const [i, env] of sides.entries()) {
-    await switchEnvironment(parent, env)
-    ownership.emptyEnvironment(env, parent)
-    await root.getByText('No variables yet.', { exact: true }).waitFor(visible)
-    for (const [key, value] of Object.entries(i === 0 ? leftValues : rightValues)) {
-      records[i].set(key, await create(env, key, value))
-    }
-  }
-  await switchEnvironment(parent, left)
   const expected = expectedComparison(...records)
 
   async function context() {
@@ -116,24 +76,87 @@ export async function runComparison(page, config, parent, left, right, { ownersh
     await assertRows(expected)
   }
 
-  await action('compare_environments', async () => {
+  async function enter() {
     await selected(parent, left)
+    for (const [i, env] of sides.entries()) {
+      ownership.environment(env, parent)
+      for (const { item } of records[i].values()) {
+        ownership.variable(item, parent, env)
+      }
+    }
     await refresh('Compare')
-  })
+  }
 
-  await action('filter_comparison', async () => {
+  async function filter(key) {
     await context()
+    check(expected.some(r => r.key === key && (r.missing || r.different)), 'COMPARISON_STATUS_MISMATCH')
     await diffOnly.check(opts)
     await assertRows(expected.filter(r => r.missing || r.different))
-    await search.fill('perf_compare_diff', opts)
-    await assertRows(expected.filter(r => r.key === 'PERF_COMPARE_DIFF'))
+    await search.fill(key.toLowerCase(), opts)
+    await assertRows(expected.filter(r => r.key === key))
     await search.fill('PERF_COMPARE_NO_MATCH', opts)
     await compare.getByText('No matching keys.', { exact: true }).waitFor(visible)
     check(await compare.locator('tbody tr').count() === 0)
     await search.fill('', opts)
     await diffOnly.uncheck(opts)
     await assertRows(expected)
-  })
+  }
+
+  return { expected, context, assertRows, enter, filter, refresh }
+}
+
+export async function runComparison(page, config, parent, left, right, { ownership, selected, action, mutate, check, safe, switchEnvironment }) {
+  const root = page.locator('.workspace')
+  const compare = root.locator('.comparison')
+  const dialog = root.getByRole('dialog')
+  const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
+  const opts = { timeout: config.timeoutMs }
+  const visible = { ...opts, state: 'visible' }
+  const sides = [left, right]
+  const records = [new Map(), new Map()]
+  const row = key => root.locator('tbody tr').filter({ has: page.getByRole('checkbox', { name: key, exact: true }) })
+  const comparisonRow = key => compare.locator('tbody tr').filter({ has: page.getByText(key, { exact: true }) })
+
+  async function ownedRow(env, item) {
+    ownership.variable(item, parent, env)
+    await selected(parent, env)
+    const r = row(item.key)
+    await r.waitFor(visible)
+    check(await r.count() === 1 && await r.getByRole('checkbox', { name: item.key, exact: true }).inputValue(opts) === String(item.id))
+    await r.locator('td:nth-child(3) code').filter({ hasText: /^••••••••$/ }).waitFor(visible)
+    return r
+  }
+
+  async function create(env, key, value) {
+    let item
+    await action('create_compare_entry', async () => {
+      await selected(parent, env)
+      check(await row(key).count() === 0)
+      await button('Add variable').click(opts)
+      await dialog.getByRole('heading', { name: 'Add variable', exact: true }).waitFor(visible)
+      await dialog.locator('input').fill(key, opts)
+      await dialog.locator('textarea').nth(0).fill(value, opts)
+      await dialog.locator('textarea').nth(1).fill('', opts)
+      item = await mutate('POST', 'collections/' + env.id + '/variables', { key, value, remark: '' }, 'Save',
+        data => ownership.addVariable(data, parent, env, key, ''))
+      await ownedRow(env, item)
+    })
+    return { item, value }
+  }
+
+  for (const [i, env] of sides.entries()) {
+    await switchEnvironment(parent, env)
+    ownership.emptyEnvironment(env, parent)
+    await root.getByText('No variables yet.', { exact: true }).waitFor(visible)
+    for (const [key, value] of Object.entries(i === 0 ? leftValues : rightValues)) {
+      records[i].set(key, await create(env, key, value))
+    }
+  }
+  await switchEnvironment(parent, left)
+  const { expected, context, assertRows, enter, filter, refresh } = comparisonActions(page, config, parent, left, right, records,
+    { ownership, selected, mutate, check, safe })
+  await action('compare_environments', enter)
+  await action('filter_comparison', () => filter('PERF_COMPARE_DIFF'))
 
   await action('refresh_comparison', async () => {
     await context()
