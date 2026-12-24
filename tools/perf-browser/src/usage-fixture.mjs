@@ -149,12 +149,18 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   const common = usageCommonActions(page, config, { selected, masked, verifyRows, check, safe, mutate })
   const writer = usageWriteActions(page, config, { ownership, selected, masked, mutate, check, safe })
 
+  // Only the scheduled leg has HTTP attribution. Keep all existing
+  // correctness checks in the fixed samples and in the measured leg.
+  function auxiliary(kind, work) {
+    return mode === 'schedule' ? measurement.withAuxiliary(kind, work) : work()
+  }
+
   async function exerciseWrite(parent, env, entries) {
     await verifyRows(parent, env, entries)
     const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
     await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
     await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
-    await verifyValue(parent, env, temporary, 'usage_write_verify')
+    await auxiliary('verification', () => verifyValue(parent, env, temporary, 'usage_write_verify'))
     await remove(parent, env, temporary.item, 'usage_write_delete')
     await verifyRows(parent, env, entries)
     return temporary
@@ -171,16 +177,22 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await action('usage_import_apply', async () => {
       imported = await importer.apply()
     })
-    for (const item of imported) {
-      await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
-    }
-    for (const item of imported) {
-      await remove(parent, env, item, 'usage_import_delete')
-    }
-    await verifyRows(parent, env, entries)
-    for (const entry of entries) {
-      await verifyValue(parent, env, entry, 'usage_baseline_verify')
-    }
+    await auxiliary('verification', async () => {
+      for (const item of imported) {
+        await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
+      }
+    })
+    await auxiliary('fixture_maintenance', async () => {
+      for (const item of imported) {
+        await remove(parent, env, item, 'usage_import_delete')
+      }
+    })
+    await auxiliary('verification', async () => {
+      await verifyRows(parent, env, entries)
+      for (const entry of entries) {
+        await verifyValue(parent, env, entry, 'usage_baseline_verify')
+      }
+    })
     return imported
   }
 
@@ -251,7 +263,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
         assertBaselineOwnership()
         return { status: 'PASS' }
       },
-      execute: async task => {
+      execute: task => measurement.withTask(task, async () => {
         phase('measure', task)
         await journal.write({ event: 'USAGE_TASK_BEGIN', ...task })
         const result = await browser.execute(task)
@@ -260,7 +272,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
         check(result.status === 'PASS')
         await journal.write({ event: 'USAGE_TASK_VERIFIED', ...task, route: result.route })
         return result
-      },
+      }),
       cleanup: async ({ worker }) => {
         check(worker === 1)
         phase('cleanup')
