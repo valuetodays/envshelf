@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
 import { allowedRequest, probe, probeUsageFixture } from '../src/probe.mjs'
 
@@ -146,4 +147,24 @@ test('usage fixture rejects remote, malformed target and unapproved options befo
     { workspaceJournal: 'never-created.jsonl', variablesPerEnvironment: 1000 }]) {
     await assert.rejects(probeUsageFixture(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
   }
+})
+
+test('browser selection accepts only the exact project and allowed environment state', async () => {
+  const { hasExpectedSelection } = await import('../src/workspace.mjs')
+  function matches(entries, expected) {
+    const storage = { ...entries, getItem: key => entries[key] }
+    const predicate = runInNewContext('(' + hasExpectedSelection.toString() + ')', { sessionStorage: storage })
+    return predicate(expected)
+  }
+  const entry = (project, env) => ({ 'envshelf.selection.1': JSON.stringify([project, env]) })
+  // Pinned Trial has no environment until explicitly clicked; newer UI
+  // selects its first environment. Neither admits arbitrary owned or foreign IDs.
+  assert.ok(matches(entry(12, 0), [12, [0, 34]]))
+  assert.ok(matches(entry(12, 34), [12, [0, 34]]))
+  assert.ok(!matches(entry(13, 34), [12, [0, 34]]))
+  assert.ok(!matches(entry(12, 35), [12, [0, 34]]))
+  assert.ok(!matches(entry(12, 0), [12, [34]]))
+  assert.ok(matches(entry(12, 34), [12, [34]]))
+  assert.ok(!matches({}, [12, [34]]))
+  assert.ok(!matches({ ...entry(12, 34), 'envshelf.selection.2': '[12,34]' }, [12, [34]]))
 })
