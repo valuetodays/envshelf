@@ -1,10 +1,12 @@
-import { usageFixture } from './usage-plan.mjs'
+import { usageFixture, compileUsagePlan } from './usage-plan.mjs'
 import { usageCommonActions, withUsageRequests } from './usage-common.mjs'
 import { browserExportActions } from './browser-export.mjs'
 import { comparisonActions } from './comparison.mjs'
 import { expectedUsageDotenv } from './usage-bulk.mjs'
 import { usageWriteActions } from './usage-write.mjs'
 import { browserImportActions } from './transfer.mjs'
+import { usageTaskRoute } from './usage-dispatch.mjs'
+import { usageBrowserDispatch } from './usage-browser-dispatch.mjs'
 
 // One bounded browser fixture. Setup, revisit and cleanup are correctness
 // checks, not measured business traffic. Expand only after real fixture CI.
@@ -182,36 +184,73 @@ export async function runUsageFixture(page, config, controls) {
   }
   const { parent, environments: [{ env, entries }] } = projects[0]
   await switchProject(parent, env)
-  await verifyRows(parent, env, entries)
-  const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
-  await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
-  await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
-  await verifyValue(parent, env, temporary, 'usage_write_verify')
-  await remove(parent, env, temporary.item, 'usage_write_delete')
-  await verifyRows(parent, env, entries)
-  const importer = browserImportActions(page, config, parent, env, {
-    ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
-  })
-  await action('usage_import_preview_cancel', importer.previewCancel)
-  await action('usage_import_preview_file', importer.previewFile)
-  let imported
-  await action('usage_import_apply', async () => {
-    imported = await importer.apply()
-  })
-  for (const item of imported) {
-    await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
+  async function exerciseWrite(parent, env, entries) {
+    await verifyRows(parent, env, entries)
+    const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
+    await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
+    await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
+    await verifyValue(parent, env, temporary, 'usage_write_verify')
+    await remove(parent, env, temporary.item, 'usage_write_delete')
+    await verifyRows(parent, env, entries)
+    return temporary
   }
-  for (const item of imported) {
-    await remove(parent, env, item, 'usage_import_delete')
+
+  async function exerciseImport(parent, env, entries) {
+    await verifyRows(parent, env, entries)
+    const importer = browserImportActions(page, config, parent, env, {
+      ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
+    })
+    await action('usage_import_preview_cancel', importer.previewCancel)
+    await action('usage_import_preview_file', importer.previewFile)
+    let imported
+    await action('usage_import_apply', async () => {
+      imported = await importer.apply()
+    })
+    for (const item of imported) {
+      await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
+    }
+    for (const item of imported) {
+      await remove(parent, env, item, 'usage_import_delete')
+    }
+    await verifyRows(parent, env, entries)
+    for (const entry of entries) {
+      await verifyValue(parent, env, entry, 'usage_baseline_verify')
+    }
+    return imported
   }
-  await verifyRows(parent, env, entries)
-  for (const entry of entries) {
-    await verifyValue(parent, env, entry, 'usage_baseline_verify')
-  }
+
+  const temporary = await exerciseWrite(parent, env, entries)
+  const imported = await exerciseImport(parent, env, entries)
   check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
     ownership.variables.size === 40 && ownership.tokens.size === 0)
   await journal.write({ event: 'USAGE_WRITE_PATH_VERIFIED', collectionId: env.id, temporaryId: temporary.item.id,
     importedIds: imported.map(item => item.id), retained: entries.length })
+  // Route a bounded sample from the actual compiled plan. This is not
+  // the 100-action measured schedule: one per route, plus the other search
+  // and a cross-Project browse after the first Environment switch.
+  phase('router_sample')
+  const plan = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 0, cooldownMs: 0 })
+  const browser = usageBrowserDispatch(page, config, projects, { common, writer, action, selected, masked, verifyRows,
+    verifyValue, exerciseWrite, exerciseImport, switchProject, switchEnvironment, ownership, mutate, check, safe, permit,
+  }, { worker: 1, clipboard: plan.clipboard })
+  const tasks = plan.workers[0].actions.map(task => ({ worker: 1, ...task }))
+  const routes = ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey', 'copyValue', 'download', 'copyAll',
+    'compare', 'write', 'importAdditive']
+  const seen = new Set()
+  for (const route of routes) {
+    const task = tasks.find(candidate => !seen.has(candidate.index) &&
+      usageTaskRoute(candidate, { worker: 1, clipboard: plan.clipboard }) === route)
+    check(task !== undefined)
+    seen.add(task.index)
+    const result = await browser.execute(task)
+    check(result.status === 'PASS' && result.route === route)
+    await journal.write({ event: 'USAGE_ROUTER_TASK_VERIFIED', ...task, route })
+  }
+  await browser.restoreFirst()
+  check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
+    ownership.variables.size === 40 && ownership.tokens.size === 0)
+  await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
   phase('cleanup')
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)

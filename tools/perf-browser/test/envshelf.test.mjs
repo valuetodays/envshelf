@@ -591,7 +591,36 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       ['/api/v1/variables/' + write.temporaryId + '/reveal', 'edit'],
       ...[write.temporaryId, ...write.importedIds, ...retained].map(id => ['/api/v1/variables/' + id + '/reveal', 'reveal']),
     ])
-    const removed = usageRecords.slice(writeVerified).filter(record => record.event === 'COMMITTED')
+    const routerVerified = usageRecords.findIndex(record => record.event === 'USAGE_ROUTER_SAMPLE_VERIFIED')
+    assert.ok(routerVerified > writeVerified)
+    const routerRecords = usageRecords.slice(writeVerified, routerVerified)
+    const routed = routerRecords.filter(record => record.event === 'USAGE_ROUTER_TASK_VERIFIED')
+    assert.equal(usageRecords[routerVerified].tasks, 12)
+    assert.deepEqual(routed.map(record => record.route), ['browse', 'browse', 'search', 'search', 'revealHide', 'copyKey',
+      'copyValue', 'download', 'copyAll', 'compare', 'write', 'importAdditive'])
+    assert.equal(new Set(routed.map(record => record.index)).size, 12)
+    assert.ok(routed.every(record => record.worker === 1 && record.block === 1 && record.index >= 1 && record.index <= 100))
+    const routerIntents = routerRecords.filter(record => record.event === 'INTENT')
+    const routerCommits = routerRecords.filter(record => record.event === 'COMMITTED')
+    assert.equal(routerIntents.length, 26)
+    assert.deepEqual(routerIntents.map(record => [record.method, record.path]), routerCommits.map(record => [record.method, record.path]))
+    // The second browse switches to the second Project's first Environment.
+    const routerEnv = environments[2].object.id
+    const routerProject = projects[1].object.id
+    const routerCollectionPath = '/api/v1/collections/' + routerEnv
+    const routerCreated = routerCommits.filter(record => record.path === routerCollectionPath + '/variables')
+    assert.equal(routerCreated.length, 1)
+    const routerImported = routerRecords.filter(record => record.event === 'IMPORTED_VARIABLES')
+    assert.equal(routerImported.length, 1)
+    assert.equal(routerImported[0].collectionId, routerEnv)
+    const routerIds = [routerCreated[0].object.id, ...routerImported[0].objects.map(item => item.id)]
+    assert.equal(new Set(routerIds).size, 3)
+    assert.ok(routerIds.every(id => ![...variables.map(record => record.object.id), write.temporaryId, ...write.importedIds].includes(id)))
+    assert.deepEqual(routerCommits.filter(record => record.path === routerCollectionPath + '/variables/bulk-delete')
+      .map(record => record.object.id), routerIds)
+    assert.equal(routerCommits.filter(record => record.path === '/api/v1/folders/' + routerProject + '/compare').length, 1)
+    assert.equal(routerCommits.filter(record => record.path === routerCollectionPath + '/import/apply').length, 1)
+    const removed = usageRecords.slice(routerVerified).filter(record => record.event === 'COMMITTED')
     assert.equal(removed.length, 46)
     for (const [original, deleted] of [
       [variables, removed.filter(record => record.path.endsWith('/bulk-delete'))],
@@ -618,6 +647,14 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       ['usage_import_preview_file', 1], ['usage_import_apply', 1], ['usage_import_verify', 2],
       ['usage_import_delete', 2], ['usage_baseline_verify', 10]]) {
       assert.equal(usageActions.filter(event => event.fixturePhase === 'write_path' && event.action === name).length, count)
+    }
+    for (const [name, count] of [['usage_browse', 2], ['usage_search', 1], ['usage_search_project', 1],
+      ['usage_verify_value', 1], ['usage_copy_key', 1], ['usage_copy_value', 1],
+      ['usage_download_dotenv', 1], ['usage_copy_dotenv', 1], ['usage_compare', 1], ['usage_filter_comparison', 1],
+      ['usage_write_create', 1], ['usage_write_metadata', 1], ['usage_write_value', 1], ['usage_write_verify', 1],
+      ['usage_write_delete', 1], ['usage_import_preview_cancel', 1], ['usage_import_preview_file', 1], ['usage_import_apply', 1],
+      ['usage_import_verify', 2], ['usage_import_delete', 2], ['usage_baseline_verify', 10]]) {
+      assert.equal(usageActions.filter(event => event.fixturePhase === 'router_sample' && event.action === name).length, count)
     }
     assert.equal(usageActions.filter(event => event.fixturePhase === 'cleanup' && event.action === 'usage_delete_variable').length, 40)
     assert.deepEqual(usageActions.filter(event => event.fixturePhase === undefined).map(event => event.action),
