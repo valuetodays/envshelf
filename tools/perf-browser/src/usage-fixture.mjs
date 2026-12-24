@@ -1,4 +1,5 @@
 import { usageFixture } from './usage-plan.mjs'
+import { usageCommonActions } from './usage-common.mjs'
 
 // One bounded browser fixture. Setup, revisit and cleanup are correctness
 // checks, not measured business traffic. Expand only after real fixture CI.
@@ -126,6 +127,21 @@ export async function runUsageFixture(page, config, controls) {
     }
   }
   await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: 40 })
+  // Exercise a fixed common-path sample on populated owned environments.
+  // This is a functional adapter check, not the scheduled measurement mix.
+  phase('common_path')
+  const common = usageCommonActions(page, config, { selected, masked, verifyRows, check, safe, mutate })
+  for (const { parent, environments } of projects) {
+    await switchProject(parent, environments[0].env)
+    for (const { env, entries } of environments) {
+      await switchEnvironment(parent, env)
+      await action('usage_browse', () => common.browse(parent, env, entries))
+      await action('usage_search', () => common.search(parent, env, entries))
+      await action('usage_copy_key', () => common.copy(parent, env, entries[0], 'key'))
+      await action('usage_copy_value', () => common.copy(parent, env, entries[0], 'value'))
+    }
+  }
+  await journal.write({ event: 'USAGE_COMMON_PATH_VERIFIED', browsed: 4, searched: 4, copiedKeys: 4, copiedValues: 4 })
   phase('cleanup')
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)
