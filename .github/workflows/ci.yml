@@ -197,6 +197,12 @@ jobs:
         env:
           ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
         run: go test -count=1 -v -run '^TestTransactionDiagnostics$' ./backend/internal/httpapi
+      - name: Fixed-work CPU attribution experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        timeout-minutes: 15
+        env:
+          ENVSHELF_RUN_CPU_ATTRIBUTION: "1"
+        run: go test -count=1 -v -timeout=12m -run '^TestFixedWorkCPUAttribution$' ./backend/internal/httpapi
       - name: Race detection
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
