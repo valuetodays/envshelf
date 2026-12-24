@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe } from '../src/probe.mjs'
+import { probe, probeUsageFixture } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 
 const docker = promisify(execFile)
@@ -463,6 +463,73 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
         await dockerCommand([...composeArgs, 'down', '--remove-orphans'], composeEnv)
       }
     }
+    // Usage-frequency fixture: all four environments exist simultaneously.
+    // This is a bounded correctness check, not the measured usage workload.
+    const usageJournal = join(dir, 'usage-fixture.jsonl')
+    const usageEvents = []
+    const usage = await probeUsageFixture(sessionConfig, { workspaceJournal: usageJournal, emit: event => usageEvents.push(event) })
+    if (usage.status !== 'PASS') {
+      console.log(JSON.stringify(usageEvents.filter(event => event.event !== 'NETWORK')))
+    }
+    assert.deepEqual([usage.status, usage.code], ['PASS', 'OK'])
+    const usageRecords = (await readFile(usageJournal, 'utf8')).trim().split('\n').map(JSON.parse)
+    assert.ok(usageRecords.every(record => record.runId === usage.runId))
+    const fixtureReady = usageRecords.findIndex(record => record.event === 'USAGE_FIXTURE_READY')
+    const fixtureRevisited = usageRecords.findIndex(record => record.event === 'USAGE_FIXTURE_REVISITED')
+    assert.ok(fixtureReady > 0 && fixtureRevisited > fixtureReady)
+    assert.equal(usageRecords[fixtureReady].variables, 40)
+    assert.equal(usageRecords[fixtureReady].projects, 2)
+    assert.equal(usageRecords[fixtureReady].environments, 4)
+    const created = usageRecords.slice(0, fixtureReady).filter(record => record.event === 'COMMITTED' && record.method === 'POST')
+    const projects = created.filter(record => record.path === '/api/v1/folders')
+    const environments = created.filter(record => /^\/api\/v1\/folders\/\d+\/collections$/.test(record.path))
+    const variables = created.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path))
+    assert.deepEqual([projects.length, environments.length, variables.length], [2, 4, 40])
+    assert.equal(new Set(projects.map(record => record.object.id)).size, 2)
+    assert.equal(new Set(environments.map(record => record.object.id)).size, 4)
+    assert.equal(new Set(variables.map(record => record.object.id)).size, 40)
+    assert.ok(!projects.some(record => record.object.id === unrelated.id))
+    assert.ok(!environments.some(record => record.object.id === existing.id))
+    assert.ok(!variables.some(record => record.object.id === existingVariable.id))
+    for (const project of projects) {
+      const children = environments.filter(record => record.object.folderId === project.object.id)
+      assert.equal(children.length, 2)
+      for (const child of children) {
+        assert.equal(variables.filter(record => record.object.collectionId === child.object.id).length, 10)
+      }
+    }
+    const verified = usageRecords.slice(fixtureReady, fixtureRevisited)
+      .filter(record => record.event === 'COMMITTED' && record.path.endsWith('/reveal'))
+    assert.deepEqual(verified.map(record => record.object.id).sort((a, b) => a - b),
+      variables.map(record => record.object.id).sort((a, b) => a - b))
+    const removed = usageRecords.slice(fixtureRevisited).filter(record => record.event === 'COMMITTED')
+    assert.equal(removed.length, 46)
+    for (const [original, deleted] of [
+      [variables, removed.filter(record => record.path.endsWith('/bulk-delete'))],
+      [environments, removed.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/collections/'))],
+      [projects, removed.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/folders/'))],
+    ]) {
+      assert.deepEqual(original.map(record => record.object.id).sort((a, b) => a - b),
+        deleted.map(record => record.object.id).sort((a, b) => a - b))
+    }
+    assert.deepEqual([usageRecords.at(-1).event, usageRecords.at(-1).remaining], ['COMPLETE', 0])
+    const usageActions = usageEvents.filter(event => event.event === 'ACTION')
+    assert.ok(usageActions.every(event => event.status === 'PASS'))
+    assert.equal(usageActions.filter(event => event.fixturePhase === 'prepare' && event.action === 'usage_create_variable').length, 40)
+    assert.equal(usageActions.filter(event => event.fixturePhase === 'revisit' && event.action === 'usage_verify_value').length, 40)
+    assert.equal(usageActions.filter(event => event.fixturePhase === 'cleanup' && event.action === 'usage_delete_variable').length, 40)
+    assert.deepEqual(usageActions.filter(event => event.fixturePhase === undefined).map(event => event.action),
+      ['login', 'session_reload', 'logout', 'signed_out_reload'])
+    assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-1-'))
+    assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-2-'))
+    assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes(env.ENVSHELF_PASSWORD))
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+    const usageUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+    assert.ok(usageUnchanged.id === existingVariable.id && usageUnchanged.value === 'synthetic')
     await fixtureApi('auth/logout', 'POST')
 
   } finally {

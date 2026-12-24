@@ -1,13 +1,24 @@
 import { performance } from 'node:perf_hooks'
 import { ProbeError } from './config.mjs'
-import { Ownership, openJournal, journalIntent } from './ownership.mjs'
+import { Ownership, openJournal, journalIntent, assertFixture } from './ownership.mjs'
 import { runVariables } from './variables.mjs'
 import { runTransfer } from './transfer.mjs'
 import { runComparison } from './comparison.mjs'
 import { runTokenActivity } from './token-activity.mjs'
 import { executeScenario } from './scenario.mjs'
+import { runUsageFixture } from './usage-fixture.mjs'
 
-export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction }) {
+// Serialized by Playwright into the browser; keep this predicate self-contained.
+export function hasExpectedSelection([projectId, allowedEnvironmentIds]) {
+  const keys = Object.keys(sessionStorage).filter(key => key.startsWith('envshelf.selection.'))
+  const ids = keys.length === 1 ? JSON.parse(sessionStorage.getItem(keys[0])) : null
+  return Array.isArray(ids) && ids.length === 2 && ids[0] === projectId && allowedEnvironmentIds.includes(ids[1])
+}
+
+export async function runWorkspace(page, config, { permit, record, verifySafe, runId, journalPath, plan, beforeAction, usageFixtureMode = false }) {
+  if (usageFixtureMode) {
+    assertFixture(config, journalPath)
+  }
   const ownership = new Ownership()
   const journal = await openJournal(journalPath, runId, config.origin)
   const root = page.locator('.workspace')
@@ -37,25 +48,30 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     safe()
   }
 
-  async function selected(parent, env) {
+  async function selectedProject(parent) {
     ownership.project(parent)
-    if (env) {
-      ownership.environment(env, parent)
-    }
     await projectButton(parent.name).and(root.locator('[aria-current=true]')).waitFor(visible)
     check(await projectButton(parent.name).count() === 1)
     await root.locator('.project-header').getByRole('heading', { name: parent.name, exact: true }).waitFor(visible)
+    safe()
+  }
+
+  async function selectedIds(parent, environmentIds) {
+    // Read the application's own UI selection state; never call a business API.
+    await page.waitForFunction(hasExpectedSelection, [parent.id, environmentIds], opts)
+    safe()
+  }
+
+  async function selected(parent, env) {
+    if (env) {
+      ownership.environment(env, parent)
+    }
+    await selectedProject(parent)
     if (env) {
       await environmentButton(env.name).and(root.locator('[aria-current=true]')).waitFor(visible)
       check(await environmentButton(env.name).count() === 1)
     }
-    // Read the application's own UI selection state; never call a business API.
-    await page.waitForFunction(([projectId, environmentId]) => {
-      const keys = Object.keys(sessionStorage).filter(key => key.startsWith('envshelf.selection.'))
-      const ids = keys.length === 1 ? JSON.parse(sessionStorage.getItem(keys[0])) : null
-      return Array.isArray(ids) && ids.length === 2 && ids[0] === projectId && ids[1] === environmentId
-    }, [parent.id, env?.id ?? 0], opts)
-    safe()
+    await selectedIds(parent, [env?.id ?? 0])
   }
 
   let currentStage = {}
@@ -128,11 +144,25 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
     return item
   }
 
-  async function switchProject(item) {
+  async function switchProject(item, env) {
     await action('switch_project', async () => {
       ownership.project(item)
+      if (env) {
+        ownership.environment(env, item)
+      }
       await projectButton(item.name).click(opts)
-      await selected(item)
+      if (env) {
+        // The pinned Trial selects only the project. Current main selects
+        // its first environment as well. Verify the exact owned project
+        // and allow only either of those states before the explicit tab
+        // click; subsequent writes still require the exact environment ID.
+        await selectedProject(item)
+        await selectedIds(item, [0, env.id])
+        await environmentButton(env.name).waitFor(visible)
+        check(await environmentButton(env.name).count() === 1)
+        await environmentButton(env.name).click(opts)
+      }
+      await selected(item, env)
     })
   }
 
@@ -234,6 +264,19 @@ export async function runWorkspace(page, config, { permit, record, verifySafe, r
   }
 
   try {
+    if (usageFixtureMode) {
+      await runUsageFixture(page, config, {
+        ownership, selected, action, mutate, check, safe, ready, journal, runId,
+        createProject, switchProject, createEnvironment, switchEnvironment, deleteEnvironment, deleteProject,
+        phase: name => {
+          currentStage = { fixturePhase: name }
+        },
+      })
+      check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
+        ownership.variables.size === 0 && ownership.tokens.size === 0)
+      await journal.write({ event: 'COMPLETE', remaining: 0 })
+      return
+    }
     await journal.write({ event: 'SCENARIO_PLAN', ...plan })
     const a = await createProject(nameA)
     const b = await createProject(nameB)

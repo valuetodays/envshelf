@@ -1,0 +1,142 @@
+import { usageFixture } from './usage-plan.mjs'
+
+// One bounded browser fixture. Setup, revisit and cleanup are correctness
+// checks, not measured business traffic. Expand only after real fixture CI.
+export async function runUsageFixture(page, config, controls) {
+  const { ownership, selected, action, mutate, check, safe, ready, journal,
+    runId, createProject, switchProject, createEnvironment, switchEnvironment,
+    deleteEnvironment, deleteProject, phase } = controls
+  const layout = usageFixture(10)
+  const root = page.locator('.workspace')
+  const dialog = root.getByRole('dialog')
+  const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
+  const opts = { timeout: config.timeoutMs }
+  const visible = { ...opts, state: 'visible' }
+  const row = key => root.locator('tbody tr').filter({ has: page.getByRole('checkbox', { name: key, exact: true }) })
+
+  async function ownedRow(parent, env, item) {
+    ownership.variable(item, parent, env)
+    await selected(parent, env)
+    const r = row(item.key)
+    await r.waitFor(visible)
+    check(await r.count() === 1)
+    check(await r.getByRole('checkbox', { name: item.key, exact: true }).inputValue(opts) === String(item.id))
+    safe()
+    return r
+  }
+
+  async function masked(parent, env, item) {
+    const r = await ownedRow(parent, env, item)
+    await r.locator('td:nth-child(3) code').filter({ hasText: /^••••••••$/ }).waitFor(visible)
+    return r
+  }
+
+  async function create(parent, env, { key, value }) {
+    let item
+    await action('usage_create_variable', async () => {
+      await selected(parent, env)
+      check(await row(key).count() === 0)
+      await button('Add variable').click(opts)
+      await dialog.getByRole('heading', { name: 'Add variable', exact: true }).waitFor(visible)
+      await dialog.locator('input').fill(key, opts)
+      await dialog.locator('textarea').nth(0).fill(value, opts)
+      await dialog.locator('textarea').nth(1).fill('', opts)
+      item = await mutate('POST', 'collections/' + env.id + '/variables', { key, value, remark: '' }, 'Save',
+        data => ownership.addVariable(data, parent, env, key, ''))
+      await masked(parent, env, item)
+    })
+    return { item, value }
+  }
+
+  async function verifyRows(parent, env, entries) {
+    await ready()
+    await selected(parent, env)
+    await masked(parent, env, entries[0].item)
+    check(await root.locator('tbody tr').count() === entries.length, 'USAGE_FIXTURE_COUNT_MISMATCH')
+    for (const { item } of entries) {
+      await masked(parent, env, item)
+    }
+  }
+
+  async function verifyValue(parent, env, { item, value }) {
+    await action('usage_verify_value', async () => {
+      const r = await masked(parent, env, item)
+      await mutate('POST', 'variables/' + item.id + '/reveal', { purpose: 'reveal' },
+        () => button('Reveal', r).click(opts), data => {
+          check(data?.id === item.id && data.value === value, 'VARIABLE_VALUE_MISMATCH')
+          return item
+        }, { save: false })
+      await button('Hide', r).waitFor(visible)
+      check(await r.locator('td:nth-child(3) code').textContent(opts) === value, 'VARIABLE_VALUE_MISMATCH')
+      await button('Hide', r).click(opts)
+      await masked(parent, env, item)
+    })
+  }
+
+  async function remove(parent, env, item) {
+    await action('usage_delete_variable', async () => {
+      const r = await masked(parent, env, item)
+      await r.getByRole('checkbox', { name: item.key, exact: true }).check(opts)
+      await root.getByText('1 selected', { exact: true }).waitFor(visible)
+      await button('Delete selected').click(opts)
+      await dialog.getByText('Permanently delete 1 selected variables from ' + env.name + '?', { exact: true }).waitFor(visible)
+      await dialog.getByText(item.key, { exact: true }).waitFor(visible)
+      await mutate('POST', 'collections/' + env.id + '/variables/bulk-delete', { ids: [item.id] }, 'Delete', () => {
+        ownership.variable(item, parent, env)
+        ownership.variables.delete(item.id)
+        return item
+      }, { status: 204 })
+      await row(item.key).waitFor({ ...opts, state: 'hidden' })
+      await selected(parent, env)
+    })
+  }
+
+  phase('prepare')
+  await journal.write({ event: 'USAGE_FIXTURE_BEGIN', variablesPerEnvironment: 10, projects: 2, environments: 4 })
+  const projects = []
+  for (const definition of layout) {
+    const parent = await createProject('perf-' + runId + '-usage-' + definition.slot)
+    const environments = []
+    projects.push({ parent, environments })
+    for (const [index, spec] of definition.environments.entries()) {
+      const env = await createEnvironment(parent, index === 0 ? 'dev' : 'test', environments.at(-1)?.env)
+      const entries = []
+      environments.push({ env, entries })
+      for (const variable of spec.variables) {
+        entries.push(await create(parent, env, variable))
+      }
+      await verifyRows(parent, env, entries)
+    }
+  }
+  check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
+    ownership.variables.size === 40 && ownership.tokens.size === 0)
+  await journal.write({ event: 'USAGE_FIXTURE_READY', projects: 2, environments: 4, variables: 40 })
+
+  // Re-enter every environment after all resources exist, not just immediately
+  // after a write. This verifies actual reads, identity and masked data.
+  phase('revisit')
+  for (const { parent, environments } of projects) {
+    await switchProject(parent, environments[0].env)
+    for (const { env, entries } of environments) {
+      await switchEnvironment(parent, env)
+      await action('usage_verify_rows', () => verifyRows(parent, env, entries))
+      for (const entry of entries) {
+        await verifyValue(parent, env, entry)
+      }
+    }
+  }
+  await journal.write({ event: 'USAGE_FIXTURE_REVISITED', variables: 40 })
+  phase('cleanup')
+  for (const { parent, environments } of projects) {
+    await switchProject(parent, environments[0].env)
+    for (const { env, entries } of environments) {
+      await switchEnvironment(parent, env)
+      await verifyRows(parent, env, entries)
+      for (const { item } of entries) {
+        await remove(parent, env, item)
+      }
+      await deleteEnvironment(parent, env)
+    }
+    await deleteProject(parent)
+  }
+}
