@@ -5,7 +5,8 @@ import { ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
 import { assertFixture, assertDeployment, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
-import { observeNetwork } from './network.mjs'
+import { observeNetwork, observeUsageNetwork } from './network.mjs'
+import { summarizeUsageNetwork } from './usage-network.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
 
 export function allowedRequest(url, method, origin) {
@@ -70,6 +71,8 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   state.beforeAction = beforeAction
   let actionIndex = 0
   let finishNetwork
+  let measurement
+  let networkEvidence
   let status = 'FAIL'
   let code = 'BROWSER_LAUNCH_FAILED'
 
@@ -82,6 +85,9 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
       state.context = await state.browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
       if (workspaceJournal !== undefined) {
         finishNetwork = observeNetwork(state.context, config.origin)
+        if (usageFixtureMode === 'schedule') {
+          measurement = observeUsageNetwork(state.context, config.origin)
+        }
       }
     } else if (workspaceJournal !== undefined) {
       finishNetwork = observeNetwork(state.context, config.origin)
@@ -171,7 +177,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
         logout: !shared,
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
-          usageOutcome = await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode })
+          usageOutcome = await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode, measurement })
         } : undefined,
       })
     }
@@ -179,6 +185,15 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
     // An ambiguous workspace failure already threw and requires recovery.
     if (usageOutcome?.status === 'FAIL') {
       throw new ProbeError('USAGE_SCHEDULE_FAILED')
+    }
+    if (measurement) {
+      networkEvidence = summarizeUsageNetwork(measurement.finish())
+      if (networkEvidence.status !== 'COMPLETE') {
+        throw new ProbeError('USAGE_NETWORK_INCOMPLETE')
+      }
+      if (networkEvidence.summary.failed !== 0) {
+        throw new ProbeError('USAGE_NETWORK_FAILURE')
+      }
     }
     code = 'OK'
     status = 'PASS'
@@ -191,6 +206,9 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   } finally {
     // Release per-cycle observer; persistent workers keep their context only between successful cycles.
     state.permitted = null
+    if (measurement) {
+      emit({ event: 'USAGE_NETWORK', runId, ...(networkEvidence ?? summarizeUsageNetwork(measurement.finish())) })
+    }
     if (!shared) {
       try {
         await state.context?.close()
@@ -257,6 +275,7 @@ export function persistentProbe(config) {
       const start = performance.now()
       const actions = []
       let finishNetwork
+  let measurement
       let status = 'FAIL'
       let code = 'LOGOUT_FAILED'
       try {
