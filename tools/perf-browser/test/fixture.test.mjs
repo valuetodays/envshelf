@@ -47,10 +47,17 @@ switch (args[0]) {
     // Do not recursively inherit the parent node:test process marker.
     delete env.NODE_TEST_CONTEXT
     const fixture = fileURLToPath(new URL('./envshelf.test.mjs', import.meta.url))
-    await assert.rejects(exec(process.execPath, ['--test', fixture], { env, timeout: 10000 }), error => {
-      return error.code === 1 && error.stdout.includes('DISPOSABLE_DOCKER_FIXTURE_FAILED')
-    })
-    assert.equal(await readFile(log, 'utf8'), 'create\nstart\nrm\n')
+    // Exercise both independently bootstrapped cases. Each failed startup
+    // must remove exactly its own container, not retry or remove others.
+    for (const name of ['standalone driver against a disposable real EnvShelf HTTP target',
+      'larger usage correctness against a separate disposable real EnvShelf HTTP target']) {
+      await assert.rejects(exec(process.execPath, ['--test', '--test-name-pattern=^' + name + '$', fixture],
+        { env, timeout: 10000 }), error => {
+        return error.code === 1 && error.stdout.includes('DISPOSABLE_DOCKER_FIXTURE_FAILED')
+      })
+      assert.equal(await readFile(log, 'utf8'), 'create\nstart\nrm\n')
+      await rm(log)
+    }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
