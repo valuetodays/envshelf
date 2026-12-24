@@ -15,6 +15,7 @@ import { probe, probeUsageFixture, probeUsageSchedule } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
+import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
 
 const docker = promisify(execFile)
 
@@ -681,7 +682,13 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       const scheduled = await probeUsageSchedule(sessionConfig, { workspaceJournal: scheduleJournal,
         emit: event => scheduleEvents.push(event) })
       if (scheduled.status !== 'PASS') {
-        console.log(JSON.stringify(scheduleEvents.filter(event => event.event !== 'NETWORK')))
+        console.log(JSON.stringify(scheduleEvents.filter(event => event.event !== 'NETWORK').map(event => {
+          if (event.event !== 'USAGE_NETWORK') {
+            return event
+          }
+          const { records, ...summary } = event
+          return summary
+        })))
       }
       assert.deepEqual([scheduled.status, scheduled.code], ['PASS', 'OK'])
       const reports = scheduleEvents.filter(event => event.event === 'USAGE_SCHEDULE')
@@ -763,6 +770,32 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
           assert.deepEqual(commits.filter(record => record.path.endsWith('/bulk-delete')).map(record => record.object.id), createdIds)
         }
       }
+      const networkEvents = scheduleEvents.filter(event => event.event === 'USAGE_NETWORK')
+      assert.equal(networkEvents.length, 1)
+      const network = networkEvents[0]
+      assert.equal(network.runId, scheduled.runId)
+      assert.deepEqual([network.status, network.limit, network.dropped, network.unfinished, network.overlap, network.preWindowDropped],
+        ['COMPLETE', USAGE_NETWORK_LIMIT, 0, 0, 0, 0])
+      assert.ok(measure.startedAt <= network.windowStartedAt && network.windowEndedAt <= measure.endedAt)
+      assert.ok(network.records.every(row => network.windowStartedAt <= row.startedAt &&
+        row.startedAt <= row.endedAt && row.endedAt <= network.windowEndedAt && row.outcome === '2xx' && row.group !== 'auth'))
+      assert.equal(network.observedStarts, network.records.length)
+      assert.equal(network.summary.total, network.records.length)
+      assert.equal(network.summary.failed, 0)
+      assert.equal(network.byOperation['GET export'].total, 10)
+      assert.equal(network.byOperation['POST compare'].total, 10)
+      // Match every measured mutation independently to the observed HTTP
+      // method/group. Exclude setup, revisit, cleanup and session operations.
+      const measuredCommits = records.slice(taskStarts[0], taskEnds.at(-1)).filter(record => record.event === 'COMMITTED')
+      const expectedMutations = {}
+      for (const record of measuredCommits) {
+        const { method, group } = classifyRequest(target + record.path, record.method, target)
+        const key = method + ' ' + group
+        expectedMutations[key] = (expectedMutations[key] ?? 0) + 1
+      }
+      const actualMutations = Object.fromEntries(Object.entries(network.byOperation)
+        .filter(([key]) => !key.startsWith('GET ')).map(([key, stats]) => [key, stats.total]))
+      assert.deepEqual(actualMutations, expectedMutations)
       const cleanup = records.slice(taskEnds.at(-1) + 1).filter(record => record.event === 'COMMITTED')
       assert.equal(cleanup.length, 46)
       for (const [created, deleted] of [
