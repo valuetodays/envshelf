@@ -675,3 +675,8 @@ npm run usage-plan -- usage-parallel.example.json
 ```
 
 The JSON describes deterministic 100-task blocks, logical pre-seeded fixture shape/hash, and planned phases prepare/warmup/measure/cooldown/cleanup. Only measure is marked measured; this is not actual phase evidence. Parallel replaces clipboard tasks with reveal/hide or download in the same action families. Closed bounded schema supports 1/5 workers, 1–3 blocks each, 10/100 variables per environment or serial-only 500; separate 1000-variable limit tests remain planned. No real IDs or plaintext fixture values in output. Do not pass these files to the existing workload CLI. Browser fixture, exact-ID ownership, measured adapters and reports are subsequent increments; existing stability plans are unchanged. See [usage plan](../../docs/testing/phase-07-perf-03-08-usage-frequency-plan.md).
+
+
+### Bounded usage fixture (PERF-03.08.01B)
+
+A test-only programmatic `probeUsageFixture` entry accepts a parsed loopback session config and exclusive journal file. It creates 2 projects, 4 environments and 40 synthetic variables in one disposable session, revisits all and verifies actual values, then deletes tracked individual variables and empty environments/projects. Setup/revisit/cleanup observations are not measurements. Existing request permits and recovery journals are retained; no public CLI, remote mode, 100/500 or multi-worker execution in this increment. The existing hosted real EnvShelf test exercises this path and verifies unrelated data is unchanged. Use only disposable test fixtures; never run on an operator's live service. See the [usage plan](../../docs/testing/phase-07-perf-03-08-usage-frequency-plan.md#5-bounded-browser-fixture-candidate-2026-12-24).
