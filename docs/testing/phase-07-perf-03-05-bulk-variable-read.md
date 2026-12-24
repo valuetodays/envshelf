@@ -114,3 +114,99 @@ Owner explicitly authorized PERF-03.05.05 production-code integration on 2026-12
 The owner authorization supersedes only the earlier pending production-change decision. Implementation is based on the exact candidate measured in #494. The unexported cursor consumes ordered rows within the caller transaction, binds the collection ID, decrypts each envelope with its existing row-ID AAD and invokes only in-memory accumulation callbacks. Check scan, decryption, iteration and close errors; no new SQL while the cursor is open. Keep the original collection count check before Export and RevealAll, and the initial membership validation plus per-collection recheck before Compare. The single-variable decrypt path and all SQL outside the three bulk-read methods are unchanged. Preserve the existing behavior of returning errors to the transaction owner; HTTP results must not reach the client on audit or commit failure. No durable plaintext or reusable fingerprint.
 
 Reference is an exact test-only copy of the three former production method bodies from the #89 base. The same fixture, alternating pair orders, sizes, counts, expected result checks, audit/rollback, integrity and process timing remain. The existing Linux opt-in TestBulkReadExperiment now measures the former methods (candidate=false) versus the actual optimized methods (candidate=true). The source-count equations remain 2+N -> 2 and 6+2N -> 6; no absolute timing gate. Retain the prior historical measurements as prototype evidence, archive the new run separately. TestBulkReadHTTPAtomicity exercises four real handler request variants (session export, granted Bearer export, reveal, compare), validates exact results, wrong grant, wrong project and access-token denial, then injects corrupted final row, wrong-row AAD, denied success audit, deferred FK commit failure. Require generic errors without partial bytes/metadata or attachment, no additional successful audit, successful recovery and original envelopes/revisions. Existing suite remains intact; no new CI step is needed. After successful full CI, independently verify main and archive actual results. Real browser resource validation on an authorized deployment is still required; synthetic core measurements cannot establish deployed CPU/RSS, HTTP p99 or leak improvement.
+
+
+## PERF-03.05.05 hosted production integration results (2026-12-24)
+
+[PR #90 CI #498](https://github.com/valuetodays/envshelf/actions/runs/51503445222) passed all six jobs including Windows/Linux Go checks, HTTP atomicity regression, Ubuntu race, native/current-build browser, Docker and CI Gate. Merged `613c7fa85f65dcfd22bbf2bd903ea6532139cb26`, actual main independently verified. [Main CI #499](https://github.com/valuetodays/envshelf/actions/runs/51507197792) must pass before archive merge. Production integration verified in hosted synthetic core experiment: 48 unique batches, 960 operations, all case subtests PASS. At 1000 variables/environment, actual optimized vs pre-optimization reference CPU ms/op Export 10.057425 -> 2.346550 (-76.67%), RevealAll 9.274125 -> 1.643875 (-82.27%), Compare 20.587600 -> 4.095500 (-80.11%). All 24 pairs lower wall, CPU, allocated bytes and allocation counts; GC equal or lower. Same source-derived SELECT counts 1002 -> 2, 1002 -> 2, 2006 -> 6. No schema/index/cache/dependency or SQLite configuration change. No deployed measurement, release/tag, deployment or acceptance closure; PERF-03.05.03 stays deferred and corrected 60-minute retest, matched real browser workload and deployed CPU/Project/DB/resource findings remain open.
+
+Source: [Ubuntu verify job 159167384977](https://github.com/valuetodays/envshelf/actions/runs/51503445222/job/159167384977), `Bulk variable read experiment`, PR head `baac063eed3d70362d0e82d121481dca839fbae9`. `BULK_START` 2026-12-24T03:56:03.377196972Z; `BULK_END` 2026-12-24T03:56:06.225502027Z, 2.848305846 s; linux amd64, Go 1.26.12, GOMAXPROCS=4. All 48 distinct combinations verified (four sizes × three operations × two variants × two repeats, n=20 each); all 48 measured case subtests and outer test PASS. Candidate=true calls actual production methods; false calls the pre-optimization reference. Windows job log confirms gofmt check, go vet and go test -count=1 ./... passed (core 1.949 s, httpapi 99.505 s). Linux Check Go and race passed; portable tests include the named parity, error precedence and HTTP atomicity regressions; Windows timing experiment intentionally skipped. No local Go execution claimed.
+
+### Production paired means (reference → optimized)
+
+| Rows/env | Operation | SELECT calls (source) | Wall ms/op | CPU ms/op | CPU reduction | Alloc bytes/op | Allocs/op | GC total (40 ops/variant) |
+| ---: | --- | --- | --- | --- | ---: | --- | --- | --- |
+| 10 | export | 12 → 2 | 0.2007 → 0.1206 | 0.272075 → 0.160900 | 40.86% | 26208.0 → 12836.0 | 479.90 → 254.90 | 0 → 0 |
+| 10 | reveal | 12 → 2 | 0.3278 → 0.2763 | 0.407650 → 0.335075 | 17.80% | 20355.6 → 9140.0 | 451.50 → 232.50 | 0 → 0 |
+| 10 | compare | 26 → 6 | 0.5518 → 0.3538 | 0.696600 → 0.451925 | 35.12% | 42735.6 → 20190.4 | 965.20 → 525.20 | 0 → 0 |
+| 100 | export | 102 → 2 | 0.9928 → 0.3036 | 1.300425 → 0.379950 | 70.78% | 206994.4 → 98217.2 | 3863.10 → 1750.25 | 2 → 0 |
+| 100 | reveal | 102 → 2 | 1.1248 → 0.4766 | 1.431875 → 0.587350 | 58.98% | 168278.8 → 58912.4 | 3664.35 → 1551.10 | 2 → 0 |
+| 100 | compare | 206 → 6 | 1.8594 → 0.6728 | 2.431775 → 0.835900 | 65.63% | 350448.4 → 132773.2 | 7599.70 → 3372.95 | 4 → 0 |
+| 500 | export | 502 → 2 | 3.9230 → 1.0101 | 5.122075 → 1.190525 | 76.76% | 1056206.4 → 527553.6 | 18842.20 → 8327.15 | 16 → 7 |
+| 500 | reveal | 502 → 2 | 3.6985 → 0.8018 | 4.853575 → 0.941750 | 80.60% | 802885.2 → 274218.0 | 17909.30 → 7395.05 | 12 → 2 |
+| 500 | compare | 1006 → 6 | 7.6073 → 1.7857 | 10.039050 → 2.128800 | 78.79% | 1671617.2 → 614314.4 | 37006.50 → 15976.55 | 28 → 8 |
+| 1000 | export | 1002 → 2 | 7.6791 → 1.9714 | 10.057425 → 2.346550 | 76.67% | 2095993.6 → 1053738.4 | 37557.75 → 16541.00 | 41 → 18 |
+| 1000 | reveal | 1002 → 2 | 6.9841 → 1.3718 | 9.274125 → 1.643875 | 82.27% | 1582100.4 → 539882.4 | 35711.45 → 14696.00 | 28 → 8 |
+| 1000 | compare | 2006 → 6 | 15.3786 → 3.3208 | 20.587600 → 4.095500 | 80.11% | 3304508.4 → 1220046.4 | 73756.00 → 31723.00 | 62 → 22 |
+
+Wall = elapsed batch milliseconds / 20, averaged over two equal-size repeats; CPU = process user+system ms/op, averaged over two repeats; GC = the sum of two measured batch deltas, not an absolute performance gate. All 24 paired comparisons improve elapsed, CPU, allocation bytes and allocations; no higher GC count in any pair. Mean wall reduction 15.70–80.36%, CPU reduction 17.80–82.27%, allocation bytes reduction 49.73–65.88%, allocation count reduction 45.59–58.85%. At 10 rows/environment wall savings are only approximately 0.051–0.198 ms/op, and RevealAll CPU improvement is smaller than the prototype's 27.18%. At 1000 rows/environment optimized wall times are 1.971375, 1.371775 and 3.320825 ms/op (Export, RevealAll, Compare), versus 7.679125, 6.984075 and 15.378650 ms/op before optimization. These are synthetic core transaction averages, not HTTP latency or p95/p99.
+
+### Comparison to PERF-03.05.04 prototype
+
+| Operation (1000 rows/env) | Prototype CPU reduction (#494) | Production CPU reduction (#498) | Production allocated bytes reduction | Production wall reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Export | 75.90% | 76.67% | 49.73% | 74.33% |
+| RevealAll | 81.90% | 82.27% | 65.88% | 80.36% |
+| Compare | 79.39% | 80.11% | 63.08% | 78.41% |
+
+The direction and scale replicate the prototype, without changing the measured source query counts. Absolute CPU time in both reference and optimized paths is somewhat higher at 1000 rows in #498 than #494. Do not interpret between-run differences as a further optimization or regression; the separate hosted runs may have differing machine/runtime noise. Two paired repeats and small fixed batches do not establish statistical robustness across machines or concurrent workloads. Source-derived SELECT counts are not traced driver statements or physical page reads. Timing includes Begin, operation (same audit writes), Rollback, not HTTP authentication, commit/fsync, remote network or contention. Allocation volume and GC counts are process-wide and do not represent RSS, live heap or a memory leak evaluation. No additional schema/index/cache or settings change is justified by this result. The correctness/security checks are separate from measured timing and are not relaxed.
+
+### Raw measurement records (production run)
+
+Transcribed from 48 `BULK_READ` log lines in execution order; no values, credentials or response payloads included. Historical prototype records above are unchanged.
+
+```csv
+rows_per_environment,operation,candidate,repeat,n,select_calls_per_op_source,start,end,elapsed_ms,cpu_user_ms,cpu_system_ms,cpu_ms_per_op,alloc_bytes_per_op,allocs_per_op,gc_delta
+10,export,false,1,20,12,2026-12-24T03:56:03.456882958Z,2026-12-24T03:56:03.461242948Z,4.360,3.050,3.085,0.306750,28126.4,483.9,0
+10,export,true,1,20,2,2026-12-24T03:56:03.46258403Z,2026-12-24T03:56:03.465146883Z,2.563,2.216,1.287,0.175150,12844.0,255.1,0
+10,export,true,2,20,2,2026-12-24T03:56:03.465832314Z,2026-12-24T03:56:03.468094332Z,2.262,1.948,0.985,0.146650,12828.0,254.7,0
+10,export,false,2,20,12,2026-12-24T03:56:03.468911137Z,2026-12-24T03:56:03.472579962Z,3.669,4.443,0.305,0.237400,24289.6,475.9,0
+10,reveal,true,1,20,2,2026-12-24T03:56:03.474274483Z,2026-12-24T03:56:03.47946672Z,5.192,0.598,5.695,0.314650,9186.4,232.9,0
+10,reveal,false,1,20,12,2026-12-24T03:56:03.480129482Z,2026-12-24T03:56:03.486776238Z,6.647,3.177,5.213,0.419500,20342.4,451.1,0
+10,reveal,false,2,20,12,2026-12-24T03:56:03.4874986Z,2026-12-24T03:56:03.493964162Z,6.466,3.427,4.489,0.395800,20368.8,451.9,0
+10,reveal,true,2,20,2,2026-12-24T03:56:03.494843801Z,2026-12-24T03:56:03.500706061Z,5.862,1.509,5.601,0.355500,9093.6,232.1,0
+10,compare,false,1,20,26,2026-12-24T03:56:03.505925009Z,2026-12-24T03:56:03.518223336Z,12.298,12.188,2.983,0.758550,42714.4,965.0,0
+10,compare,true,1,20,6,2026-12-24T03:56:03.521396723Z,2026-12-24T03:56:03.528472807Z,7.076,7.383,1.673,0.452800,20190.4,525.2,0
+10,compare,true,2,20,6,2026-12-24T03:56:03.529166686Z,2026-12-24T03:56:03.536245075Z,7.078,6.307,2.714,0.451050,20190.4,525.2,0
+10,compare,false,2,20,26,2026-12-24T03:56:03.536945473Z,2026-12-24T03:56:03.546720837Z,9.775,10.193,2.500,0.634650,42756.8,965.4,0
+100,export,true,1,20,2,2026-12-24T03:56:03.557102367Z,2026-12-24T03:56:03.563292924Z,6.191,3.802,4.082,0.394200,98248.0,1750.5,0
+100,export,false,1,20,102,2026-12-24T03:56:03.564637757Z,2026-12-24T03:56:03.583644683Z,19.007,23.693,0.846,1.226950,206972.0,3862.9,1
+100,export,false,2,20,102,2026-12-24T03:56:03.584551799Z,2026-12-24T03:56:03.605256457Z,20.705,21.994,5.484,1.373900,207016.8,3863.3,1
+100,export,true,2,20,2,2026-12-24T03:56:03.606223518Z,2026-12-24T03:56:03.612177657Z,5.954,5.233,2.081,0.365700,98186.4,1750.0,0
+100,reveal,false,1,20,102,2026-12-24T03:56:03.615822456Z,2026-12-24T03:56:03.633739766Z,17.917,17.700,5.546,1.162300,167644.8,3662.8,1
+100,reveal,true,1,20,2,2026-12-24T03:56:03.635189948Z,2026-12-24T03:56:03.646331116Z,11.141,6.153,7.495,0.682400,58926.4,1551.2,0
+100,reveal,true,2,20,2,2026-12-24T03:56:03.648070054Z,2026-12-24T03:56:03.655993199Z,7.923,5.809,4.037,0.492300,58898.4,1551.0,0
+100,reveal,false,2,20,102,2026-12-24T03:56:03.656996045Z,2026-12-24T03:56:03.684070405Z,27.074,24.993,9.036,1.701450,168912.8,3665.9,1
+100,compare,true,1,20,6,2026-12-24T03:56:03.688274769Z,2026-12-24T03:56:03.701981776Z,13.707,10.596,6.445,0.852050,132776.0,3373.0,0
+100,compare,false,1,20,206,2026-12-24T03:56:03.703944432Z,2026-12-24T03:56:03.741752885Z,37.808,44.829,4.417,2.462300,350439.2,7599.6,2
+100,compare,false,2,20,206,2026-12-24T03:56:03.744136157Z,2026-12-24T03:56:03.780703674Z,36.568,42.736,5.289,2.401250,350457.6,7599.8,2
+100,compare,true,2,20,6,2026-12-24T03:56:03.782456714Z,2026-12-24T03:56:03.795661641Z,13.205,13.813,2.582,0.819750,132770.4,3372.9,0
+500,export,false,1,20,502,2026-12-24T03:56:03.819966235Z,2026-12-24T03:56:03.900040438Z,80.074,92.267,11.962,5.211450,1056193.6,18842.1,8
+500,export,true,1,20,2,2026-12-24T03:56:03.902023915Z,2026-12-24T03:56:03.922139939Z,20.116,19.941,3.798,1.186950,527569.6,8327.3,3
+500,export,true,2,20,2,2026-12-24T03:56:03.923981833Z,2026-12-24T03:56:03.944272319Z,20.290,21.992,1.890,1.194100,527537.6,8327.0,4
+500,export,false,2,20,502,2026-12-24T03:56:03.946123086Z,2026-12-24T03:56:04.022968459Z,76.845,90.388,10.266,5.032700,1056219.2,18842.3,8
+500,reveal,true,1,20,2,2026-12-24T03:56:04.029362593Z,2026-12-24T03:56:04.045041004Z,15.678,14.661,3.669,0.916500,274219.2,7395.1,1
+500,reveal,false,1,20,502,2026-12-24T03:56:04.047278701Z,2026-12-24T03:56:04.119855537Z,72.577,80.880,14.466,4.767300,802881.6,17909.3,6
+500,reveal,false,2,20,502,2026-12-24T03:56:04.122203711Z,2026-12-24T03:56:04.197567585Z,75.364,86.501,12.296,4.939850,802888.8,17909.3,6
+500,reveal,true,2,20,2,2026-12-24T03:56:04.199521077Z,2026-12-24T03:56:04.215915555Z,16.394,16.814,2.526,0.967000,274216.8,7395.0,1
+500,compare,false,1,20,1006,2026-12-24T03:56:04.228299933Z,2026-12-24T03:56:04.381137569Z,152.838,184.350,17.044,10.069700,1671632.0,37006.7,14
+500,compare,true,1,20,6,2026-12-24T03:56:04.385974419Z,2026-12-24T03:56:04.421885004Z,35.911,37.526,5.311,2.141850,614252.0,15976.0,4
+500,compare,true,2,20,6,2026-12-24T03:56:04.426457274Z,2026-12-24T03:56:04.461974073Z,35.517,38.533,3.782,2.115750,614376.8,15977.1,4
+500,compare,false,2,20,1006,2026-12-24T03:56:04.468458684Z,2026-12-24T03:56:04.619914522Z,151.456,176.544,23.624,10.008400,1671602.4,37006.3,14
+1000,export,true,1,20,2,2026-12-24T03:56:04.66408447Z,2026-12-24T03:56:04.703721195Z,39.637,39.088,8.282,2.368500,1053738.4,16541.0,9
+1000,export,false,1,20,1002,2026-12-24T03:56:04.707463106Z,2026-12-24T03:56:04.860983279Z,153.520,185.208,16.091,10.064950,2095998.4,37557.8,20
+1000,export,false,2,20,1002,2026-12-24T03:56:04.864692164Z,2026-12-24T03:56:05.018337391Z,153.645,183.141,17.857,10.049900,2095988.8,37557.7,21
+1000,export,true,2,20,2,2026-12-24T03:56:05.02152927Z,2026-12-24T03:56:05.060747769Z,39.218,42.935,3.557,2.324600,1053738.4,16541.0,9
+1000,reveal,false,1,20,1002,2026-12-24T03:56:05.072228776Z,2026-12-24T03:56:05.210631616Z,138.403,172.071,11.330,9.170050,1582117.6,35711.6,14
+1000,reveal,true,1,20,2,2026-12-24T03:56:05.214199929Z,2026-12-24T03:56:05.241910054Z,27.710,26.595,6.834,1.671450,539882.4,14696.0,4
+1000,reveal,true,2,20,2,2026-12-24T03:56:05.245403023Z,2026-12-24T03:56:05.272563729Z,27.161,27.737,4.589,1.616300,539882.4,14696.0,4
+1000,reveal,false,2,20,1002,2026-12-24T03:56:05.27591283Z,2026-12-24T03:56:05.416873305Z,140.960,164.644,22.920,9.378200,1582083.2,35711.3,14
+1000,compare,true,1,20,6,2026-12-24T03:56:05.442281807Z,2026-12-24T03:56:05.508891535Z,66.610,76.183,5.902,4.104250,1220048.8,31723.0,11
+1000,compare,false,1,20,2006,2026-12-24T03:56:05.517443005Z,2026-12-24T03:56:05.820984045Z,303.541,370.084,36.406,20.324500,3304495.2,73755.9,31
+1000,compare,false,2,20,2006,2026-12-24T03:56:05.83059418Z,2026-12-24T03:56:06.142198919Z,311.605,382.860,34.154,20.850700,3304521.6,73756.1,31
+1000,compare,true,2,20,6,2026-12-24T03:56:06.150987446Z,2026-12-24T03:56:06.217210535Z,66.223,72.999,8.736,4.086750,1220044.0,31723.0,11
+```
+
+### Disposition and next gate
+
+Implementation merged and hosted PR evidence verified; post-merge main CI #499 remains required before this documentation archive merges. Do not treat this as formal resource acceptance or deployed improvement. No tag/image publication or deployment authorized by this archive. Keep low-frequency action-filter PERF-03.05.03 deferred. Recommend consolidating the matched test-environment validation plan before an authorized trial publication: compare original baseline and post-index/post-bulk-read runs under the same workload, configuration and measurement dimensions, with corrected 60-minute completion semantics and appropriate representative operations; review CPU trend, Activity Log query latency, Project creation tail, RSS and DB growth. No new runtime optimization started in this archive.
