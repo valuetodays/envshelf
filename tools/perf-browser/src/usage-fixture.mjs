@@ -3,6 +3,8 @@ import { usageCommonActions, withUsageRequests } from './usage-common.mjs'
 import { browserExportActions } from './browser-export.mjs'
 import { comparisonActions } from './comparison.mjs'
 import { expectedUsageDotenv } from './usage-bulk.mjs'
+import { usageWriteActions } from './usage-write.mjs'
+import { browserImportActions } from './transfer.mjs'
 
 // One bounded browser fixture. Setup, revisit and cleanup are correctness
 // checks, not measured business traffic. Expand only after real fixture CI.
@@ -35,9 +37,9 @@ export async function runUsageFixture(page, config, controls) {
     return r
   }
 
-  async function create(parent, env, { key, value }) {
+  async function create(parent, env, { key, value }, name = 'usage_create_variable') {
     let item
-    await action('usage_create_variable', async () => {
+    await action(name, async () => {
       await selected(parent, env)
       check(await row(key).count() === 0)
       await button('Add variable').click(opts)
@@ -62,8 +64,8 @@ export async function runUsageFixture(page, config, controls) {
     }
   }
 
-  async function verifyValue(parent, env, { item, value }) {
-    await action('usage_verify_value', async () => {
+  async function verifyValue(parent, env, { item, value }, name = 'usage_verify_value') {
+    await action(name, async () => {
       const r = await masked(parent, env, item)
       await mutate('POST', 'variables/' + item.id + '/reveal', { purpose: 'reveal' },
         () => button('Reveal', r).click(opts), data => {
@@ -71,14 +73,14 @@ export async function runUsageFixture(page, config, controls) {
           return item
         }, { save: false })
       await button('Hide', r).waitFor(visible)
-      check(await r.locator('td:nth-child(3) code').textContent(opts) === value, 'VARIABLE_VALUE_MISMATCH')
+      check(await r.locator('td:nth-child(3) code').textContent(opts) === (value || '(empty)'), 'VARIABLE_VALUE_MISMATCH')
       await button('Hide', r).click(opts)
       await masked(parent, env, item)
     })
   }
 
-  async function remove(parent, env, item) {
-    await action('usage_delete_variable', async () => {
+  async function remove(parent, env, item, name = 'usage_delete_variable') {
+    await action(name, async () => {
       const r = await masked(parent, env, item)
       await r.getByRole('checkbox', { name: item.key, exact: true }).check(opts)
       await root.getByText('1 selected', { exact: true }).waitFor(visible)
@@ -170,6 +172,46 @@ export async function runUsageFixture(page, config, controls) {
       () => comparison.filter('PERF_USAGE_0005'), check))
   }
   await journal.write({ event: 'USAGE_BULK_PATH_VERIFIED', downloaded: 4, copied: 4, compared: 2, filtered: 2 })
+  // Keep all original data unchanged. A single bounded sample covers the
+  // reversible write/import paths before the actual scheduler integration.
+  phase('write_path')
+  const writer = usageWriteActions(page, config, { ownership, selected, masked, mutate, check, safe })
+  for (const { parent, environments } of projects) {
+    await switchProject(parent, environments[0].env)
+    await action('usage_search_project', () => writer.searchProject(parent, environments[0].env, projects.map(p => p.parent)))
+  }
+  const { parent, environments: [{ env, entries }] } = projects[0]
+  await switchProject(parent, env)
+  await verifyRows(parent, env, entries)
+  const temporary = await create(parent, env, { key: 'PERF_USAGE_TEMP', value: 'synthetic-write-before' }, 'usage_write_create')
+  await action('usage_write_metadata', () => writer.editMetadata(parent, env, temporary, 'PERF_USAGE_TEMP_EDITED', 'fixture remark'))
+  await action('usage_write_value', () => writer.editValue(parent, env, temporary, 'synthetic-write-after'))
+  await verifyValue(parent, env, temporary, 'usage_write_verify')
+  await remove(parent, env, temporary.item, 'usage_write_delete')
+  await verifyRows(parent, env, entries)
+  const importer = browserImportActions(page, config, parent, env, {
+    ownership, selected, mutate, check, journal, baseline: entries.map(entry => entry.item),
+  })
+  await action('usage_import_preview_cancel', importer.previewCancel)
+  await action('usage_import_preview_file', importer.previewFile)
+  let imported
+  await action('usage_import_apply', async () => {
+    imported = await importer.apply()
+  })
+  for (const item of imported) {
+    await verifyValue(parent, env, { item, value: item.key === 'PERF_IMPORT_A' ? '' : 'synthetic-中文' }, 'usage_import_verify')
+  }
+  for (const item of imported) {
+    await remove(parent, env, item, 'usage_import_delete')
+  }
+  await verifyRows(parent, env, entries)
+  for (const entry of entries) {
+    await verifyValue(parent, env, entry, 'usage_baseline_verify')
+  }
+  check(ownership.projects.size === 2 && ownership.environments.size === 4 &&
+    ownership.variables.size === 40 && ownership.tokens.size === 0)
+  await journal.write({ event: 'USAGE_WRITE_PATH_VERIFIED', collectionId: env.id, temporaryId: temporary.item.id,
+    importedIds: imported.map(item => item.id), retained: entries.length })
   phase('cleanup')
   for (const { parent, environments } of projects) {
     await switchProject(parent, environments[0].env)
