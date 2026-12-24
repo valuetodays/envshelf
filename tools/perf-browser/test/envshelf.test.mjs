@@ -545,7 +545,53 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       assert.equal(commit.object.id, project.id)
       assert.equal(commit.object.keys.length, 13)
     }
-    const removed = usageRecords.slice(bulkVerified).filter(record => record.event === 'COMMITTED')
+    const writeVerified = usageRecords.findIndex(record => record.event === 'USAGE_WRITE_PATH_VERIFIED')
+    assert.ok(writeVerified > bulkVerified)
+    const write = usageRecords[writeVerified]
+    const writeEnv = environments[0].object.id
+    assert.equal(write.collectionId, writeEnv)
+    assert.equal(write.retained, 10)
+    const writeRecords = usageRecords.slice(bulkVerified, writeVerified)
+    const writeCommits = writeRecords.filter(record => record.event === 'COMMITTED')
+    const writeIntents = writeRecords.filter(record => record.event === 'INTENT')
+    assert.equal(writeCommits.length, 23)
+    assert.equal(writeIntents.length, 23)
+    assert.deepEqual(writeIntents.map(record => [record.method, record.path]), writeCommits.map(record => [record.method, record.path]))
+    const collectionPath = '/api/v1/collections/' + writeEnv
+    const temporaryCreate = writeCommits.filter(record => record.path === collectionPath + '/variables')
+    assert.equal(temporaryCreate.length, 1)
+    assert.deepEqual(temporaryCreate[0].object, { id: write.temporaryId, key: 'PERF_USAGE_TEMP', collectionId: writeEnv })
+    const patches = writeCommits.filter(record => record.method === 'PATCH')
+    assert.equal(patches.length, 2)
+    assert.ok(patches.every(record => record.path === '/api/v1/variables/' + write.temporaryId &&
+      record.object.id === write.temporaryId && record.object.key === 'PERF_USAGE_TEMP_EDITED'))
+    const importRecords = writeRecords.filter(record => record.event === 'IMPORTED_VARIABLES')
+    assert.equal(importRecords.length, 1)
+    assert.equal(importRecords[0].collectionId, writeEnv)
+    assert.deepEqual(importRecords[0].objects.map(item => item.key), ['PERF_IMPORT_A', 'PERF_IMPORT_Z'])
+    assert.deepEqual(importRecords[0].objects.map(item => item.id), write.importedIds)
+    assert.equal(new Set([write.temporaryId, ...write.importedIds]).size, 3)
+    assert.ok(variables.every(record => ![write.temporaryId, ...write.importedIds].includes(record.object.id)))
+    assert.equal(writeCommits.filter(record => record.path === collectionPath + '/import/preview').length, 2)
+    assert.equal(writeCommits.filter(record => record.path === collectionPath + '/import/apply').length, 1)
+    const importIntents = writeIntents.filter(record => record.path.startsWith(collectionPath + '/import/'))
+    assert.equal(importIntents.length, 3)
+    assert.ok(importIntents.every(record => record.method === 'POST' && record.contentProvided === true &&
+      record.body.mode === 'merge_overwrite' && Object.keys(record.body).length === 1 &&
+      Boolean(record.previewTokenProvided) === record.path.endsWith('/apply')))
+    const patchIntents = writeIntents.filter(record => record.method === 'PATCH')
+    assert.deepEqual(patchIntents.map(record => record.body), [{ key: 'PERF_USAGE_TEMP_EDITED' }, {}])
+    assert.equal(patchIntents[0].remarkProvided, true)
+    assert.equal(patchIntents[1].valueProvided, true)
+    const deletedWrites = writeCommits.filter(record => record.path === collectionPath + '/variables/bulk-delete')
+    assert.deepEqual(deletedWrites.map(record => record.object.id), [write.temporaryId, ...write.importedIds])
+    const revealedWrites = writeIntents.filter(record => record.path.endsWith('/reveal'))
+    const retained = variables.filter(record => record.object.collectionId === writeEnv).map(record => record.object.id)
+    assert.deepEqual(revealedWrites.map(record => [record.path, record.body.purpose]), [
+      ['/api/v1/variables/' + write.temporaryId + '/reveal', 'edit'],
+      ...[write.temporaryId, ...write.importedIds, ...retained].map(id => ['/api/v1/variables/' + id + '/reveal', 'reveal']),
+    ])
+    const removed = usageRecords.slice(writeVerified).filter(record => record.event === 'COMMITTED')
     assert.equal(removed.length, 46)
     for (const [original, deleted] of [
       [variables, removed.filter(record => record.path.endsWith('/bulk-delete'))],
@@ -567,11 +613,19 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       ['usage_compare', 2], ['usage_filter_comparison', 2]]) {
       assert.equal(usageActions.filter(event => event.fixturePhase === 'bulk_path' && event.action === name).length, count)
     }
+    for (const [name, count] of [['usage_search_project', 2], ['usage_write_create', 1], ['usage_write_metadata', 1],
+      ['usage_write_value', 1], ['usage_write_verify', 1], ['usage_write_delete', 1], ['usage_import_preview_cancel', 1],
+      ['usage_import_preview_file', 1], ['usage_import_apply', 1], ['usage_import_verify', 2],
+      ['usage_import_delete', 2], ['usage_baseline_verify', 10]]) {
+      assert.equal(usageActions.filter(event => event.fixturePhase === 'write_path' && event.action === name).length, count)
+    }
     assert.equal(usageActions.filter(event => event.fixturePhase === 'cleanup' && event.action === 'usage_delete_variable').length, 40)
     assert.deepEqual(usageActions.filter(event => event.fixturePhase === undefined).map(event => event.action),
       ['login', 'session_reload', 'logout', 'signed_out_reload'])
     assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-1-'))
     assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-2-'))
+    assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-write-'))
+    assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes('synthetic-中文'))
     assert.ok(!JSON.stringify({ usageRecords, usageEvents }).includes(env.ENVSHELF_PASSWORD))
     assert.deepEqual(await fixtureApi('folders'), baseline)
     assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
