@@ -502,7 +502,23 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
       .filter(record => record.event === 'COMMITTED' && record.path.endsWith('/reveal'))
     assert.deepEqual(verified.map(record => record.object.id).sort((a, b) => a - b),
       variables.map(record => record.object.id).sort((a, b) => a - b))
-    const removed = usageRecords.slice(fixtureRevisited).filter(record => record.event === 'COMMITTED')
+    const commonVerified = usageRecords.findIndex(record => record.event === 'USAGE_COMMON_PATH_VERIFIED')
+    assert.ok(commonVerified > fixtureRevisited)
+    assert.deepEqual([usageRecords[commonVerified].browsed, usageRecords[commonVerified].searched,
+      usageRecords[commonVerified].copiedKeys, usageRecords[commonVerified].copiedValues], [4, 4, 4, 4])
+    const commonCommits = usageRecords.slice(fixtureRevisited, commonVerified).filter(record => record.event === 'COMMITTED')
+    assert.equal(commonCommits.length, 4)
+    assert.ok(commonCommits.every(record => record.method === 'POST' && record.path === '/api/v1/variables/' + record.object.id + '/reveal'))
+    const expectedCopied = environments.map(record => variables.find(variable =>
+      variable.object.collectionId === record.object.id && variable.object.key === 'PERF_USAGE_0000').object.id)
+    assert.deepEqual(commonCommits.map(record => record.object.id).sort((a, b) => a - b),
+      expectedCopied.sort((a, b) => a - b))
+    const commonIntents = usageRecords.slice(fixtureRevisited, commonVerified).filter(record => record.event === 'INTENT')
+    assert.equal(commonIntents.length, 4)
+    assert.ok(commonIntents.every(record => record.method === 'POST' &&
+      JSON.stringify(record.body) === JSON.stringify({ purpose: 'copy' })))
+    assert.deepEqual(commonIntents.map(record => record.path).sort(), commonCommits.map(record => record.path).sort())
+    const removed = usageRecords.slice(commonVerified).filter(record => record.event === 'COMMITTED')
     assert.equal(removed.length, 46)
     for (const [original, deleted] of [
       [variables, removed.filter(record => record.path.endsWith('/bulk-delete'))],
@@ -517,6 +533,9 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.ok(usageActions.every(event => event.status === 'PASS'))
     assert.equal(usageActions.filter(event => event.fixturePhase === 'prepare' && event.action === 'usage_create_variable').length, 40)
     assert.equal(usageActions.filter(event => event.fixturePhase === 'revisit' && event.action === 'usage_verify_value').length, 40)
+    for (const name of ['usage_browse', 'usage_search', 'usage_copy_key', 'usage_copy_value']) {
+      assert.equal(usageActions.filter(event => event.fixturePhase === 'common_path' && event.action === name).length, 4)
+    }
     assert.equal(usageActions.filter(event => event.fixturePhase === 'cleanup' && event.action === 'usage_delete_variable').length, 40)
     assert.deepEqual(usageActions.filter(event => event.fixturePhase === undefined).map(event => event.action),
       ['login', 'session_reload', 'logout', 'signed_out_reload'])
