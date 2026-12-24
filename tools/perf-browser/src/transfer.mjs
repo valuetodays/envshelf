@@ -21,7 +21,7 @@ export function expectedAdditiveImport(baseline) {
   return { summary, items }
 }
 
-export function browserImportActions(page, config, parent, env, { ownership, selected, mutate, check, journal, baseline = [] }) {
+export function browserImportActions(page, config, parent, env, { ownership, selected, mutate, check, journal, baseline = [], verifyAll }) {
   const root = page.locator('.workspace')
   const dialog = root.locator('dialog[open]')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
@@ -42,9 +42,7 @@ export function browserImportActions(page, config, parent, env, { ownership, sel
       ownership.emptyEnvironment(env, parent)
       await root.getByText('No variables yet.', { exact: true }).waitFor(visible)
     } else {
-      for (const item of baseline) {
-        await ownedRow(item)
-      }
+      await verifyItems(baseline)
       check(await root.locator('tbody tr').count() === baseline.length, 'IMPORT_BASELINE_MISMATCH')
     }
     for (const key of keys) {
@@ -144,11 +142,19 @@ export function browserImportActions(page, config, parent, env, { ownership, sel
     await dialog.waitFor({ ...opts, state: 'hidden' })
     await root.getByText('Changes saved.', { exact: true }).waitFor(visible)
     await selected(parent, env)
-    for (const item of [...baseline, ...items]) {
-      await ownedRow(item)
-    }
+    await verifyItems([...baseline, ...items])
     check(await root.locator('tbody tr').count() === summary.afterCount, 'IMPORT_APPLY_MISMATCH')
     return items
+  }
+
+  async function verifyItems(entries) {
+    if (verifyAll) {
+      await verifyAll(entries)
+    } else {
+      for (const item of entries) {
+        await ownedRow(item)
+      }
+    }
   }
 
   async function ownedRow(item) {
