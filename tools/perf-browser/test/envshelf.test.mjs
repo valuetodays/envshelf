@@ -11,8 +11,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
+import { compileUsagePlan, USAGE_WEIGHTS } from '../src/usage-plan.mjs'
+import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 
 const docker = promisify(execFile)
 
@@ -671,6 +673,118 @@ test('standalone driver against a disposable real EnvShelf HTTP target', { timeo
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const usageUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
     assert.ok(usageUnchanged.id === existingVariable.id && usageUnchanged.value === 'synthetic')
+    {
+      // Run the full compiled 100-task schedule in a separate session/journal.
+      // The preceding fixed adapter regression remains unchanged.
+      const scheduleJournal = join(dir, 'usage-schedule.jsonl')
+      const scheduleEvents = []
+      const scheduled = await probeUsageSchedule(sessionConfig, { workspaceJournal: scheduleJournal,
+        emit: event => scheduleEvents.push(event) })
+      if (scheduled.status !== 'PASS') {
+        console.log(JSON.stringify(scheduleEvents.filter(event => event.event !== 'NETWORK')))
+      }
+      assert.deepEqual([scheduled.status, scheduled.code], ['PASS', 'OK'])
+      const reports = scheduleEvents.filter(event => event.event === 'USAGE_SCHEDULE')
+      assert.equal(reports.length, 1)
+      const report = reports[0]
+      assert.equal(report.runId, scheduled.runId)
+      assert.deepEqual(scheduleEvents.at(-1), scheduled)
+      assert.deepEqual([report.status, report.reason, report.recoveryRequired, report.plannedActions, report.peakInFlight],
+        ['PASS', 'PLAN_COMPLETE', false, 100, 1])
+      assert.deepEqual(report.preparation, [{ worker: 1, status: 'PASS' }])
+      assert.deepEqual(report.cleaning, [{ worker: 1, status: 'PASS' }])
+      const expected = compileUsagePlan({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
+        seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+      const tasks = expected.workers[0].actions.map(task => ({ worker: 1, ...task }))
+      assert.deepEqual(report.actions.map(({ worker, index, block, family, variant }) => ({ worker, index, block, family, variant })), tasks)
+      assert.ok(report.actions.every(action => action.status === 'PASS' && action.elapsedMs >= 0))
+      assert.deepEqual([report.summary.total, report.summary.passed, report.summary.failed], [100, 100, 0])
+      for (const [family, count] of Object.entries(USAGE_WEIGHTS)) {
+        assert.deepEqual([report.families[family].total, report.families[family].passed, report.families[family].failed], [count, count, 0])
+      }
+      assert.deepEqual(report.phases.map(phase => phase.name), ['prepare', 'warmup', 'measure', 'cooldown', 'cleanup'])
+      const [prep, warm, measure, cool, clean] = report.phases
+      assert.ok(warm.elapsedMs >= 999 && cool.elapsedMs >= 999)
+      for (const [index, phase] of report.phases.entries()) {
+        assert.ok(phase.startedAt <= phase.endedAt && phase.elapsedMs >= 0)
+        if (index > 0) {
+          assert.ok(report.phases[index - 1].endedAt <= phase.startedAt)
+        }
+      }
+      for (const [index, task] of report.actions.entries()) {
+        assert.ok(measure.startedAt <= task.startedAt && task.startedAt <= task.endedAt && task.endedAt <= measure.endedAt)
+        if (index > 0) {
+          assert.ok(report.actions[index - 1].endedAt <= task.startedAt)
+        }
+      }
+      const subactions = scheduleEvents.filter(event => event.event === 'ACTION')
+      assert.ok(subactions.every(event => event.status === 'PASS'))
+      assert.deepEqual(subactions.filter(event => event.fixturePhase === undefined).map(event => event.action),
+        ['login', 'session_reload', 'logout', 'signed_out_reload'])
+      assert.ok(subactions.filter(event => ['login', 'session_reload'].includes(event.action)).every(event => event.endedAt <= prep.startedAt))
+      assert.ok(subactions.filter(event => ['logout', 'signed_out_reload'].includes(event.action)).every(event => event.startedAt >= clean.endedAt))
+      const measured = subactions.filter(event => event.fixturePhase === 'measure')
+      assert.deepEqual([...new Set(measured.map(event => event.logicalIndex))], tasks.map(task => task.index))
+      for (const event of measured) {
+        const task = report.actions[event.logicalIndex - 1]
+        assert.equal(event.family, task.family)
+        assert.equal(event.variant, task.variant)
+        assert.ok(task.startedAt <= event.startedAt && event.endedAt <= task.endedAt)
+      }
+      const records = (await readFile(scheduleJournal, 'utf8')).trim().split('\n').map(JSON.parse)
+      assert.ok(records.every(record => record.runId === scheduled.runId))
+      const taskStarts = records.map((record, index) => record.event === 'USAGE_TASK_BEGIN' ? index : -1).filter(index => index >= 0)
+      const taskEnds = records.map((record, index) => record.event === 'USAGE_TASK_VERIFIED' ? index : -1).filter(index => index >= 0)
+      assert.equal(taskStarts.length, 100)
+      assert.equal(taskEnds.length, 100)
+      const readyIndex = records.findIndex(record => record.event === 'USAGE_FIXTURE_READY')
+      const original = records.slice(0, readyIndex).filter(record => record.event === 'COMMITTED')
+      const originalVars = original.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path))
+      assert.equal(original.length, 46)
+      assert.equal(originalVars.length, 40)
+      for (const [i, task] of tasks.entries()) {
+        const route = usageTaskRoute(task, { worker: 1, clipboard: 'serial' })
+        assert.ok(taskStarts[i] < taskEnds[i] && (i === 99 || taskEnds[i] < taskStarts[i + 1]))
+        const { worker, index, block, family, variant } = records[taskStarts[i]]
+        assert.deepEqual({ worker, index, block, family, variant }, task)
+        assert.equal(records[taskEnds[i]].route, route)
+        const segment = records.slice(taskStarts[i] + 1, taskEnds[i])
+        const intents = segment.filter(record => record.event === 'INTENT')
+        const commits = segment.filter(record => record.event === 'COMMITTED')
+        assert.deepEqual(intents.map(record => [record.method, record.path]), commits.map(record => [record.method, record.path]))
+        assert.equal(commits.length, { browse: 0, search: 0, revealHide: 1, copyKey: 0, copyValue: 1,
+          download: 0, copyAll: 0, compare: 1, write: 6, importAdditive: 17 }[route])
+        if (route === 'write' || route === 'importAdditive') {
+          const createdIds = route === 'write'
+            ? commits.filter(record => /^\/api\/v1\/collections\/\d+\/variables$/.test(record.path)).map(record => record.object.id)
+            : segment.filter(record => record.event === 'IMPORTED_VARIABLES').flatMap(record => record.objects.map(item => item.id))
+          assert.equal(createdIds.length, route === 'write' ? 1 : 2)
+          assert.ok(createdIds.every(id => !originalVars.some(record => record.object.id === id)))
+          assert.deepEqual(commits.filter(record => record.path.endsWith('/bulk-delete')).map(record => record.object.id), createdIds)
+        }
+      }
+      const cleanup = records.slice(taskEnds.at(-1) + 1).filter(record => record.event === 'COMMITTED')
+      assert.equal(cleanup.length, 46)
+      for (const [created, deleted] of [
+        [originalVars, cleanup.filter(record => record.path.endsWith('/bulk-delete'))],
+        [original.filter(record => /^\/api\/v1\/folders\/\d+\/collections$/.test(record.path)), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/collections/'))],
+        [original.filter(record => record.path === '/api/v1/folders'), cleanup.filter(record => record.method === 'DELETE' && record.path.startsWith('/api/v1/folders/'))],
+      ]) {
+        assert.deepEqual(created.map(record => record.object.id).sort((a, b) => a - b), deleted.map(record => record.object.id).sort((a, b) => a - b))
+      }
+      assert.deepEqual([records.at(-1).event, records.at(-1).remaining], ['COMPLETE', 0])
+      assert.deepEqual([records.at(-2).event, records.at(-2).status, records.at(-2).completedActions], ['USAGE_SCHEDULE_RESULT', 'PASS', 100])
+      for (const secret of ['synthetic-1-', 'synthetic-2-', 'synthetic-write-', 'synthetic-中文', env.ENVSHELF_PASSWORD]) {
+        assert.ok(!JSON.stringify({ records, scheduleEvents }).includes(secret))
+      }
+      assert.deepEqual(await fixtureApi('folders'), baseline)
+      assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+      assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+      assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+      assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
+      const scheduledUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+      assert.ok(scheduledUnchanged.id === existingVariable.id && scheduledUnchanged.value === 'synthetic')
+    }
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
