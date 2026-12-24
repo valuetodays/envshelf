@@ -15,7 +15,59 @@ export function expectedComparison(left, right) {
   })
 }
 
-export function comparisonActions(page, config, parent, left, right, records, { ownership, selected, mutate, check, safe }) {
+// Read-only, atomic assertion of the rendered comparison table. Values
+// never leave this predicate, including in the failure case.
+export function hasExpectedComparisonRows({ rows: expectedRows, names }) {
+  const rows = [...document.querySelectorAll('.workspace .comparison tbody tr')]
+  const expected = new Map(expectedRows.map(row => [row.key, row]))
+  if (rows.length !== expectedRows.length || expected.size !== expectedRows.length) {
+    return false
+  }
+  function visible(node) {
+    if (!node || node.closest('[aria-hidden="true"]') || getComputedStyle(node).visibility !== 'visible') {
+      return false
+    }
+    const rect = node.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  }
+  for (const row of rows) {
+    const cells = row.querySelectorAll('td')
+    if (!visible(row) || cells.length !== 4) {
+      return false
+    }
+    const keys = cells[0].querySelectorAll('code')
+    const key = keys.length === 1 ? keys[0].textContent.trim() : null
+    const spec = expected.get(key)
+    if (!spec || !visible(keys[0]) || cells[3].textContent.trim() !==
+        (spec.missing ? 'Missing' : spec.different ? 'Value differs' : 'Same')) {
+      return false
+    }
+    for (const [i, id] of spec.ids.entries()) {
+      const cell = cells[i + 1]
+      const buttons = [...cell.querySelectorAll('button,[role="button"]')]
+      if (id) {
+        const masks = cell.querySelectorAll('code')
+        const label = 'Reveal ' + key + ' in ' + names[i]
+        const reveal = buttons.filter(button => button.getAttribute('aria-label') === label)
+        if (masks.length !== 1 || !visible(masks[0]) || masks[0].textContent.trim() !== '••••••••' ||
+            reveal.length !== 1 || !visible(reveal[0]) || reveal[0].hasAttribute('aria-labelledby') ||
+            ![null, 'button'].includes(reveal[0].getAttribute('role'))) {
+          return false
+        }
+      } else {
+        const missing = cell.querySelectorAll('.missing-value')
+        if (missing.length !== 1 || !visible(missing[0]) || missing[0].textContent.trim() !== 'Missing' ||
+            cell.textContent.trim() !== 'Missing' || buttons.length !== 0) {
+          return false
+        }
+      }
+    }
+    expected.delete(key)
+  }
+  return expected.size === 0
+}
+
+export function comparisonActions(page, config, parent, left, right, records, { ownership, selected, mutate, check, safe, batchRows = false }) {
   const root = page.locator('.workspace')
   const compare = root.locator('.comparison')
   const button = (name, scope = root) => scope.getByRole('button', { name, exact: true })
@@ -44,6 +96,12 @@ export function comparisonActions(page, config, parent, left, right, records, { 
   async function assertRows(rows) {
     await context()
     check(isDeepStrictEqual(await compare.locator('thead th').allTextContents(), ['Key', left.name, right.name, 'Difference']))
+    if (batchRows) {
+      const handle = await page.waitForFunction(hasExpectedComparisonRows, { rows, names: sides.map(side => side.name) }, opts)
+      await handle.dispose()
+      await context()
+      return
+    }
     check(await compare.locator('tbody tr').count() === rows.length)
     for (const expected of rows) {
       const r = comparisonRow(expected.key)
