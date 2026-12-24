@@ -9,11 +9,11 @@ import { compileUsagePlan, USAGE_WEIGHTS } from './usage-plan.mjs'
 // Cancellation/deadline stops admission, never interrupts admitted work.
 export async function scheduleUsage(input, { prepare, execute, cleanup }, {
   measureLimitMs, signal, now = () => performance.now(), sleep = delay,
-  utc = () => new Date().toISOString(),
+  utc = () => new Date().toISOString(), onMeasureStart = () => {}, onMeasureEnd = () => {},
 } = {}) {
   const plan = compileUsagePlan(input)
   if (!Number.isInteger(measureLimitMs) || measureLimitMs < 1000 || measureLimitMs > 900000 ||
-      [prepare, execute, cleanup, now, sleep, utc].some(value => typeof value !== 'function')) {
+      [prepare, execute, cleanup, now, sleep, utc, onMeasureStart, onMeasureEnd].some(value => typeof value !== 'function')) {
     throw new ProbeError('INVALID_USAGE_SCHEDULE')
   }
   const phases = []
@@ -36,8 +36,23 @@ export async function scheduleUsage(input, { prepare, execute, cleanup }, {
     const startedAt = utc()
     const began = now()
     try {
+      if (name === 'measure') {
+        try {
+          await onMeasureStart()
+        } catch {
+          reason = reason ?? 'MEASUREMENT_FAILED'
+          return
+        }
+      }
       await work()
     } finally {
+      if (name === 'measure') {
+        try {
+          await onMeasureEnd()
+        } catch {
+          reason = reason ?? 'MEASUREMENT_FAILED'
+        }
+      }
       phases.push({ name, startedAt, endedAt: utc(), elapsedMs: Math.round(now() - began) })
     }
   }
