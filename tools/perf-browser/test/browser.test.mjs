@@ -4,6 +4,9 @@ import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { parseConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
+import { chromium } from 'playwright-core'
+import { hasExpectedMaskedRows } from '../src/usage-common.mjs'
+import { hasExpectedComparisonRows } from '../src/comparison.mjs'
 
 const login = '<h2>EnvShelf</h2><form><h1>Sign in</h1><label>Username<input></label><label>Password<input type="password"></label><button>Sign in</button></form>'
 async function fixture(handler, task) {
@@ -229,4 +232,72 @@ test('real Chrome: a project error stops login before reload', { timeout: 90000 
     assert.equal(result.code, 'PROJECTS_LOAD_FAILED')
     assert.deepEqual(calls, ['me', 'login', 'projects'])
   }, { projectStatus: 503 })
+})
+
+
+test('real Chrome: batched row assertions reject wrong identities, masks and comparison states', { timeout: 90000 }, async () => {
+  const browser = await chromium.launch({ channel: 'chrome', timeout: 15000 })
+  try {
+    const page = await browser.newPage()
+    const items = Array.from({ length: 100 }, (_, index) => ({ key: 'PERF_' + index, id: index + 1 }))
+    const variableTable = '<div class="workspace"><table><tbody>' +
+      [...items].reverse().map(({ key, id }) => '<tr><td><input type="checkbox" aria-label="' + key +
+        '" value="' + id + '"></td><td><code>' + key + '</code></td><td><code>••••••••</code></td></tr>').join('') +
+      '</tbody></table></div>'
+    await page.setContent(variableTable)
+    assert.equal(await page.evaluate(hasExpectedMaskedRows, items), true)
+    for (const [selector, change] of [
+      ['tbody tr', 'duplicate'], ['tbody tr', 'remove'], ['tbody tr', 'hide'],
+      ['input[type=checkbox]', 'wrong-id'], ['input[type=checkbox]', 'wrong-key'],
+      ['input[type=checkbox]', 'label-override'], ['td:nth-child(3) code', 'unmask'],
+      ['td:nth-child(3) code', 'hide'],
+    ]) {
+      await page.setContent(variableTable)
+      await page.locator(selector).first().evaluate((node, change) => {
+        switch (change) {
+          case 'duplicate': node.parentElement.appendChild(node.cloneNode(true)); break
+          case 'remove': node.remove(); break
+          case 'hide': node.style.display = 'none'; break
+          case 'wrong-id': node.value = '9999'; break
+          case 'wrong-key': node.setAttribute('aria-label', 'FOREIGN'); break
+          case 'label-override': node.setAttribute('aria-labelledby', 'other'); break
+          case 'unmask': node.textContent = 'synthetic-unmasked'; break
+        }
+      }, change)
+      assert.equal(await page.evaluate(hasExpectedMaskedRows, items), false, change)
+    }
+    const rows = [
+      { key: 'A', ids: [1, 2], missing: false, different: false },
+      { key: 'B', ids: [3, 4], missing: false, different: true },
+      { key: 'C', ids: [5, 0], missing: true, different: false },
+    ]
+    const names = ['dev', 'test']
+    const comparisonTable = '<div class="workspace"><section class="comparison"><table><tbody>' +
+      rows.map(row => '<tr><td><code>' + row.key + '</code></td>' + row.ids.map((id, index) => id ?
+        '<td><code>••••••••</code><button aria-label="Reveal ' + row.key + ' in ' + names[index] + '">Reveal</button></td>' :
+        '<td><span class="missing-value">Missing</span></td>').join('') +
+        '<td>' + (row.missing ? 'Missing' : row.different ? 'Value differs' : 'Same') + '</td></tr>').join('') +
+      '</tbody></table></section></div>'
+    await page.setContent(comparisonTable)
+    assert.equal(await page.evaluate(hasExpectedComparisonRows, { rows, names }), true)
+    for (const [selector, change] of [['tbody tr', 'hide'], ['tbody tr', 'duplicate'], ['td:nth-child(4)', 'wrong-status'],
+      ['td:nth-child(2) code', 'unmask'], ['button', 'wrong-reveal'], ['.missing-value', 'wrong-missing'],
+      ['.missing-value', 'extra-button']]) {
+      await page.setContent(comparisonTable)
+      await page.locator(selector).first().evaluate((node, change) => {
+        switch (change) {
+          case 'hide': node.style.visibility = 'hidden'; break
+          case 'duplicate': node.parentElement.appendChild(node.cloneNode(true)); break
+          case 'wrong-status': node.textContent = 'Value differs'; break
+          case 'unmask': node.textContent = 'synthetic-unmasked'; break
+          case 'wrong-reveal': node.setAttribute('aria-label', 'Reveal foreign'); break
+          case 'wrong-missing': node.textContent = 'Same'; break
+          case 'extra-button': node.parentElement.appendChild(document.createElement('button')); break
+        }
+      }, change)
+      assert.equal(await page.evaluate(hasExpectedComparisonRows, { rows, names }), false, change)
+    }
+  } finally {
+    await browser.close()
+  }
 })
