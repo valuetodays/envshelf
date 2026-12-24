@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "workers": 5,
+  "variablesPerEnvironment": 100,
+  "blocksPerWorker": 1,
+  "seed": 42,
+  "paceMs": 250,
+  "warmupMs": 30000,
+  "cooldownMs": 60000
+}
