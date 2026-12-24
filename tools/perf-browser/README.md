@@ -663,3 +663,15 @@ live resource threshold. Incomplete evidence or observed process restart
 prevents a stability COMPLETE result. Exit codes retain prior semantics
 (1 workload failure; 2 workload passed but required evidence incomplete).
 Never run multiple plans concurrently or automatically retry a failed run.
+
+
+## Usage-frequency plan preview (PERF-03.08.01A)
+
+Offline only; no target, secrets, browser, network, deployment or measurement. From this directory:
+
+```sh
+npm run usage-plan -- usage-serial.example.json
+npm run usage-plan -- usage-parallel.example.json
+```
+
+The JSON describes deterministic 100-task blocks, logical pre-seeded fixture shape/hash, and planned phases prepare/warmup/measure/cooldown/cleanup. Only measure is marked measured; this is not actual phase evidence. Parallel replaces clipboard tasks with reveal/hide or download in the same action families. Closed bounded schema supports 1/5 workers, 1–3 blocks each, 10/100 variables per environment or serial-only 500; separate 1000-variable limit tests remain planned. No real IDs or plaintext fixture values in output. Do not pass these files to the existing workload CLI. Browser fixture, exact-ID ownership, measured adapters and reports are subsequent increments; existing stability plans are unchanged. See [usage plan](../../docs/testing/phase-07-perf-03-08-usage-frequency-plan.md).
