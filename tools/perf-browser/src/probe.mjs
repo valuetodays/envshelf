@@ -36,6 +36,11 @@ export async function probeUsageSchedule(config, inputs) {
   return usageProbe(config, inputs, 'schedule')
 }
 
+// Fixed larger serial schedule; still only a disposable loopback fixture.
+export async function probeLargeUsageSchedule(config, inputs) {
+  return usageProbe(config, inputs, 'large-schedule')
+}
+
 async function usageProbe(config, inputs, mode) {
   if (!config || typeof config !== 'object' || !inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
       typeof inputs.workspaceJournal !== 'string' || !inputs.workspaceJournal.trim() ||
@@ -67,7 +72,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
@@ -90,7 +95,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
       state.context = await state.browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
       if (workspaceJournal !== undefined) {
         finishNetwork = observeNetwork(state.context, config.origin)
-        if (usageFixtureMode === 'schedule') {
+        if (['schedule', 'large-schedule'].includes(usageFixtureMode)) {
           measurement = observeUsageNetwork(state.context, config.origin)
         }
       }
