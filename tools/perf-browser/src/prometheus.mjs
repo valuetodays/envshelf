@@ -1,4 +1,5 @@
 import { ProbeError } from './config.mjs'
+import { buildUsageCohortReport } from './usage-cohort-report.mjs'
 
 const PREFIX = 'ENVSHELF_PERF_PROMETHEUS_'
 const MAX_BODY = 512 * 1024
@@ -309,7 +310,15 @@ function observedChange(metric, uptime, counter) {
 // Internal read-only collector. No automatic call from a browser session or
 // new remote execution entry. Caller explicitly supplies monitoring config.
 export async function collectUsagePrometheus(config, evidence, { signal, fetcher = fetch } = {}) {
-  const window = usageWindow(evidence)
+  return collectUsageWindow(config, usageWindow(evidence), { signal, fetcher })
+}
+
+export async function collectUsageCohortPrometheus(config, result, events, size, options = {}) {
+  const report = buildUsageCohortReport(result, events, size)
+  return collectUsageWindow(config, report.window, options)
+}
+
+async function collectUsageWindow(config, window, { signal, fetcher = fetch } = {}) {
   const base = { schemaVersion: 1, kind: 'usage-prometheus', window }
   const validConfig = config && Number.isInteger(config.step) && config.step >= 15 && config.step <= 120 &&
     Number.isInteger(config.maxAge) && config.maxAge >= config.step && config.maxAge <= 300
