@@ -8,6 +8,7 @@ import { browserImportActions } from './transfer.mjs'
 import { usageTaskRoute } from './usage-dispatch.mjs'
 import { usageBrowserDispatch } from './usage-browser-dispatch.mjs'
 import { scheduleUsage } from './usage-schedule.mjs'
+import { summarizeUsageNetwork } from './usage-network.mjs'
 
 // Fixed disposable serial integration case, not a deployable workload.
 const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
@@ -19,8 +20,9 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase, record, measurement, fixtureCohort } = controls
-  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture'].includes(mode))
-  const scheduled = ['schedule', 'large-schedule'].includes(mode)
+  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture', 'cohort-schedule'].includes(mode))
+  const measuredCohort = mode === 'cohort-schedule'
+  const scheduled = ['schedule', 'large-schedule', 'cohort-schedule'].includes(mode)
   const size = ['large-fixture', 'large-schedule'].includes(mode) ? 100 : 10
   const layout = usageFixture(size)
   const fixtureVariables = layout.reduce((sum, project) => sum +
@@ -213,10 +215,10 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
       ownership.variables.size === fixtureVariables && ownership.tokens.size === 0)
   }
 
-  function browserFor(plan) {
+  function browserFor(plan, worker = 1) {
     return usageBrowserDispatch(page, config, projects, { common, writer, action, selected, masked, verifyRows,
       verifyValue, exerciseWrite, exerciseImport, switchProject, switchEnvironment, ownership, mutate, check, safe, permit,
-    }, { worker: 1, clipboard: plan.clipboard })
+    }, { worker, clipboard: plan.clipboard })
   }
 
   async function cleanupFixture() {
@@ -261,7 +263,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
   }
 
-  if (scheduled) {
+  if (scheduled && !measuredCohort) {
     let browser
     const input = { ...serialPlan, variablesPerEnvironment: size }
     const plan = compileUsagePlan(input)
@@ -303,16 +305,17 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   }
 
   await prepareFixture()
-  if (mode === 'cohort-fixture') {
+  if (mode === 'cohort-fixture' || measuredCohort) {
     check(fixtureCohort && typeof fixtureCohort.join === 'function')
     assertBaselineOwnership()
-    const snapshot = {
+    const snapshot = () => ({
       projects: [...ownership.projects.values()].map(({ id }) => ({ id })),
       environments: [...ownership.environments.values()].map(({ id, folderId }) => ({ id, folderId })),
       variables: [...ownership.variables.values()].map(({ id, collectionId }) => ({ id, collectionId })),
-    }
-    await journal.write({ event: 'USAGE_COHORT_READY', ...snapshot })
-    await fixtureCohort.join(snapshot, async () => {
+    })
+    await journal.write({ event: 'USAGE_COHORT_READY', ...snapshot() })
+    let browser
+    const verify = async () => {
       phase('cohort_verify')
       for (const { parent, environments } of projects) {
         await switchProject(parent, environments[0].env)
@@ -321,14 +324,58 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
           await action('usage_verify_rows', () => verifyRows(parent, env, entries))
         }
       }
+      if (measuredCohort) {
+        const { parent, environments } = projects[0]
+        await switchProject(parent, environments[0].env)
+        await selected(parent, environments[0].env)
+        browser = browserFor({ clipboard: 'disabled' }, fixtureCohort.worker)
+      }
+      safe()
       assertBaselineOwnership()
       await journal.write({ event: 'USAGE_COHORT_VERIFIED', variables: fixtureVariables })
       record({ event: 'USAGE_COHORT_VERIFIED', variables: fixtureVariables })
-    }, async () => {
+      return snapshot()
+    }
+    const cleanup = async () => {
+      if (measuredCohort) {
+        phase('cleanup')
+        await browser.restoreFirst()
+      }
       await cleanupFixture()
       check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
         ownership.variables.size === 0 && ownership.tokens.size === 0)
-    })
+      return { status: 'PASS' }
+    }
+    if (measuredCohort) {
+      await fixtureCohort.join(snapshot(), {
+        verify, cleanup,
+        start: () => {
+          safe()
+          measurement.start()
+        },
+        finish: () => {
+          const evidence = summarizeUsageNetwork(measurement.finish())
+          check(evidence.status === 'COMPLETE' && evidence.byTrafficClass.unattributed.total === 0 &&
+            evidence.records.every(row => row.worker === fixtureCohort.worker && row.logicalIndex <= 100 && row.group !== 'auth'),
+          'USAGE_NETWORK_INCOMPLETE')
+          check(evidence.summary.failed === 0, 'USAGE_NETWORK_FAILURE')
+          safe()
+        },
+        execute: task => measurement.withTask(task, async () => {
+          check(task.worker === fixtureCohort.worker)
+          phase('measure', task)
+          await journal.write({ event: 'USAGE_TASK_BEGIN', ...task })
+          const result = await browser.execute(task)
+          safe()
+          assertBaselineOwnership()
+          check(result.status === 'PASS')
+          await journal.write({ event: 'USAGE_TASK_VERIFIED', ...task, route: result.route })
+          return { ...result, snapshot: snapshot() }
+        }),
+      })
+    } else {
+      await fixtureCohort.join(snapshot(), verify, cleanup)
+    }
     return
   }
   if (mode === 'large-fixture') {
