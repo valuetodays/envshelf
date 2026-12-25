@@ -108,3 +108,75 @@ export function buildUsageCohortReport(result, events, size) {
     logicalActions: actionStats(schedule.actions), families: familyStats(schedule.actions),
     http: networkStats(pooled, from, until, USAGE_NETWORK_LIMIT * 5), workers }
 }
+
+// Diagnostic-only evidence for failed fixed-profile CI runs. Never emit raw
+// events, arbitrary strings, resource identities, URLs or request records.
+// This is deliberately not a performance report or an acceptance result.
+export function buildUsageCohortFailureDiagnostic(result, events, size) {
+  const invalid = { schemaVersion: 1, kind: 'usage-cohort-failure-diagnostic', status: 'FAIL', evidence: 'UNAVAILABLE' }
+  if (![10, 100].includes(size) || result?.status !== 'FAIL' || !Array.isArray(events) || events.length > 50000) {
+    return invalid
+  }
+  const schedule = result.schedule
+  const reasons = ['CANCELLED', 'MEASUREMENT_FAILED', 'SCHEDULER_FAILED', 'PREPARE_FAILED', 'ACTION_FAILED',
+    'CLEANUP_FAILED', 'PLAN_COMPLETE', 'MEASURE_LIMIT', 'INCOMPLETE_PLAN']
+  const count = value => duration(value) ? value : null
+  const reason = reasons.includes(schedule?.reason) ? schedule.reason : 'UNKNOWN'
+  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+  const actions = schedule?.actions
+  const validRows = Array.isArray(actions) && actions.length <= 500 && actions.every(row =>
+    row && Number.isInteger(row.worker) && row.worker >= 1 && row.worker <= 5)
+  const knownState = result.workers
+  const workers = plan.workers.map(({ worker, actions: expected }) => {
+    const state = Array.isArray(knownState) ? knownState.filter(row => row?.worker === worker) : []
+    const own = validRows ? actions.filter(row => row.worker === worker) : []
+    const valid = validRows && own.length <= expected.length && own.every((row, index) =>
+      JSON.stringify(taskFields(row)) === JSON.stringify(taskFields({ worker, ...expected[index] })) &&
+      ['PASS', 'FAIL'].includes(row.status) && duration(row.elapsedMs))
+    const summaries = events.filter(row => row?.event === 'USAGE_NETWORK' && row.worker === worker)
+    const network = summaries.length === 1 ? summaries[0] : null
+    const stats = network?.summary
+    const traffic = Object.fromEntries(USAGE_TRAFFIC_CLASSES.map(kind => [kind,
+      count(network?.byTrafficClass?.[kind]?.total)]))
+    const http = network && ['COMPLETE', 'PARTIAL', 'UNAVAILABLE'].includes(network.status) &&
+      [stats?.total, stats?.passed, stats?.failed, network.dropped, network.unfinished, network.overlap,
+        ...Object.values(traffic)].every(duration) &&
+      stats.passed + stats.failed === stats.total &&
+      Object.values(traffic).reduce((sum, value) => sum + value, 0) === stats.total
+      ? { status: network.status, total: stats.total, passed: stats.passed, failed: stats.failed,
+        dropped: network.dropped, unfinished: network.unfinished, overlap: network.overlap,
+        latencyMs: Object.fromEntries(['p50', 'p95', 'p99', 'max'].map(key => [key, count(stats.latencyMs?.[key])])), traffic }
+      : { status: 'UNAVAILABLE' }
+    const last = valid ? own.at(-1) : null
+    return {
+      worker, planned: expected.length,
+      settled: valid ? own.length : null,
+      passed: valid ? own.filter(row => row.status === 'PASS').length : null,
+      failed: valid ? own.filter(row => row.status === 'FAIL').length : null,
+      notAdmitted: valid ? expected.length - own.length : null,
+      last: last ? { index: last.index, family: last.family, variant: last.variant, status: last.status } : null,
+      families: valid ? familyStats(own) : null,
+      observedState: state.length === 1 ? {
+        ready: state[0].ready === true, verified: state[0].verified === true, cleaned: state[0].cleaned === true,
+        status: ['PASS', 'FAIL', 'NOT_STARTED'].includes(state[0].status) ? state[0].status : 'UNKNOWN',
+      } : null,
+      http,
+    }
+  })
+  const phases = Array.isArray(schedule?.phases) && schedule.phases.length <= USAGE_PHASES.length &&
+    schedule.phases.every((row, index) => row && row.name === USAGE_PHASES[index] && duration(row.elapsedMs))
+    ? schedule.phases.map(({ name, elapsedMs }) => ({ name, elapsedMs })) : null
+  const validTasks = workers.every(row => row.settled !== null)
+  return {
+    schemaVersion: 1, kind: 'usage-cohort-failure-diagnostic', status: 'FAIL',
+    evidence: validTasks ? 'OBSERVED_INCOMPLETE_OR_FAILED_RUN' : 'PARTIAL',
+    reason, variablesPerEnvironment: size, measureLimitMs: count(schedule?.measureLimitMs),
+    recoveryRequired: typeof schedule?.recoveryRequired === 'boolean' ? schedule.recoveryRequired : null,
+    planned: plan.totalPlannedActions,
+    settled: validTasks ? workers.reduce((sum, row) => sum + row.settled, 0) : null,
+    passed: validTasks ? workers.reduce((sum, row) => sum + row.passed, 0) : null,
+    failed: validTasks ? workers.reduce((sum, row) => sum + row.failed, 0) : null,
+    phases, workers,
+  }
+}
