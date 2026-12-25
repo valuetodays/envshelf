@@ -1,8 +1,5 @@
 import { ProbeError } from './config.mjs'
-import { validId } from './ownership.mjs'
-
-const limits = Object.freeze({ projects: 2, environments: 4, variables: 40 })
-const kinds = Object.keys(limits)
+import { createUsageCohortClaims } from './usage-cohort-claims.mjs'
 
 // Only identity metadata enters the coordinator. Each resource type has its
 // own ID namespace; deleted IDs remain claimed for the entire cohort.
@@ -18,7 +15,7 @@ export async function runUsageOwnedCohort(runWorker) {
     worker: index + 1, ready: false, verified: false, cleaned: false, status: 'NOT_STARTED',
   }))
   const gates = workers.map(() => deferred())
-  const claims = Object.fromEntries(kinds.map(kind => [kind, new Map()]))
+  const claims = createUsageCohortClaims()
   const pending = []
   let failed = false
 
@@ -38,21 +35,6 @@ export async function runUsageOwnedCohort(runWorker) {
     }
   }
 
-  function validate(worker, snapshot) {
-    requireSafe(snapshot && kinds.every(kind => Array.isArray(snapshot[kind]) &&
-      snapshot[kind].length === limits[kind]))
-    for (const kind of kinds) {
-      const ids = snapshot[kind].map(item => item?.id)
-      const own = [...claims[kind]].filter(([, owner]) => owner === worker).map(([id]) => id)
-      requireSafe(new Set(ids).size === limits[kind] && own.length === limits[kind] &&
-        ids.every(id => validId(id) && claims[kind].get(id) === worker))
-    }
-    requireSafe(snapshot.environments.every(item => snapshot.projects.some(parent => parent.id === item.folderId)) &&
-      snapshot.variables.every(item => snapshot.environments.some(parent => parent.id === item.collectionId)))
-    requireSafe(snapshot.projects.every(item => snapshot.environments.filter(env => env.folderId === item.id).length === 2) &&
-      snapshot.environments.every(item => snapshot.variables.filter(variable => variable.collectionId === item.id).length === 10))
-  }
-
   for (const worker of workers) {
     if (failed) {
       break
@@ -63,13 +45,17 @@ export async function runUsageOwnedCohort(runWorker) {
       try {
         const result = await runWorker(worker.worker, {
           claim(kind, id) {
-            requireSafe(!worker.ready && kinds.includes(kind) && validId(id) && !claims[kind].has(id))
-            requireSafe([...claims[kind].values()].filter(owner => owner === worker.worker).length < limits[kind])
-            claims[kind].set(id, worker.worker)
+            requireSafe(!worker.ready)
+            try {
+              claims.claim(worker.worker, kind, id)
+            } catch (error) {
+              abort()
+              throw error
+            }
           },
           async join(snapshot, verify, cleanup) {
             requireSafe(!worker.ready && typeof verify === 'function' && typeof cleanup === 'function')
-            validate(worker.worker, snapshot)
+            claims.seal(worker.worker, snapshot)
             worker.ready = true
             arrived.resolve()
             if (workers.every(item => item.ready)) {
@@ -111,5 +97,5 @@ export async function runUsageOwnedCohort(runWorker) {
   await Promise.all(pending)
   return { status: !failed && workers.every(worker => worker.status === 'PASS') ? 'PASS' : 'FAIL',
     workers: workers.map(worker => ({ ...worker })),
-    claimed: Object.fromEntries(kinds.map(kind => [kind, claims[kind].size])) }
+    claimed: claims.counts() }
 }

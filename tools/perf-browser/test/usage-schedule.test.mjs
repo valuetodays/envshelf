@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { scheduleUsage } from '../src/usage-schedule.mjs'
 import { USAGE_WEIGHTS } from '../src/usage-plan.mjs'
+import { runUsageMeasuredCohort } from '../src/usage-measured-cohort.mjs'
 
 const input = {
   version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
@@ -273,4 +274,269 @@ test('measurement hooks are absent on failed preparation and errors stop admissi
   assert.equal(endFailed.reason, 'MEASUREMENT_FAILED')
   assert.equal(endFailed.actions.length, 100)
   assert.equal(endFailed.cleaning.length, 0)
+})
+
+function measuredSnapshot(worker, claim) {
+  const base = worker * 100
+  const projects = Array.from({ length: 2 }, (_, i) => ({ id: base + i + 1 }))
+  const environments = Array.from({ length: 4 }, (_, i) => ({ id: base + i + 1, folderId: projects[Math.floor(i / 2)].id }))
+  const variables = Array.from({ length: 40 }, (_, i) => ({ id: base + i + 1, collectionId: environments[Math.floor(i / 10)].id }))
+  for (const [kind, items] of Object.entries({ projects, environments, variables })) {
+    for (const item of items) {
+      claim(kind, item.id)
+    }
+  }
+  return { projects, environments, variables }
+}
+
+function measuredTask(task, claim, snapshot) {
+  const count = task.family === 'variable_write' ? 1 : task.family === 'import' ? 2 : 0
+  for (let i = 0; i < count; i += 1) {
+    claim('variables', 10000 + task.worker * 1000 + task.index * 2 + i)
+  }
+  return { status: 'PASS', snapshot }
+}
+
+test('measured cohort completes 500 tasks, exact transient claims and common window before ordered cleanup', { timeout: 5000 }, async () => {
+  const trace = []
+  const c = clock()
+  const active = new Set()
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    trace.push('ready:' + worker)
+    await join(snapshot, {
+      verify: () => { trace.push('verify:' + worker); return snapshot },
+      start: () => { trace.push('start:' + worker) },
+      finish: () => { trace.push('finish:' + worker) },
+      execute: async task => {
+        assert.ok(!active.has(worker))
+        assert.equal(task.worker, worker)
+        assert.ok(!task.variant.startsWith('copy'))
+        active.add(worker)
+        trace.push('task:' + worker)
+        await Promise.resolve()
+        active.delete(worker)
+        return measuredTask(task, claim, snapshot)
+      },
+      cleanup: () => { trace.push('cleanup:' + worker); return pass() },
+    })
+    trace.push('closed:' + worker)
+    return pass()
+  }, c)
+  assert.equal(result.status, 'PASS')
+  assert.equal(result.schedule.peakInFlight, 5)
+  assert.equal(result.schedule.summary.passed, 500)
+  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: 300 })
+  assert.ok(result.workers.every(worker => worker.ready && worker.verified && worker.cleaned && worker.status === 'PASS'))
+  assert.deepEqual(trace.slice(0, 5), ['ready:1', 'ready:2', 'ready:3', 'ready:4', 'ready:5'])
+  assert.equal(trace.findIndex(item => item.startsWith('task:')), 15)
+  assert.deepEqual(trace.slice(5, 10).sort(), ['verify:1', 'verify:2', 'verify:3', 'verify:4', 'verify:5'])
+  assert.deepEqual(trace.slice(10, 15).sort(), ['start:1', 'start:2', 'start:3', 'start:4', 'start:5'])
+  assert.deepEqual(trace.slice(-15, -10).sort(), ['finish:1', 'finish:2', 'finish:3', 'finish:4', 'finish:5'])
+  assert.deepEqual(trace.slice(-10), ['cleanup:1', 'closed:1', 'cleanup:2', 'closed:2',
+    'cleanup:3', 'closed:3', 'cleanup:4', 'closed:4', 'cleanup:5', 'closed:5'])
+  for (let worker = 1; worker <= 5; worker += 1) {
+    const tasks = result.schedule.actions.filter(item => item.worker === worker)
+    assert.deepEqual(tasks.map(item => item.index), Array.from({ length: 100 }, (_, i) => i + 1))
+    for (const [family, count] of Object.entries(USAGE_WEIGHTS)) {
+      assert.equal(tasks.filter(item => item.family === family && item.status === 'PASS').length, count)
+    }
+  }
+})
+
+test('measured cohort aborts before any measurement if a worker is not ready', { timeout: 2000 }, async () => {
+  const started = []
+  const closed = []
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    started.push(worker)
+    try {
+      if (worker === 3) {
+        throw new Error('private synthetic detail')
+      }
+      const snapshot = measuredSnapshot(worker, claim)
+      await join(snapshot, { verify: () => snapshot, start: () => assert.fail('start'),
+        execute: () => assert.fail('execute'), finish: () => assert.fail('finish'), cleanup: () => assert.fail('cleanup') })
+      return pass()
+    } finally {
+      closed.push(worker)
+    }
+  }, clock())
+  assert.equal(result.status, 'FAIL')
+  assert.deepEqual(started, [1, 2, 3])
+  assert.deepEqual(closed.sort(), [1, 2, 3])
+  assert.equal(result.schedule.summary.total, 0)
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('measured cohort drains admitted actions and closes all windows before releasing workers on failure', { timeout: 2000 }, async () => {
+  const admitted = deferred()
+  const failure = deferred()
+  const drain = deferred()
+  const trace = []
+  let count = 0
+  const run = runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    try {
+      await join(snapshot, { verify: () => snapshot, start: () => {},
+        execute: async task => {
+          count += 1
+          trace.push('admit:' + worker)
+          if (count === 5) {
+            admitted.resolve()
+          }
+          if (worker === 1) {
+            await failure.promise
+            throw new Error('private synthetic detail')
+          }
+          await drain.promise
+          trace.push('settled:' + worker)
+          return measuredTask(task, claim, snapshot)
+        },
+        finish: () => trace.push('finish:' + worker), cleanup: () => assert.fail('unsafe cleanup'),
+      })
+      return pass()
+    } finally {
+      trace.push('closed:' + worker)
+    }
+  }, clock())
+  await admitted.promise
+  failure.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(count, 5)
+  assert.ok(!trace.some(item => item.startsWith('finish:') || item.startsWith('closed:')))
+  drain.resolve()
+  const result = await run
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.schedule.summary.total, 5)
+  assert.ok(result.schedule.recoveryRequired)
+  assert.equal(trace.filter(item => item.startsWith('finish:')).length, 5)
+  assert.equal(trace.filter(item => item.startsWith('closed:')).length, 5)
+  assert.ok(trace.indexOf('finish:1') > trace.findLastIndex(item => item.startsWith('settled:')))
+  assert.ok(trace.findIndex(item => item.startsWith('closed:')) > trace.findLastIndex(item => item.startsWith('finish:')))
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('measured cohort rejects foreign/duplicate temporary claims and unrestored baseline', { timeout: 5000 }, async () => {
+  for (const fault of ['foreign', 'duplicate', 'missing-temporary', 'baseline']) {
+    const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+      const snapshot = measuredSnapshot(worker, claim)
+      await join(snapshot, {
+        verify: () => snapshot, start: () => {}, finish: () => {},
+        execute: task => {
+          if (worker === 1 && task.family === 'variable_write') {
+            if (fault === 'foreign') {
+              claim('projects', 9999)
+            }
+            if (fault === 'duplicate') {
+              claim('variables', 201)
+            }
+            if (fault === 'missing-temporary') {
+              return { status: 'PASS', snapshot }
+            }
+            if (fault === 'baseline') {
+              measuredTask(task, claim, snapshot)
+              return { status: 'PASS', snapshot: { ...snapshot, variables: snapshot.variables.slice(1) } }
+            }
+          }
+          return measuredTask(task, claim, snapshot)
+        },
+        cleanup: () => assert.fail('unsafe cleanup'),
+      })
+      return pass()
+    }, clock())
+    assert.equal(result.status, 'FAIL')
+    assert.ok(result.schedule.recoveryRequired)
+    assert.ok(result.workers.every(worker => !worker.cleaned))
+  }
+})
+
+test('measured cohort finishes all attempted windows if a start fails', { timeout: 2000 }, async () => {
+  const started = []
+  const finished = []
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    await join(snapshot, {
+      verify: () => snapshot,
+      start: () => {
+        started.push(worker)
+        if (worker === 2) {
+          throw new Error('private synthetic detail')
+        }
+      },
+      finish: () => finished.push(worker), execute: () => assert.fail('unexpected task'),
+      cleanup: () => assert.fail('unsafe cleanup'),
+    })
+    return pass()
+  }, clock())
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.schedule.summary.total, 0)
+  assert.deepEqual(started.sort(), [1, 2, 3, 4, 5])
+  assert.deepEqual(finished.sort(), [1, 2, 3, 4, 5])
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('measured cohort stops serial cleanup on failed finalization', { timeout: 5000 }, async () => {
+  const cleaned = []
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    await join(snapshot, {
+      verify: () => snapshot, start: () => {}, finish: () => {},
+      execute: task => measuredTask(task, claim, snapshot),
+      cleanup: () => { cleaned.push(worker); return pass() },
+    })
+    return { status: worker === 2 ? 'FAIL' : 'PASS' }
+  }, clock())
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.schedule.summary.passed, 500)
+  assert.deepEqual(cleaned, [1, 2])
+  assert.ok(result.workers.slice(2).every(worker => !worker.cleaned))
+})
+
+test('measured cohort safe finite cutoff drains, finalizes and cannot report a complete mix', { timeout: 5000 }, async () => {
+  const c = clock()
+  let sleeps = 0
+  const cleaned = []
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    await join(snapshot, {
+      verify: () => snapshot, start: () => {}, finish: () => {},
+      execute: task => measuredTask(task, claim, snapshot),
+      cleanup: () => { cleaned.push(worker); return pass() },
+    })
+    return pass()
+  }, { ...c, sleep: async ms => {
+    sleeps += 1
+    c.advance(sleeps === 1 ? ms : 360001)
+  } })
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.schedule.reason, 'MEASURE_LIMIT')
+  assert.equal(result.schedule.recoveryRequired, false)
+  assert.ok(result.schedule.summary.passed > 0 && result.schedule.summary.passed < 500)
+  assert.deepEqual(cleaned, [1, 2, 3, 4, 5])
+  assert.ok(result.workers.every(worker => worker.cleaned && worker.status === 'PASS'))
+})
+
+test('measured cohort closes every window and refuses cleanup after measurement finish failure', { timeout: 5000 }, async () => {
+  const finished = []
+  const result = await runUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim)
+    await join(snapshot, {
+      verify: () => snapshot, start: () => {},
+      finish: () => {
+        finished.push(worker)
+        if (worker === 2) {
+          throw new Error('private synthetic detail')
+        }
+      },
+      execute: task => measuredTask(task, claim, snapshot),
+      cleanup: () => assert.fail('unsafe cleanup'),
+    })
+    return pass()
+  }, clock())
+  assert.equal(result.status, 'FAIL')
+  assert.equal(result.schedule.reason, 'MEASUREMENT_FAILED')
+  assert.equal(result.schedule.summary.passed, 500)
+  assert.deepEqual(finished.sort(), [1, 2, 3, 4, 5])
+  assert.ok(result.workers.every(worker => !worker.cleaned))
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
 })
