@@ -13,14 +13,15 @@ import { scheduleUsage } from './usage-schedule.mjs'
 const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
   seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
 
-// Closed disposable modes. The larger fixture is a correctness-only
-// sample, not a measured workload. The 10-row scheduled case is unchanged.
+// Closed disposable modes. Both sizes have a correctness sample and
+// a deterministic serial schedule; neither is a remote workload.
 export async function runUsageFixture(page, config, controls, mode = 'fixture') {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase, record, measurement } = controls
-  check(['fixture', 'schedule', 'large-fixture'].includes(mode))
-  const size = mode === 'large-fixture' ? 100 : 10
+  check(['fixture', 'schedule', 'large-fixture', 'large-schedule'].includes(mode))
+  const scheduled = ['schedule', 'large-schedule'].includes(mode)
+  const size = ['large-fixture', 'large-schedule'].includes(mode) ? 100 : 10
   const layout = usageFixture(size)
   const fixtureVariables = layout.reduce((sum, project) => sum +
     project.environments.reduce((count, env) => count + env.variables.length, 0), 0)
@@ -162,7 +163,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   // Only the scheduled leg has HTTP attribution. Keep all existing
   // correctness checks in the fixed samples and in the measured leg.
   function auxiliary(kind, work) {
-    return mode === 'schedule' ? measurement.withAuxiliary(kind, work) : work()
+    return scheduled ? measurement.withAuxiliary(kind, work) : work()
   }
 
   async function exerciseWrite(parent, env, entries) {
@@ -260,10 +261,11 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await journal.write({ event: 'USAGE_ROUTER_SAMPLE_VERIFIED', tasks: routes.length })
   }
 
-  if (mode === 'schedule') {
+  if (scheduled) {
     let browser
-    const plan = compileUsagePlan(serialPlan)
-    const result = await scheduleUsage(serialPlan, {
+    const input = { ...serialPlan, variablesPerEnvironment: size }
+    const plan = compileUsagePlan(input)
+    const result = await scheduleUsage(input, {
       prepare: async ({ worker }) => {
         check(worker === 1)
         await prepareFixture()
