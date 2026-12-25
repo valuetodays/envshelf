@@ -680,3 +680,11 @@ The JSON describes deterministic 100-task blocks, logical pre-seeded fixture sha
 ### Bounded usage fixture (PERF-03.08.01B)
 
 A test-only programmatic `probeUsageFixture` entry accepts a parsed loopback session config and exclusive journal file. It creates 2 projects, 4 environments and 40 synthetic variables in one disposable session, revisits all and verifies actual values, then deletes tracked individual variables and empty environments/projects. Setup/revisit/cleanup observations are not measurements. Existing request permits and recovery journals are retained; no public CLI, remote mode, 100/500 or multi-worker execution in this increment. The existing hosted real EnvShelf test exercises this path and verifies unrelated data is unchanged. Use only disposable test fixtures; never run on an operator's live service. See the [usage plan](../../docs/testing/phase-07-perf-03-08-usage-frequency-plan.md#5-bounded-browser-fixture-candidate-2026-12-24).
+
+### U01 offline manifest (U01.01A)
+
+```sh
+npm run usage-manifest -- usage-u01.example.json
+```
+
+The example contains synthetic expected identities; it is not an authorized target. This command only validates and emits an offline canonical manifest for U01-A/B/C/D, with complete task blocks, exact fixture/temporary claim counts, bounded pacing and 600–900s measurement intent, plan/manifest SHA-256, and required preflight/calibration. It does not load credentials, verify target identity, launch a browser, access the network or execute a workload. A valid manifest remains NOT_GRANTED / REQUIRED_NOT_RUN. See the [formal U01.01A contract](../../docs/testing/phase-07-perf-03-08-usage-frequency-plan.md#u0101a--offline-execution-manifest-candidate-2026-12-25) for input constraints and identity formats. Real isolated-target authorization and actual preflight remain later increments.
