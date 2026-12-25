@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { compileUsagePlan } from '../src/usage-plan.mjs'
+import { summarizeUsageNetwork } from '../src/usage-network.mjs'
+import { USAGE_NETWORK_LIMIT } from '../src/network.mjs'
+import { buildUsageCohortReport } from '../src/usage-cohort-report.mjs'
+import { collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
+
+const epoch = Date.parse('2026-12-25T00:00:00.000Z')
+const at = ms => new Date(epoch + ms).toISOString()
+function evidence(size, measureMs = 300000) {
+  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+  const phases = [['prepare', 0, 1000], ['warmup', 1000, 2000], ['measure', 2000, 2000 + measureMs],
+    ['cooldown', 2000 + measureMs, 3000 + measureMs], ['cleanup', 3000 + measureMs, 4000 + measureMs]]
+    .map(([name, start, end]) => ({ name, startedAt: at(start), endedAt: at(end), elapsedMs: end - start }))
+  const events = [], actions = [], workers = []
+  for (const { worker, actions: planned } of plan.workers) {
+    const runId = '00000000-0000-4000-8000-00000000000' + worker
+    const rows = []
+    for (const task of planned) {
+      const start = 2100 + (task.index - 1) * 500
+      const elapsedMs = 10 * worker
+      actions.push({ worker, ...task, status: 'PASS', elapsedMs, startedAt: at(start), endedAt: at(start + elapsedMs) })
+      const add = (trafficClass, count) => {
+        for (let i = 0; i < count; i += 1) {
+          rows.push({ worker, logicalIndex: task.index, trafficClass, method: 'POST', group: 'variables',
+            outcome: '2xx', elapsedMs: worker, startedAt: at(start), endedAt: at(start + worker) })
+        }
+      }
+      add('business_task', 1)
+      if (task.family === 'variable_write') {
+        add('verification', 1)
+      }
+      if (task.family === 'import') {
+        add('verification', size + 2)
+        add('fixture_maintenance', 8)
+      }
+    }
+    events.push({ event: 'START', worker, runId, startedAt: at(0), scenario: size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort' },
+      { event: 'USAGE_NETWORK', worker, runId, ...summarizeUsageNetwork({ records: rows, limit: USAGE_NETWORK_LIMIT,
+        dropped: 0, unfinished: 0, overlap: 0, preWindowDropped: 0, scopeActiveAtClose: false,
+        windowStartedAt: at(2000 + worker), windowEndedAt: at(2000 + measureMs - worker) }) },
+      { event: 'END', worker, runId, status: 'PASS', code: 'OK', startedAt: at(0), endedAt: at(4000 + measureMs) })
+    workers.push({ worker, ready: true, verified: true, cleaned: true, status: 'PASS' })
+  }
+  return { events, result: { status: 'PASS', workers, claimed: { projects: 10, environments: 20, variables: size * 20 + 100 },
+    schedule: { status: 'PASS', reason: 'PLAN_COMPLETE', recoveryRequired: false, measureLimitMs: 360000, plannedActions: 500,
+      peakInFlight: 5, phases, actions, summary: { total: 500, passed: 500, failed: 0 } } } }
+}
+test('cohort report pools actual sample percentiles and intersects five observer windows', () => {
+  for (const size of [10, 100]) {
+    const { result, events } = evidence(size)
+    const report = buildUsageCohortReport(result, events, size)
+    assert.equal(report.status, 'PASS')
+    assert.deepEqual([report.window.startedAt, report.window.endedAt], [at(2005), at(301995)])
+    assert.equal(report.workers.length, 5)
+    assert.equal(report.logicalActions.latencyMs.p95, 50)
+    assert.equal(report.logicalActions.latencyMs.p50, 30)
+    assert.equal(report.http.summary.latencyMs.p95, 5)
+    assert.equal(report.http.byTrafficClass.business_task.total, 500)
+    assert.equal(report.http.byTrafficClass.verification.total, size === 100 ? 2600 : 350)
+    assert.equal(report.http.byTrafficClass.fixture_maintenance.total, 200)
+    assert.equal(report.http.byTrafficClass.unattributed.total, 0)
+    assert.equal(report.families.import.total, 25)
+    assert.ok(report.workers.every(row => row.finalized && row.cleanup === 'COORDINATOR_VERIFIED'))
+    assert.ok(!JSON.stringify(report).includes('logicalIndex'))
+  }
+})
+
+test('cohort report fails closed on mismatched plan, worker, window, traffic and finalization', async () => {
+  const cases = [
+    ({ result }) => { result.schedule.actions[0].variant = 'wrong' },
+    ({ result }) => { result.workers[0].cleaned = false },
+    ({ events }) => { events[2].status = 'FAIL' },
+    ({ events }) => { events[1].records[0].worker = 2 },
+    ({ events }) => { events[1].records[0].trafficClass = 'unattributed' },
+    ({ events }) => { events[1].windowStartedAt = at(5000) },
+    ({ events }) => { events[1].dropped = 1 },
+    ({ events }) => { events[1].byTrafficClass.verification.total = 999 },
+    ({ events }) => { events[3].runId = events[0].runId },
+    ({ result }) => { result.claimed.variables = 300 },
+  ]
+  for (const modify of cases) {
+    const input = evidence(100)
+    modify(input)
+    assert.equal(buildUsageCohortReport(input.result, input.events, 100).status, 'FAIL')
+    const monitor = await collectUsageCohortPrometheus({}, input.result, input.events, 100, { fetcher: () => assert.fail('network') })
+    assert.equal(monitor.reason, 'INVALID_WINDOW')
+  }
+})
+
+test('cohort monitor only queries from common window and excludes outside rate lookbacks', async () => {
+  const config = prometheusConfig({ ENVSHELF_PERF_PROMETHEUS_URL: 'https://monitor.example.test/prom',
+    ENVSHELF_PERF_PROMETHEUS_INSTANCE: 'synthetic', ENVSHELF_PERF_PROMETHEUS_STEP_SECONDS: '15',
+    ENVSHELF_PERF_PROMETHEUS_MAX_AGE_SECONDS: '15' })
+  for (const duration of [60000, 300000]) {
+    const { result, events } = evidence(10, duration)
+    let calls = 0
+    const observed = await collectUsageCohortPrometheus(config, result, events, 10, { fetcher: async url => {
+      calls += 1
+      const q = url.searchParams.get('query')
+      const from = Number(url.searchParams.get('start')), until = Number(url.searchParams.get('end'))
+      const first = Math.ceil(Date.parse(at(2005)) / 1000)
+      assert.equal(from, first + (q.includes('rate(') ? 120 : 0))
+      assert.equal(until, Math.ceil(Date.parse(at(2000 + duration - 5)) / 1000) - 1)
+      const values = []
+      for (let t = from; t <= until; t += 15) {
+        values.push([t, q.startsWith('(up{') ? '1' : String(t - first + 100)])
+      }
+      return new Response(JSON.stringify({ status: 'success', data: { resultType: 'matrix',
+        result: [{ metric: { job: 'envshelf', instance: 'synthetic' }, values }] } }))
+    } })
+    assert.equal(observed.status, duration === 60000 ? 'PARTIAL' : 'COMPLETE')
+    assert.equal(calls, duration === 60000 ? 11 : 15)
+    assert.equal(observed.window.runIds.length, 5)
+    assert.ok(!JSON.stringify(observed).includes('monitor.example.test'))
+  }
+})
