@@ -1,6 +1,7 @@
 import { ProbeError } from './config.mjs'
 import { scheduleUsage } from './usage-schedule.mjs'
 import { createUsageCohortClaims } from './usage-cohort-claims.mjs'
+import { compileU01Manifest } from './u01-manifest.mjs'
 
 // Fixed correctness profile. This internal coordinator has no browser launch,
 // account setup, CLI or remote target; callers supply bounded verified work.
@@ -21,10 +22,12 @@ export async function runLargeUsageMeasuredCohort(runWorker, clock = {}) {
   return coordinate({ ...smallInput, variablesPerEnvironment: 100 }, runWorker, clock)
 }
 
-async function coordinate(input, runWorker, clock) {
-  const claims = createUsageCohortClaims(input.variablesPerEnvironment)
+async function coordinate(input, runWorker, clock, measureLimitMs = 360000) {
+  const claims = createUsageCohortClaims(input.variablesPerEnvironment, {
+    workers: input.workers, blocksPerWorker: input.blocksPerWorker,
+  })
   const allReady = deferred()
-  const slots = Array.from({ length: 5 }, (_, index) => ({
+  const slots = Array.from({ length: input.workers }, (_, index) => ({
     worker: index + 1, arrived: deferred(), prepared: deferred(), cleanup: deferred(), finished: deferred(),
     ready: false, verified: false, cleaned: false, status: 'NOT_STARTED', controls: null, windowAttempted: false,
   }))
@@ -133,7 +136,7 @@ async function coordinate(input, runWorker, clock) {
       },
     }, {
       now: clock.now, sleep: clock.sleep, utc: clock.utc,
-      measureLimitMs: 360000,
+      measureLimitMs,
       // All windows are opened before the first admission. Finish every
       // attempted window even if a start or finish callback fails.
       onMeasureStart: async () => {
@@ -170,5 +173,48 @@ async function coordinate(input, runWorker, clock) {
     schedule: schedule ?? null,
     workers: slots.map(({ worker, ready, verified, cleaned, status }) => ({ worker, ready, verified, cleaned, status })),
     claimed: claims.counts(),
+  }
+}
+
+// U01.01B1 callback-only core. The manifest is rebuilt from strict offline
+// input, never trusted as an authorization or as a caller-supplied plan.
+// No browser, target, credentials, CLI or remote execution is available here.
+export async function runU01MeasuredCohort(input, runWorker, clock = {}) {
+  const manifest = compileU01Manifest(input)
+  if (typeof runWorker !== 'function') {
+    throw new ProbeError('INVALID_U01_CALLBACK')
+  }
+  const result = await coordinate(manifest.plan.config, runWorker, clock, manifest.measurement.admissionLimitMs)
+  const schedule = result.schedule
+  const actions = schedule?.actions ?? []
+  const blocks = manifest.plan.workers.flatMap(({ worker, actions: planned }) =>
+    Array.from({ length: manifest.plan.config.blocksPerWorker }, (_, i) => {
+      const block = i + 1
+      const expected = planned.filter(task => task.block === block)
+      const observed = actions.filter(task => task.worker === worker && task.block === block)
+      const identities = observed.length <= expected.length && observed.every((task, index) => {
+        const match = expected[index]
+        return task.index === match.index && task.family === match.family && task.variant === match.variant
+      })
+      const passed = observed.filter(task => task.status === 'PASS').length
+      return { worker, block, planned: expected.length, settled: observed.length, passed,
+        status: identities && observed.length === expected.length && passed === expected.length ? 'COMPLETE' : 'INCOMPLETE' }
+    }))
+  const measureMs = schedule?.phases.find(phase => phase.name === 'measure')?.elapsedMs ?? null
+  const range = manifest.measurement.requiredMeasuredRangeMs
+  const durationStatus = measureMs === null ? 'UNAVAILABLE' :
+    measureMs >= range[0] && measureMs <= range[1] ? 'IN_RANGE' : 'OUT_OF_RANGE'
+  const ownershipComplete = result.claimed.projects === manifest.ownership.projects &&
+    result.claimed.environments === manifest.ownership.environments &&
+    result.claimed.variables === manifest.ownership.historicalVariables
+  const complete = result.status === 'PASS' && ownershipComplete && blocks.every(block => block.status === 'COMPLETE')
+  const status = complete && durationStatus === 'IN_RANGE' ? 'PASS' : 'FAIL'
+  return {
+    ...result, kind: 'u01-callback-cohort', status,
+    reason: !complete ? (schedule?.reason === 'PLAN_COMPLETE' ? 'RECONCILIATION_FAILED' : schedule?.reason ?? 'COHORT_FAILED') :
+      durationStatus === 'IN_RANGE' ? 'COMPLETE' : 'DURATION_OUT_OF_RANGE',
+    planSha256: manifest.planSha256, manifestSha256: manifest.manifestSha256,
+    measurement: { source: 'CALLBACK_ONLY', elapsedMs: measureMs, durationStatus },
+    ownershipComplete, blocks, targetAuthorization: 'NOT_GRANTED', performanceAcceptance: 'NOT_ESTABLISHED',
   }
 }

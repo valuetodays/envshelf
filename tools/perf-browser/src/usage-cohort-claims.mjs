@@ -1,5 +1,6 @@
 import { ProbeError } from './config.mjs'
 import { validId } from './ownership.mjs'
+import { USAGE_WEIGHTS } from './usage-plan.mjs'
 
 const kinds = ['projects', 'environments', 'variables']
 const temporaryLimit = Object.freeze({ variable_write: 1, import: 2 })
@@ -12,8 +13,8 @@ function check(condition) {
 
 // Exact per-type claims survive deletion. Initial fixtures are sealed once;
 // measured task claims are separate and admitted only within an active task.
-export function createUsageCohortClaims(size = 10) {
-  check([10, 100].includes(size))
+export function createUsageCohortClaims(size = 10, { workers = 5, blocksPerWorker = 1 } = {}) {
+  check([10, 100].includes(size) && [1, 5].includes(workers) && [1, 2, 3].includes(blocksPerWorker))
   const limits = Object.freeze({ projects: 2, environments: 4, variables: size * 4 })
   const claims = Object.fromEntries(kinds.map(kind => [kind, new Map()]))
   const baseline = new Map()
@@ -21,7 +22,7 @@ export function createUsageCohortClaims(size = 10) {
   const touched = new Map()
 
   function workerValid(worker) {
-    check(Number.isInteger(worker) && worker >= 1 && worker <= 5)
+    check(Number.isInteger(worker) && worker >= 1 && worker <= workers)
   }
 
   function claim(worker, kind, id) {
@@ -72,10 +73,11 @@ export function createUsageCohortClaims(size = 10) {
   }
 
   function beginTask(task) {
-    const { worker, index, family } = task
+    const { worker, index, block, family } = task
     workerValid(worker)
     check(baseline.has(worker) && !active.has(worker) && Number.isInteger(index) &&
-      index >= 1 && index <= 100 && !touched.get(worker).has(index))
+      index >= 1 && index <= 100 * blocksPerWorker && block === Math.ceil(index / 100) &&
+      Object.hasOwn(USAGE_WEIGHTS, family) && index === touched.get(worker).size + 1 && !touched.get(worker).has(index))
     touched.get(worker).add(index)
     active.set(worker, { count: 0, limit: temporaryLimit[family] ?? 0 })
   }
