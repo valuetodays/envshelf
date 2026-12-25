@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import { createHash, randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
-import { ProbeError } from './config.mjs'
+import { pinSessionConfig, ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
 import { assertFixture, assertDeployment, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
@@ -111,7 +111,7 @@ export async function probeU01FixtureCohort(configs, input, inputs) {
   const manifest = compileU01Manifest(input)
   const count = manifest.plan.config.workers
   assertUsageCohortConfigs(configs, count)
-  const pinned = configs.map(config => Object.freeze({ ...config }))
+  const pinned = configs.map(pinSessionConfig)
   assertUsageCohortConfigs(pinned, count)
   if (createHash('sha256').update(pinned[0].origin).digest('hex') !== manifest.target.originSha256) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')

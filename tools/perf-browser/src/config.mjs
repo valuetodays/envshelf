@@ -82,3 +82,13 @@ export function parseSessionConfig(args, env = {}) {
     password: { value: password },
   }))
 }
+
+// Snapshot only known session fields, preserving credential redaction even for
+// callers supplying mutable objects. Object spread alone drops parsed secrets.
+export function pinSessionConfig(config) {
+  const { target, origin, channel, headless, timeoutMs, username, password } = config
+  return Object.freeze(Object.defineProperties({ target, origin, channel, headless, timeoutMs }, {
+    username: { value: username },
+    password: { value: password },
+  }))
+}

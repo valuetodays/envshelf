@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseConfig } from '../src/config.mjs'
+import { parseConfig, parseSessionConfig, pinSessionConfig } from '../src/config.mjs'
 
 test('explicit root target, headless default and bounded configurable timeout', () => {
   assert.deepEqual(parseConfig(['--target', 'http://127.0.0.1:8080']), {
@@ -38,8 +38,7 @@ test('reject unknown, repeated and malformed options', () => {
   }
 })
 
-test('session config requires credentials, preserves whitespace and hides them from serialization', async () => {
-  const { parseSessionConfig } = await import('../src/config.mjs')
+test('session config requires credentials, preserves whitespace and hides them from serialization', () => {
   const args = ['--target', 'https://test.example.com']
   const env = { ENVSHELF_PERF_USERNAME: 'synthetic-user', ENVSHELF_PERF_PASSWORD: ' Aa1 synthetic password ' }
   assert.throws(() => parseSessionConfig(args), { code: 'USERNAME_REQUIRED_OR_INVALID' })
@@ -54,4 +53,32 @@ test('session config requires credentials, preserves whitespace and hides them f
   assert.throws(() => parseSessionConfig(['--target', 'http://192.0.2.10:8080'], env), { code: 'HTTP_CREDENTIALS_REQUIRE_OPT_IN' })
   assert.equal(parseSessionConfig(['--target', 'http://192.0.2.10:8080'], { ...env, ENVSHELF_PERF_ALLOW_HTTP: 'true' }).origin, 'http://192.0.2.10:8080')
   assert.equal(parseSessionConfig(['--target', 'http://127.0.0.1:8080'], env).origin, 'http://127.0.0.1:8080')
+})
+
+test('session snapshot retains real parsed credentials without enumeration and isolates mutable callers', () => {
+  const env = { ENVSHELF_PERF_USERNAME: 'synthetic-user', ENVSHELF_PERF_PASSWORD: ' Aa1 synthetic password ' }
+  const parsed = parseSessionConfig(['--target', 'http://127.0.0.1:8080', '--channel', 'chrome'], env)
+  const mutable = { ...parsed, username: parsed.username, password: parsed.password, extra: 'not-pinned' }
+  for (const source of [parsed, mutable]) {
+    const pinned = pinSessionConfig(source)
+    assert.notEqual(pinned, source)
+    assert.deepEqual(pinned, parsed)
+    assert.equal(pinned.username, env.ENVSHELF_PERF_USERNAME)
+    assert.equal(pinned.password, env.ENVSHELF_PERF_PASSWORD)
+    assert.ok(Object.isFrozen(pinned))
+    assert.deepEqual(Object.keys(pinned), Object.keys(parsed))
+    assert.equal(JSON.stringify(pinned), JSON.stringify(parsed))
+    for (const key of ['username', 'password']) {
+      assert.equal(Object.getOwnPropertyDescriptor(pinned, key).enumerable, false)
+      assert.equal(Object.getOwnPropertyDescriptor(pinned, key).writable, false)
+    }
+    if (source === mutable) {
+      source.username = 'changed-user'
+      source.password = 'changed-password'
+      source.origin = 'https://invalid.example'
+      assert.equal(pinned.username, env.ENVSHELF_PERF_USERNAME)
+      assert.equal(pinned.password, env.ENVSHELF_PERF_PASSWORD)
+      assert.equal(pinned.origin, parsed.origin)
+    }
+  }
 })
