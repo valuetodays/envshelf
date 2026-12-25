@@ -1,8 +1,7 @@
 import { ProbeError } from './config.mjs'
 import { validId } from './ownership.mjs'
 
-const limits = Object.freeze({ projects: 2, environments: 4, variables: 40 })
-const kinds = Object.keys(limits)
+const kinds = ['projects', 'environments', 'variables']
 const temporaryLimit = Object.freeze({ variable_write: 1, import: 2 })
 
 function check(condition) {
@@ -13,7 +12,9 @@ function check(condition) {
 
 // Exact per-type claims survive deletion. Initial fixtures are sealed once;
 // measured task claims are separate and admitted only within an active task.
-export function createUsageCohortClaims() {
+export function createUsageCohortClaims(size = 10) {
+  check([10, 100].includes(size))
+  const limits = Object.freeze({ projects: 2, environments: 4, variables: size * 4 })
   const claims = Object.fromEntries(kinds.map(kind => [kind, new Map()]))
   const baseline = new Map()
   const active = new Map()
@@ -49,7 +50,7 @@ export function createUsageCohortClaims() {
     check(result.environments.every(item => result.projects.some(parent => parent.id === item.folderId)) &&
       result.variables.every(item => result.environments.some(parent => parent.id === item.collectionId)))
     check(result.projects.every(item => result.environments.filter(env => env.folderId === item.id).length === 2) &&
-      result.environments.every(item => result.variables.filter(variable => variable.collectionId === item.id).length === 10))
+      result.environments.every(item => result.variables.filter(variable => variable.collectionId === item.id).length === size))
     return result
   }
 
