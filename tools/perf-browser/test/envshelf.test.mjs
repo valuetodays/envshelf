@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
@@ -703,7 +703,9 @@ async function verifyFixture(mode = 'standard') {
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const scheduledUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
     assert.ok(scheduledUnchanged.id === existingVariable.id && scheduledUnchanged.value === 'synthetic')
-    await verifyUsageSessionCohort(target, fixtureApi)
+    await verifyUsageSessionCohort(dir, target, fixtureApi)
+    const cohortUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
+    assert.ok(cohortUnchanged.id === existingVariable.id && cohortUnchanged.value === 'synthetic')
     assert.deepEqual(await fixtureApi('folders'), baseline)
     assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
     assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
@@ -776,7 +778,7 @@ async function verifyFixture(mode = 'standard') {
 // Fixture administration is outside the browser preflight. Only exact user
 // IDs created by this disposable test are deleted; failure destroys the
 // disposable service through the existing outer fixture finalizer.
-async function verifyUsageSessionCohort(target, fixtureApi) {
+async function verifyUsageSessionCohort(dir, target, fixtureApi) {
   const original = await fixtureApi('users')
   const configs = []
   const createdIds = new Set()
@@ -823,12 +825,85 @@ async function verifyUsageSessionCohort(target, fixtureApi) {
       assert.ok(events.indexOf(actions[2]) > firstEnd)
     }
   }
+  await verifyUsageOwnedFixtureCohort(dir, configs, credentials)
   for (const id of createdIds) {
     await fixtureApi('users/' + id, 'DELETE')
   }
   assert.deepEqual(await fixtureApi('users'), original)
   console.log(JSON.stringify({ kind: 'usage-session-cohort-ci-summary',
     workers: result.workers, independentRunIds: starts.length, finalized: 5 }))
+}
+
+async function verifyUsageOwnedFixtureCohort(dir, configs, credentials) {
+  const journals = configs.map((_, index) => join(dir, 'usage-owned-cohort-' + (index + 1) + '.jsonl'))
+  const events = []
+  const result = await probeUsageOwnedCohort(configs, { journals, emit: event => events.push(event) })
+  assert.ok(credentials.every(secret => !JSON.stringify({ result, events }).includes(secret)))
+  if (result.status !== 'PASS') {
+    console.log(JSON.stringify({ result, events: events.filter(event => event.event !== 'NETWORK').slice(-60) }))
+  }
+  assert.equal(result.status, 'PASS')
+  assert.ok(result.workers.every(worker => worker.ready && worker.verified && worker.cleaned && worker.status === 'PASS'))
+  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: 200 })
+  const starts = events.filter(event => event.event === 'START')
+  assert.equal(starts.length, 5)
+  assert.equal(new Set(starts.map(event => event.runId)).size, 5)
+  const ids = { projects: new Set(), environments: new Set(), variables: new Set() }
+  const lastVerified = events.findLastIndex(event => event.event === 'USAGE_COHORT_VERIFIED')
+  const firstCleanup = events.findIndex(event => event.fixturePhase === 'cleanup')
+  assert.ok(lastVerified >= 0 && firstCleanup > lastVerified)
+  assert.equal(events.filter(event => event.event === 'USAGE_COHORT_VERIFIED').length, 5)
+  for (let worker = 1; worker <= 5; worker += 1) {
+    const own = events.filter(event => event.worker === worker)
+    const runId = own[0].runId
+    const records = (await readFile(journals[worker - 1], 'utf8')).trim().split('\n').map(JSON.parse)
+    assert.ok(records.every(record => record.runId === runId))
+    assert.equal(records.at(-1).event, 'COMPLETE')
+    assert.ok(!records.some(record => record.event === 'RECOVERY_REQUIRED'))
+    const ready = records.filter(record => record.event === 'USAGE_COHORT_READY')
+    assert.equal(ready.length, 1)
+    assert.equal(records.filter(record => record.event === 'USAGE_COHORT_VERIFIED').length, 1)
+    const committed = records.filter(record => record.event === 'COMMITTED')
+    const intents = records.filter(record => record.event === 'INTENT')
+    assert.equal(intents.length, 132)
+    assert.equal(committed.length, 132)
+    assert.deepEqual(intents.map(({ method, path }) => [method, path]), committed.map(({ method, path }) => [method, path]))
+    assert.equal(committed.filter(record => record.path.endsWith('/reveal')).length, 40)
+    assert.ok(!records.some(record => record.event === 'REJECTED'))
+    const creations = committed.filter(record => record.method === 'POST' && /(?:\/folders|\/collections|\/variables)$/.test(record.path))
+    const deletions = committed.filter(record => record.method === 'DELETE' || record.path.endsWith('/bulk-delete'))
+    assert.equal(creations.length, 46)
+    assert.equal(deletions.length, 46)
+    for (const [kind, count] of [['projects', 2], ['environments', 4], ['variables', 40]]) {
+      assert.equal(ready[0][kind].length, count)
+      const created = creations.filter(record => kind === 'projects' ? record.path === '/api/v1/folders' :
+        kind === 'environments' ? record.path.endsWith('/collections') : record.path.endsWith('/variables'))
+      const removed = deletions.filter(record => kind === 'projects' ? /^\/api\/v1\/folders\/\d+$/.test(record.path) :
+        kind === 'environments' ? /^\/api\/v1\/collections\/\d+$/.test(record.path) : record.path.endsWith('/bulk-delete'))
+      const expected = ready[0][kind].map(item => item.id).sort((a, b) => a - b)
+      assert.deepEqual(created.map(record => record.object.id).sort((a, b) => a - b), expected)
+      assert.deepEqual(removed.map(record => record.object.id).sort((a, b) => a - b), expected)
+      for (const id of expected) {
+        assert.ok(!ids[kind].has(id))
+        ids[kind].add(id)
+      }
+    }
+    assert.equal(own.filter(event => event.fixturePhase === 'cohort_verify' && event.action === 'usage_verify_rows').length, 4)
+    assert.ok(own.filter(event => event.event === 'ACTION').every(event => event.status === 'PASS'))
+    assert.deepEqual(own.filter(event => event.event === 'ACTION' && event.fixturePhase === undefined).map(event => event.action),
+      ['login', 'session_reload', 'logout', 'signed_out_reload'])
+    assert.equal(own.at(-1).status, 'PASS')
+    if (worker > 1) {
+      const precedingEnd = events.findIndex(event => event.worker === worker - 1 && event.event === 'END')
+      assert.ok(precedingEnd >= 0 && events.indexOf(own.find(event => event.fixturePhase === 'cleanup')) > precedingEnd)
+    }
+    assert.ok(credentials.every(secret => !JSON.stringify(records).includes(secret)))
+    assert.ok(!JSON.stringify(records).includes('synthetic-1-'))
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(ids).map(([kind, values]) => [kind, values.size])), result.claimed)
+  assert.ok(credentials.every(secret => !JSON.stringify({ result, events }).includes(secret)))
+  console.log(JSON.stringify({ kind: 'usage-owned-cohort-ci-summary', workers: result.workers,
+    claimed: result.claimed, independentRunIds: starts.length, finalized: 5 }))
 }
 
 async function verifyUsageSchedule(dir, sessionConfig, env, target, size, { unrelated, existing, existingVariable }) {

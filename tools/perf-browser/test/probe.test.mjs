@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort } from '../src/probe.mjs'
 
 import { runUsageSessionCohort } from '../src/usage-session-cohort.mjs'
+import { runUsageOwnedCohort } from '../src/usage-owned-cohort.mjs'
 
 const config = parseConfig(['--target', 'https://test.example.com'])
 test('request policy allows same-origin reads but not mutating/cross-origin requests', () => {
@@ -297,4 +298,137 @@ test('five-session preflight rejects invalid groups and caller-supplied launch b
   for (const inputs of [null, { launch: () => {} }, { workspaceJournal: 'never-created.jsonl' }, { emit: true }]) {
     await assert.rejects(probeUsageSessionCohort(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
   }
+})
+
+function ownedCohortSnapshot(worker, claim) {
+  const base = worker * 100
+  const projects = Array.from({ length: 2 }, (_, i) => ({ id: base + i + 1 }))
+  const environments = Array.from({ length: 4 }, (_, i) => ({ id: base + i + 1, folderId: projects[Math.floor(i / 2)].id }))
+  const variables = Array.from({ length: 40 }, (_, i) => ({ id: base + i + 1, collectionId: environments[Math.floor(i / 10)].id }))
+  for (const [kind, items] of Object.entries({ projects, environments, variables })) {
+    for (const item of items) {
+      claim(kind, item.id)
+    }
+  }
+  return { projects, environments, variables }
+}
+
+test('owned cohort verifies all five fixtures before serial cleanup and finalization', { timeout: 2000 }, async () => {
+  const trace = []
+  const result = await runUsageOwnedCohort(async (worker, { claim, join }) => {
+    const snapshot = ownedCohortSnapshot(worker, claim)
+    trace.push('ready:' + worker)
+    await join(snapshot, async () => { trace.push('verify:' + worker) },
+      async () => { trace.push('cleanup:' + worker) })
+    trace.push('closed:' + worker)
+    return { status: 'PASS' }
+  })
+  assert.equal(result.status, 'PASS')
+  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: 200 })
+  assert.ok(result.workers.every(worker => worker.ready && worker.verified && worker.cleaned && worker.status === 'PASS'))
+  assert.deepEqual(trace.slice(0, 5), ['ready:1', 'ready:2', 'ready:3', 'ready:4', 'ready:5'])
+  assert.deepEqual(trace.slice(5, 10).sort(), ['verify:1', 'verify:2', 'verify:3', 'verify:4', 'verify:5'])
+  assert.deepEqual(trace.slice(10), ['cleanup:1', 'closed:1', 'cleanup:2', 'closed:2',
+    'cleanup:3', 'closed:3', 'cleanup:4', 'closed:4', 'cleanup:5', 'closed:5'])
+})
+
+test('owned cohort refuses same-type duplicate before accepting a second fixture', { timeout: 2000 }, async () => {
+  const started = []
+  const closed = []
+  const result = await runUsageOwnedCohort(async (worker, { claim, join }) => {
+    started.push(worker)
+    try {
+      const snapshot = ownedCohortSnapshot(1, claim)
+      await join(snapshot, async () => { assert.fail('unsafe verify') }, async () => { assert.fail('unsafe cleanup') })
+      return { status: 'PASS' }
+    } finally {
+      closed.push(worker)
+    }
+  })
+  assert.equal(result.status, 'FAIL')
+  assert.deepEqual(started, [1, 2])
+  assert.deepEqual(closed.sort(), [1, 2])
+  assert.equal(result.claimed.projects, 2)
+  assert.ok(result.workers.every(worker => !worker.cleaned))
+})
+
+test('owned cohort rejects incomplete, foreign-parent and invalid identity claims before cleanup', { timeout: 2000 }, async () => {
+  for (const defect of ['missing', 'foreign', 'invalid', 'token', 'missing-ready']) {
+    const result = await runUsageOwnedCohort(async (worker, { claim, join }) => {
+      const snapshot = ownedCohortSnapshot(worker, claim)
+      if (defect === 'missing') {
+        snapshot.variables.pop()
+      }
+      if (defect === 'foreign') {
+        snapshot.environments[0].folderId = 999
+      }
+      if (defect === 'invalid') {
+        claim('variables', -1)
+      }
+      if (defect === 'token') {
+        claim('tokens', 1)
+      }
+      if (defect !== 'missing-ready') {
+        await join(snapshot, async () => { assert.fail('unsafe verify') }, async () => { assert.fail('unsafe cleanup') })
+      }
+      return { status: 'PASS' }
+    })
+    assert.equal(result.status, 'FAIL')
+    assert.equal(result.workers[1].status, 'NOT_STARTED')
+    assert.ok(result.workers.every(worker => !worker.cleaned))
+  }
+})
+
+test('owned cohort drains failed coexistence verification without any cleanup', { timeout: 2000 }, async () => {
+  const closed = []
+  const cleaned = []
+  const result = await runUsageOwnedCohort(async (worker, { claim, join }) => {
+    try {
+      await join(ownedCohortSnapshot(worker, claim), async () => {
+        if (worker === 3) {
+          throw new Error('private synthetic detail')
+        }
+      }, async () => { cleaned.push(worker) })
+      return { status: 'PASS' }
+    } finally {
+      closed.push(worker)
+    }
+  })
+  assert.equal(result.status, 'FAIL')
+  assert.deepEqual(cleaned, [])
+  assert.deepEqual(closed.sort(), [1, 2, 3, 4, 5])
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('owned cohort stops later cleanups after ambiguous cleanup or finalization', { timeout: 2000 }, async () => {
+  for (const fault of ['cleanup', 'finalize']) {
+    const cleaned = []
+    const result = await runUsageOwnedCohort(async (worker, { claim, join }) => {
+      await join(ownedCohortSnapshot(worker, claim), async () => {}, async () => {
+        cleaned.push(worker)
+        if (worker === 2 && fault === 'cleanup') {
+          throw new Error('private synthetic detail')
+        }
+      })
+      return { status: worker === 2 && fault === 'finalize' ? 'FAIL' : 'PASS' }
+    })
+    assert.equal(result.status, 'FAIL')
+    assert.deepEqual(cleaned, [1, 2])
+    assert.equal(result.workers[0].status, 'PASS')
+    assert.ok(result.workers.slice(2).every(worker => !worker.cleaned))
+  }
+})
+
+test('owned cohort rejects remote, duplicate journals and unapproved controls before launch', async () => {
+  const origin = 'http://127.0.0.1:8080'
+  const local = Array.from({ length: 5 }, (_, i) => ({ ...config, origin, target: origin + '/',
+    username: 'synthetic-' + i, password: 'Synthetic-pass-A1' }))
+  const journals = Array.from({ length: 5 }, (_, i) => 'not-created-' + i + '.jsonl')
+  for (const invalid of [null, {}, { journals: journals.slice(1) }, { journals: [...journals.slice(0, 4), './' + journals[0]] },
+    { journals, emit: true }, { journals, launch: () => {} }, { journals, variablesPerEnvironment: 100 },
+    { journals: new Array(5) }]) {
+    await assert.rejects(probeUsageOwnedCohort(local, invalid), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  await assert.rejects(probeUsageOwnedCohort(local.map(item => ({ ...item, origin: config.origin, target: config.target })),
+    { journals }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
 })
