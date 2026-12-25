@@ -18,8 +18,8 @@ const serialPlan = Object.freeze({ version: 1, workers: 1, variablesPerEnvironme
 export async function runUsageFixture(page, config, controls, mode = 'fixture') {
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
-    deleteEnvironment, deleteProject, phase, record, measurement } = controls
-  check(['fixture', 'schedule', 'large-fixture', 'large-schedule'].includes(mode))
+    deleteEnvironment, deleteProject, phase, record, measurement, fixtureCohort } = controls
+  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture'].includes(mode))
   const scheduled = ['schedule', 'large-schedule'].includes(mode)
   const size = ['large-fixture', 'large-schedule'].includes(mode) ? 100 : 10
   const layout = usageFixture(size)
@@ -303,6 +303,34 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   }
 
   await prepareFixture()
+  if (mode === 'cohort-fixture') {
+    check(fixtureCohort && typeof fixtureCohort.join === 'function')
+    assertBaselineOwnership()
+    const snapshot = {
+      projects: [...ownership.projects.values()].map(({ id }) => ({ id })),
+      environments: [...ownership.environments.values()].map(({ id, folderId }) => ({ id, folderId })),
+      variables: [...ownership.variables.values()].map(({ id, collectionId }) => ({ id, collectionId })),
+    }
+    await journal.write({ event: 'USAGE_COHORT_READY', ...snapshot })
+    await fixtureCohort.join(snapshot, async () => {
+      phase('cohort_verify')
+      for (const { parent, environments } of projects) {
+        await switchProject(parent, environments[0].env)
+        for (const { env, entries } of environments) {
+          await switchEnvironment(parent, env)
+          await action('usage_verify_rows', () => verifyRows(parent, env, entries))
+        }
+      }
+      assertBaselineOwnership()
+      await journal.write({ event: 'USAGE_COHORT_VERIFIED', variables: fixtureVariables })
+      record({ event: 'USAGE_COHORT_VERIFIED', variables: fixtureVariables })
+    }, async () => {
+      await cleanupFixture()
+      check(ownership.projects.size === 0 && ownership.environments.size === 0 &&
+        ownership.variables.size === 0 && ownership.tokens.size === 0)
+    })
+    return
+  }
   if (mode === 'large-fixture') {
     // Keep the larger correctness case bounded: run every business route
     // on the populated fixture, rather than duplicating the fixed small
