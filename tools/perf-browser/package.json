@@ -12,7 +12,7 @@
     "probe": "node src/cli.mjs",
     "session": "node src/cli.mjs --session",
     "workload": "node src/deployment-cli.mjs",
-    "test": "node --test test/config.test.mjs test/probe.test.mjs test/ownership.test.mjs test/fixture.test.mjs test/scenario.test.mjs test/workload.test.mjs test/report.test.mjs test/deployment.test.mjs test/prometheus.test.mjs test/usage-plan.test.mjs test/usage-schedule.test.mjs test/usage-common.test.mjs test/usage-bulk.test.mjs test/usage-write.test.mjs test/usage-dispatch.test.mjs test/usage-network.test.mjs test/usage-cohort-report.test.mjs test/u01-manifest.test.mjs",
+    "test": "node --test test/config.test.mjs test/probe.test.mjs test/ownership.test.mjs test/fixture.test.mjs test/scenario.test.mjs test/workload.test.mjs test/report.test.mjs test/deployment.test.mjs test/prometheus.test.mjs test/usage-plan.test.mjs test/usage-schedule.test.mjs test/usage-common.test.mjs test/usage-bulk.test.mjs test/usage-write.test.mjs test/usage-dispatch.test.mjs test/usage-network.test.mjs test/usage-cohort-report.test.mjs test/u01-manifest.test.mjs test/u01-cohort.test.mjs",
     "test:browser": "node --test test/browser.test.mjs",
     "test:envshelf": "node --test test/envshelf.test.mjs",
     "usage-plan": "node src/usage-plan-cli.mjs",
