@@ -16,7 +16,8 @@ import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { collectUsagePrometheus, prometheusConfig } from '../src/prometheus.mjs'
+import { buildUsageCohortReport } from '../src/usage-cohort-report.mjs'
+import { collectUsagePrometheus, collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const docker = promisify(execFile)
 
@@ -1051,6 +1052,24 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     traffic.push({ worker, ...classes, httpRequests: network.observedStarts })
   }
   assert.deepEqual(Object.fromEntries(Object.entries(seen).map(([kind, ids]) => [kind, ids.size - 1])), result.claimed)
+  const unified = buildUsageCohortReport(result, events, size)
+  assert.equal(unified.status, 'PASS')
+  assert.deepEqual(unified.logicalActions, report.summary)
+  assert.deepEqual(unified.families, report.families)
+  assert.equal(unified.window.httpRequests, traffic.reduce((sum, item) => sum + item.httpRequests, 0))
+  assert.deepEqual(unified.workers.map(worker => ({ worker: worker.worker,
+    ...Object.fromEntries(Object.entries(worker.http.byTrafficClass).map(([kind, stats]) => [kind, stats.total])),
+    httpRequests: worker.http.summary.total })), traffic)
+  const monitoring = await collectUsageCohortPrometheus(undefined, result, events, size,
+    { fetcher: () => assert.fail('unconfigured monitor') })
+  assert.deepEqual([monitoring.status, monitoring.reason], ['UNAVAILABLE', 'NOT_CONFIGURED'])
+  assert.deepEqual(monitoring.window, unified.window)
+  assert.ok(credentials.every(secret => !JSON.stringify({ unified, monitoring }).includes(secret)))
+  const { workers: integratedWorkers, ...aggregate } = unified
+  console.log(JSON.stringify({ kind: 'usage-cohort-integrated-summary', aggregate, monitoring }))
+  for (const worker of integratedWorkers) {
+    console.log(JSON.stringify({ kind: 'usage-cohort-integrated-worker', variablesPerEnvironment: size, ...worker }))
+  }
   console.log(JSON.stringify({ kind: 'usage-measured-cohort-ci-summary', variablesPerEnvironment: size, workers: result.workers, claimed: result.claimed,
     logicalActions: report.summary, families: report.families, phases: report.phases, peakInFlight: report.peakInFlight,
     independentRunIds: starts.length, finalized: 5, traffic }))

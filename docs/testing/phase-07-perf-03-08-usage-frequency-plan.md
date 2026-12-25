@@ -211,3 +211,35 @@ Actual [PR #115 CI #552 Ubuntu job 159880770496](https://github.com/valuetodays/
 | All logical actions | 500/500 | 177 | 1379 | 3286 | 3557 |
 
 Aggregate percentiles calculated from actual pooled logical samples by the scheduler; not averages of worker percentiles. Per-worker HTTP counts vary by navigation mix/order; do not extrapolate a fixed request count from one serial plan. Real Prometheus and SQLite resource consumption unavailable from this correctness summary, and no acceptance inferred.
+
+**PERF-03.08.01C3c4d1 verified / C3c4d2 unified evidence candidate (2026-12-25).** [Main CI #553](https://github.com/valuetodays/envshelf/actions/runs/51722477158) and [PR #116 / CI #554](https://github.com/valuetodays/envshelf/actions/runs/51722783674) SUCCESS, CI Gate PASS. Actual Ubuntu jobs 159892260568/159893247328: 150/150 and 153/153 unit, Chrome 10/10 each, published Trial 4/4 and 5/5. Windows 147/150 passed plus three existing skips, Chrome 10/10 each. Main repeated small five-browser leg 500/500, 71.397s measure, 2025/350/200/0 traffic, 5 finalized. PR #116 merged at `c527c84a25b989ac94b062ee59170337cc811a92`, actual main independently verified identical. [Main CI #555](https://github.com/valuetodays/envshelf/actions/runs/51728197216) pending at kickoff, must pass before next merge.
+
+Actual PR #554: both five-browser profiles 500/500, peak five, five ready/verified/cleaned/PASS, five distinct run IDs and finalized, no foreign data change. Small 10-variable leg: 200 initial + 100 temporary IDs, prepare 52.011s, measure 48.377s, cleanup 38.339s; pooled p50/p95/p99/max 153/1212/2908/3156ms, traffic 2025 business + 350 verification + 200 maintenance + 0 unattributed = 2575. Large 100-variable leg: 2000 initial + 100 temporary IDs, 10 Projects/20 Environments, prepare 654.715s, measure 285.607s (2026-12-25T04:43:41.984Z to 04:48:27.591Z), cleanup 382.435s; pooled p50/p95/p99/max 382/3346/44607/44925ms, traffic 2025 business + 2600 verification + 200 maintenance + 0 unattributed = 4825. The larger case completed within its original 2100s budget and unchanged 360s measurement admission limit. Serial 10/100 legs 100/100, 37.815/122.465s, same prior traffic 401/401 business, 70/520 verification, 40/40 maintenance, 0/0 unattributed. Large import is dominated by a browser-driver-inclusive path with exact baseline checks; it is not evidence of SQLite latency. No real monitoring data or controlled performance acceptance.
+
+Owner authorized C3c4d2. Add bounded redacted unified cohort report builder for fixed 10/100 profiles, validate all five unique START/END/network run IDs, fixed plan identities, complete phase and task bounds, verified cleanup/finalization, exact historical claims, request outcomes/worker/index/scopes, zero dropped/unfinished/overlap/unattributed, expected verification and fixture maintenance counts and reconciled network totals. Recompute per-worker and pooled action/family and HTTP operation/traffic-class stats from actual samples, never average percentiles. Common monitoring window is intersection of all five observer windows, rejecting out-of-window tasks/requests. Shared Prometheus collector reuses existing exact-label/UTC grid, excludes out-of-window rate lookback, refuses invalid evidence; no fake serial run ID and no monitoring endpoint when unconfigured. Existing two real measured cases retain exact journal/foreign-data assertions and will emit integrated aggregate and separate worker JSON summaries into CI log; monitoring explicitly UNAVAILABLE/NOT_CONFIGURED for CI. New synthetic unit cases cover pooled percentiles, invalid evidence, short and long window monitoring. Local Node 24.24.0 targeted report/Prometheus/network 29/29 PASS and real-service test JS syntax PASS. Hosted validation pending, no real Prometheus monitoring or actual host assessment. U01 needs separate authorized isolated target and monitoring details; preserve SQLite, no service image/dependency/runtime changes, no 120-minute or Project-tail work.
+
+### C3c4d1 actual paired correctness evidence
+
+[PR #116 CI #554 Ubuntu job 159893247328](https://github.com/valuetodays/envshelf/actions/runs/51722783674/job/159893247328). Same hosted run and fixed profiles; driver-inclusive correctness, not controlled server or SQLite benchmark.
+
+| Family | PASS per leg | 10-var p50/p95/p99 ms | 100-var p50/p95/p99 ms |
+| --- | ---: | ---: | ---: |
+| Browse | 150/150 | 161/236/282 | 350/457/561 |
+| Search | 75/75 | 108/194/213 | 355/482/523 |
+| Individual | 100/100 | 131/158/180 | 368/424/447 |
+| Browser export | 50/50 | 126/168/173 | 362/419/441 |
+| Compare | 50/50 | 448/590/629 | 1222/1424/1465 |
+| Variable write | 50/50 | 1029/1146/1212 | 3038/3229/3346 |
+| Import | 25/25 | 2818/3047/3156 | 43480/44828/44925 |
+| All logical actions | 500/500 | 153/1212/2908 | 382/3346/44607 |
+
+| Worker | Business (both) | 10-var verification | 100-var verification | Maintenance (both) | Unattributed (both) | 10-var total | 100-var total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 408 | 70 | 520 | 40 | 0 | 518 | 968 |
+| 2 | 396 | 70 | 520 | 40 | 0 | 506 | 956 |
+| 3 | 408 | 70 | 520 | 40 | 0 | 518 | 968 |
+| 4 | 405 | 70 | 520 | 40 | 0 | 515 | 965 |
+| 5 | 408 | 70 | 520 | 40 | 0 | 518 | 968 |
+| Total | 2025 | 350 | 2600 | 200 | 0 | 2575 | 4825 |
+
+The large leg adds exactly 2250 verification HTTP requests without changing business or maintenance request counts. Import is low-frequency (5% of logical tasks) and includes repeated correctness verification of all baseline values; do not optimize the application from this aggregate tail alone. Real Prometheus resource/handler evidence remains unavailable and no SQLite conclusion follows from this test.
