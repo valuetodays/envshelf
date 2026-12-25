@@ -20,10 +20,16 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase, record, measurement, fixtureCohort } = controls
-  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture', 'cohort-schedule', 'large-cohort-schedule'].includes(mode))
-  const measuredCohort = ['cohort-schedule', 'large-cohort-schedule'].includes(mode)
+  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture', 'cohort-schedule', 'large-cohort-schedule', 'u01-cohort-schedule'].includes(mode))
+  const u01 = mode === 'u01-cohort-schedule'
+  const measuredCohort = u01 || ['cohort-schedule', 'large-cohort-schedule'].includes(mode)
+  const u01Plan = u01 ? fixtureCohort?.u01Plan : undefined
+  check(!u01 || (u01Plan && [1, 5].includes(u01Plan.config.workers) &&
+    [10, 100].includes(u01Plan.config.variablesPerEnvironment) && [1, 2, 3].includes(u01Plan.config.blocksPerWorker)))
+  const taskLimit = u01 ? u01Plan.config.blocksPerWorker * 100 : 100
   const scheduled = measuredCohort || ['schedule', 'large-schedule'].includes(mode)
-  const size = ['large-fixture', 'large-schedule', 'large-cohort-schedule'].includes(mode) ? 100 : 10
+  const size = u01 ? u01Plan.config.variablesPerEnvironment :
+    ['large-fixture', 'large-schedule', 'large-cohort-schedule'].includes(mode) ? 100 : 10
   const layout = usageFixture(size)
   const fixtureVariables = layout.reduce((sum, project) => sum +
     project.environments.reduce((count, env) => count + env.variables.length, 0), 0)
@@ -340,7 +346,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
         const { parent, environments } = projects[0]
         await switchProject(parent, environments[0].env)
         await selected(parent, environments[0].env)
-        browser = browserFor({ clipboard: 'disabled' }, fixtureCohort.worker)
+        browser = browserFor(u01 ? u01Plan : { clipboard: 'disabled' }, fixtureCohort.worker)
       }
       safe()
       assertBaselineOwnership()
@@ -368,13 +374,13 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
         finish: () => {
           const evidence = summarizeUsageNetwork(measurement.finish())
           check(evidence.status === 'COMPLETE' && evidence.byTrafficClass.unattributed.total === 0 &&
-            evidence.records.every(row => row.worker === fixtureCohort.worker && row.logicalIndex <= 100 && row.group !== 'auth'),
+            evidence.records.every(row => row.worker === fixtureCohort.worker && row.logicalIndex <= taskLimit && row.group !== 'auth'),
           'USAGE_NETWORK_INCOMPLETE')
           check(evidence.summary.failed === 0, 'USAGE_NETWORK_FAILURE')
           safe()
         },
         execute: task => measurement.withTask(task, async () => {
-          check(task.worker === fixtureCohort.worker)
+          check(task.worker === fixtureCohort.worker && task.index >= 1 && task.index <= taskLimit)
           phase('measure', task)
           await journal.write({ event: 'USAGE_TASK_BEGIN', ...task })
           const result = await browser.execute(task)
