@@ -908,10 +908,10 @@ async function verifyMachineExport(target, fixtureApi, cookie, unrelated, existi
     await apply(collection.id, '')
     assert.deepEqual(await fixtureApi(variablePath), [])
     await exportBytes(collection.id, session, Buffer.alloc(0))
-    await fixtureApi('collections/' + collection.id, 'DELETE')
+    await fixtureApi('collections/' + collection.id, 'DELETE', { variableCount: 0 }, 204)
   }
   assert.deepEqual(await fixtureApi('folders/' + folder.id + '/collections'), [])
-  await fixtureApi('folders/' + folder.id, 'DELETE')
+  await fixtureApi('folders/' + folder.id, 'DELETE', { collectionCount: 0, variableCount: 0 }, 204)
 }
 
 async function verifyUsageSessionCohort(dir, target, fixtureApi, measuredSize = 0, foreign, u01Profile = null) {
