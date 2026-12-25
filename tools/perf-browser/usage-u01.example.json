@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "profile": "U01-D",
+  "blocksPerWorker": 3,
+  "seed": 42,
+  "paceMs": 2000,
+  "warmupMs": 1000,
+  "cooldownMs": 1000,
+  "targetMeasureMs": 750000,
+  "measureLimitMs": 900000,
+  "target": {
+    "scope": "isolated-disposable",
+    "originSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "imageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": "cccccccccccccccccccccccccccccccccccccccc",
+    "volumeSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "monitor": {
+    "originSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "labelsSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  }
+}
