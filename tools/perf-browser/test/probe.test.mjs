@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort, probeUsageMeasuredCohort, probeLargeUsageMeasuredCohort } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort, probeUsageMeasuredCohort, probeLargeUsageMeasuredCohort, probeU01FixtureCohort } from '../src/probe.mjs'
 
 import { runUsageSessionCohort } from '../src/usage-session-cohort.mjs'
 import { runUsageOwnedCohort } from '../src/usage-owned-cohort.mjs'
@@ -459,4 +460,30 @@ test('large measured cohort rejects remote, duplicate journals and unapproved co
   }
   await assert.rejects(probeLargeUsageMeasuredCohort(local.map(item => ({ ...item, origin: config.origin, target: config.target })),
     { journals }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+})
+
+test('U01 fixture cohort rejects remote, mismatched origin, caller controls and duplicate workers before launch', async () => {
+  const origin = 'http://127.0.0.1:8080'
+  const local = Array.from({ length: 5 }, (_, i) => ({ ...config, origin, target: origin + '/',
+    username: 'synthetic-' + i, password: 'Synthetic-pass-A1' }))
+  const journals = local.map((_, i) => 'not-created-u01-' + i + '.jsonl')
+  const input = { version: 1, profile: 'U01-C', blocksPerWorker: 3, seed: 42, paceMs: 2000,
+    warmupMs: 1000, cooldownMs: 1000, targetMeasureMs: 600000, measureLimitMs: 900000,
+    target: { scope: 'isolated-disposable', originSha256: createHash('sha256').update(origin).digest('hex'),
+      imageDigest: 'sha256:' + 'a'.repeat(64), revision: 'b'.repeat(40), volumeSha256: 'c'.repeat(64) },
+    monitor: { originSha256: 'd'.repeat(64), labelsSha256: 'e'.repeat(64) } }
+  for (const invalid of [null, {}, { journals: journals.slice(1) }, { journals: new Array(5) },
+    { journals: [...journals.slice(0, 4), './' + journals[0]] }, { journals, emit: true },
+    { journals, launch: () => {} }, { journals, deploymentGrant: {} }, { journals, clock: {} }]) {
+    await assert.rejects(probeU01FixtureCohort(local, input, invalid), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  for (const configs of [local.slice(1), [...local.slice(0, 4), local[0]],
+    local.map(item => ({ ...item, origin: config.origin, target: config.target })),
+    local.map(item => ({ ...item, origin: 'http://127.0.0.1:8081', target: 'http://127.0.0.1:8081/' }))]) {
+    await assert.rejects(probeU01FixtureCohort(configs, input, { journals }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  await assert.rejects(probeU01FixtureCohort(local, { ...input, profile: 'U01-A' }, { journals }),
+    { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  await assert.rejects(probeU01FixtureCohort(local, { ...input, measureLimitMs: 360000 }, { journals }),
+    { code: 'INVALID_U01_MANIFEST' })
 })
