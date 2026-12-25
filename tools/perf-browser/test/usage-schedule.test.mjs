@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { scheduleUsage } from '../src/usage-schedule.mjs'
 import { USAGE_WEIGHTS } from '../src/usage-plan.mjs'
-import { runUsageMeasuredCohort } from '../src/usage-measured-cohort.mjs'
+import { runUsageMeasuredCohort, runLargeUsageMeasuredCohort } from '../src/usage-measured-cohort.mjs'
 
 const input = {
   version: 1, workers: 1, variablesPerEnvironment: 10, blocksPerWorker: 1,
@@ -276,11 +276,11 @@ test('measurement hooks are absent on failed preparation and errors stop admissi
   assert.equal(endFailed.cleaning.length, 0)
 })
 
-function measuredSnapshot(worker, claim) {
-  const base = worker * 100
+function measuredSnapshot(worker, claim, size = 10) {
+  const base = worker * (size === 10 ? 100 : 1000)
   const projects = Array.from({ length: 2 }, (_, i) => ({ id: base + i + 1 }))
   const environments = Array.from({ length: 4 }, (_, i) => ({ id: base + i + 1, folderId: projects[Math.floor(i / 2)].id }))
-  const variables = Array.from({ length: 40 }, (_, i) => ({ id: base + i + 1, collectionId: environments[Math.floor(i / 10)].id }))
+  const variables = Array.from({ length: size * 4 }, (_, i) => ({ id: base + i + 1, collectionId: environments[Math.floor(i / size)].id }))
   for (const [kind, items] of Object.entries({ projects, environments, variables })) {
     for (const item of items) {
       claim(kind, item.id)
@@ -539,4 +539,52 @@ test('measured cohort closes every window and refuses cleanup after measurement 
   assert.deepEqual(finished.sort(), [1, 2, 3, 4, 5])
   assert.ok(result.workers.every(worker => !worker.cleaned))
   assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('large measured cohort seals 2000 initial and 100 transient exact IDs with the same bounded 500 tasks', { timeout: 5000 }, async () => {
+  const result = await runLargeUsageMeasuredCohort(async (worker, { claim, join }) => {
+    const snapshot = measuredSnapshot(worker, claim, 100)
+    await join(snapshot, {
+      verify: () => snapshot, start: () => {}, finish: () => {},
+      execute: task => measuredTask(task, claim, snapshot), cleanup: pass,
+    })
+    return pass()
+  }, clock())
+  assert.equal(result.status, 'PASS')
+  assert.equal(result.schedule.summary.passed, 500)
+  assert.equal(result.schedule.measureLimitMs, 360000)
+  assert.equal(result.schedule.peakInFlight, 5)
+  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: 2100 })
+  assert.ok(result.workers.every(worker => worker.ready && worker.verified && worker.cleaned && worker.status === 'PASS'))
+})
+
+test('large measured cohort refuses small or uneven fixture and altered parent edges before cleanup', { timeout: 5000 }, async () => {
+  for (const fault of ['small', 'uneven', 'parent']) {
+    const result = await runLargeUsageMeasuredCohort(async (worker, { claim, join }) => {
+      const snapshot = measuredSnapshot(worker, claim, fault === 'small' ? 10 : 100)
+      if (fault === 'uneven') {
+        snapshot.variables[0].collectionId = snapshot.environments[1].id
+      }
+      await join(snapshot, {
+        verify: () => {
+          if (fault === 'parent') {
+            const changed = structuredClone(snapshot)
+            const first = changed.variables[0]
+            const second = changed.variables[100]
+            const firstParent = first.collectionId
+            first.collectionId = second.collectionId
+            second.collectionId = firstParent
+            return changed
+          }
+          return snapshot
+        },
+        start: () => assert.fail('unexpected measure'), finish: () => assert.fail('unexpected finish'),
+        execute: () => assert.fail('unexpected task'), cleanup: () => assert.fail('unsafe cleanup'),
+      })
+      return pass()
+    }, clock())
+    assert.equal(result.status, 'FAIL')
+    assert.equal(result.schedule.summary.total, 0)
+    assert.ok(result.workers.every(worker => !worker.cleaned))
+  }
 })
