@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort } from '../src/probe.mjs'
+
+import { runUsageSessionCohort } from '../src/usage-session-cohort.mjs'
 
 const config = parseConfig(['--target', 'https://test.example.com'])
 test('request policy allows same-origin reads but not mutating/cross-origin requests', () => {
@@ -209,5 +211,90 @@ test('larger serial schedule rejects remote and caller-selected controls before 
     { ...journal, plan: {} }, { ...journal, launch: () => {} }, { ...journal, measureLimitMs: 900000 },
     { ...journal, deploymentGrant: {} }, { ...journal, signal: {} }, { ...journal, emit: true }]) {
     await assert.rejects(probeLargeUsageSchedule(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+})
+
+test('five-session cohort waits for all ready and verifies peers after first finalization', async () => {
+  const trace = []
+  const result = await runUsageSessionCohort(async (worker, join) => {
+    trace.push('ready:' + worker)
+    await join(async () => { trace.push('peer:' + worker) })
+    trace.push('closed:' + worker)
+    return { status: 'PASS' }
+  })
+  assert.equal(result.status, 'PASS')
+  assert.deepEqual(trace.slice(0, 5), ['ready:1', 'ready:2', 'ready:3', 'ready:4', 'ready:5'])
+  assert.equal(trace[5], 'closed:1')
+  assert.equal(result.workers.filter(worker => worker.peerVerified).length, 4)
+  assert.ok(result.workers.every(worker => worker.ready && worker.status === 'PASS'))
+  for (let worker = 2; worker <= 5; worker += 1) {
+    assert.ok(trace.indexOf('peer:' + worker) > trace.indexOf('closed:1'))
+    assert.ok(trace.indexOf('closed:' + worker) > trace.indexOf('peer:' + worker))
+  }
+})
+
+test('five-session cohort releases admitted peers on failure before readiness', { timeout: 2000 }, async () => {
+  const started = []
+  const closed = []
+  const result = await runUsageSessionCohort(async (worker, join) => {
+    started.push(worker)
+    try {
+      if (worker === 3) {
+        throw new Error('private synthetic detail')
+      }
+      await join(async () => { assert.fail('peer verification must not run') })
+      return { status: 'PASS' }
+    } finally {
+      closed.push(worker)
+    }
+  })
+  assert.equal(result.status, 'FAIL')
+  assert.deepEqual(started, [1, 2, 3])
+  assert.deepEqual(closed.sort(), [1, 2, 3])
+  assert.deepEqual(result.workers.map(worker => worker.status), ['FAIL', 'FAIL', 'FAIL', 'NOT_STARTED', 'NOT_STARTED'])
+  assert.ok(!JSON.stringify(result).includes('private synthetic detail'))
+})
+
+test('five-session cohort fails and drains if the first session finalization fails', { timeout: 2000 }, async () => {
+  const closed = []
+  const result = await runUsageSessionCohort(async (worker, join) => {
+    await join(async () => { assert.fail('failed first session cannot release peer verification') })
+    closed.push(worker)
+    return { status: worker === 1 ? 'FAIL' : 'PASS' }
+  })
+  assert.equal(result.status, 'FAIL')
+  assert.deepEqual(closed.sort(), [1, 2, 3, 4, 5])
+  assert.ok(result.workers.every(worker => worker.ready && !worker.peerVerified && worker.status === 'FAIL'))
+})
+
+test('five-session cohort rejects missing readiness and peer verification errors', { timeout: 2000 }, async () => {
+  const missing = await runUsageSessionCohort(async () => ({ status: 'PASS' }))
+  assert.equal(missing.status, 'FAIL')
+  assert.equal(missing.workers[1].status, 'NOT_STARTED')
+  const failed = await runUsageSessionCohort(async (worker, join) => {
+    await join(async () => {
+      if (worker === 3) {
+        throw new Error('private synthetic detail')
+      }
+    })
+    return { status: 'PASS' }
+  })
+  assert.equal(failed.status, 'FAIL')
+  assert.equal(failed.workers[2].status, 'FAIL')
+  assert.ok(!JSON.stringify(failed).includes('private synthetic detail'))
+})
+
+test('five-session preflight rejects invalid groups and caller-supplied launch before access', async () => {
+  const origin = 'http://127.0.0.1:8080'
+  const local = Array.from({ length: 5 }, (_, i) => ({ ...config, origin, target: origin + '/',
+    username: 'synthetic-' + i, password: 'Synthetic-pass-A1' }))
+  for (const invalid of [null, [], local.slice(1), [...local, local[0]], [...local.slice(0, 4), local[0]],
+    local.map(item => ({ ...item, origin: config.origin, target: config.target })),
+    local.map(item => ({ ...item, origin: 'invalid', target: 'invalid/' })),
+    [...local.slice(0, 4), { ...local[4], target: config.target }]]) {
+    await assert.rejects(probeUsageSessionCohort(invalid), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  for (const inputs of [null, { launch: () => {} }, { workspaceJournal: 'never-created.jsonl' }, { emit: true }]) {
+    await assert.rejects(probeUsageSessionCohort(local, inputs), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
   }
 })

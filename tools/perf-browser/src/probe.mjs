@@ -8,6 +8,7 @@ import { runWorkspace } from './workspace.mjs'
 import { observeNetwork, observeUsageNetwork } from './network.mjs'
 import { summarizeUsageNetwork } from './usage-network.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
+import { runUsageSessionCohort } from './usage-session-cohort.mjs'
 
 export function allowedRequest(url, method, origin) {
   try {
@@ -41,6 +42,42 @@ export async function probeLargeUsageSchedule(config, inputs) {
   return usageProbe(config, inputs, 'large-schedule')
 }
 
+// Closed, read-only apart from sign-in/out, disposable loopback preflight.
+export async function probeUsageSessionCohort(configs, inputs = {}) {
+  if (!Array.isArray(configs) || configs.length !== 5 || !inputs ||
+      Object.getPrototypeOf(inputs) !== Object.prototype ||
+      Object.keys(inputs).some(key => key !== 'emit') ||
+      (inputs.emit !== undefined && typeof inputs.emit !== 'function')) {
+    throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+  const usernames = new Set()
+  const origin = configs[0]?.origin
+  for (const config of configs) {
+    if (!config || typeof config.origin !== 'string' || config.origin !== origin ||
+        config.target !== origin + '/' || typeof config.username !== 'string' ||
+        !config.username || typeof config.password !== 'string' || !config.password) {
+      throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+    }
+    try {
+      const url = new URL(config.origin)
+      if (!['http:', 'https:'].includes(url.protocol) || url.origin !== config.origin) {
+        throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+      }
+      assertFixture(config, 'session-cohort')
+    } catch {
+      throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+    }
+    const name = config.username.toLowerCase()
+    if (usernames.has(name)) {
+      throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+    }
+    usernames.add(name)
+  }
+  return runUsageSessionCohort((worker, join) => runProbe(configs[worker - 1], {
+    session: true, emit: event => inputs.emit?.({ ...event, worker }),
+  }, undefined, false, join))
+}
+
 async function usageProbe(config, inputs, mode) {
   if (!config || typeof config !== 'object' || !inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
       typeof inputs.workspaceJournal !== 'string' || !inputs.workspaceJournal.trim() ||
@@ -54,7 +91,7 @@ async function usageProbe(config, inputs, mode) {
   return runProbe(config, { ...inputs, session: true }, undefined, mode)
 }
 
-async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared, usageFixtureMode = false) {
+async function runProbe(config, { launch = options => chromium.launch(options), emit = () => {}, session = false, workspaceJournal, scenario, deploymentGrant } = {}, shared, usageFixtureMode = false, sessionWork) {
   if (scenario !== undefined && workspaceJournal === undefined) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
@@ -72,7 +109,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: sessionWork ? 'usage_session_cohort' : usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
@@ -188,7 +225,9 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
         work: workspaceJournal ? async () => {
           code = 'WORKSPACE_FAILED'
           usageOutcome = await runWorkspace(page, config, { ...controls, runId, journalPath: workspaceJournal, plan, usageFixtureMode, measurement })
-        } : undefined,
+        } : sessionWork ? () => sessionWork(() => runSession(page, config, {
+          ...controls, login: false, logout: false,
+        })) : undefined,
       })
     }
     // A safe incomplete schedule may clean and sign out, but cannot pass.

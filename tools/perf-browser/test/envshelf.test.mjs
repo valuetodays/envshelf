@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
@@ -703,6 +703,12 @@ async function verifyFixture(mode = 'standard') {
     assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     const scheduledUnchanged = await fixtureApi('variables/' + existingVariable.id + '/reveal', 'POST', { purpose: 'reveal' })
     assert.ok(scheduledUnchanged.id === existingVariable.id && scheduledUnchanged.value === 'synthetic')
+    await verifyUsageSessionCohort(target, fixtureApi)
+    assert.deepEqual(await fixtureApi('folders'), baseline)
+    assert.deepEqual(await fixtureApi('folders/' + unrelated.id + '/collections'), baselineEnvs)
+    assert.deepEqual(await fixtureApi('collections/' + existing.id + '/variables'), baselineVariables)
+    assert.deepEqual(await fixtureApi('tokens?limit=100&offset=0'), baselineTokens)
+    assert.deepEqual(await fixtureApi('tokens/' + seed.id), baselineToken)
     await fixtureApi('auth/logout', 'POST')
 
   } finally {
@@ -766,6 +772,64 @@ async function verifyFixture(mode = 'standard') {
   }
 }
 
+
+// Fixture administration is outside the browser preflight. Only exact user
+// IDs created by this disposable test are deleted; failure destroys the
+// disposable service through the existing outer fixture finalizer.
+async function verifyUsageSessionCohort(target, fixtureApi) {
+  const original = await fixtureApi('users')
+  const configs = []
+  const createdIds = new Set()
+  const credentials = []
+  const suffix = randomBytes(6).toString('hex')
+  for (let worker = 1; worker <= 5; worker += 1) {
+    const username = 'cohort-' + worker + '-' + suffix
+    const password = 'Aa1$PERF_TEST_LITERAL#' + randomBytes(18).toString('hex')
+    const user = await fixtureApi('users', 'POST', { username, password })
+    assert.ok(Number.isSafeInteger(user.id) && user.id > 1 && !createdIds.has(user.id) &&
+      !original.some(item => item.id === user.id) && user.username === username && user.enabled === true)
+    createdIds.add(user.id)
+    credentials.push(username, password)
+    configs.push(parseSessionConfig(['--target', target, '--channel', 'chrome'], {
+      ENVSHELF_PERF_USERNAME: username, ENVSHELF_PERF_PASSWORD: password,
+    }))
+  }
+  const events = []
+  const result = await probeUsageSessionCohort(configs, { emit: event => events.push(event) })
+  assert.ok(credentials.every(secret => !JSON.stringify({ result, events }).includes(secret)))
+  if (result.status !== 'PASS') {
+    console.log(JSON.stringify({ result, events }))
+  }
+  assert.equal(result.status, 'PASS')
+  assert.equal(result.workers.length, 5)
+  assert.equal(result.workers.filter(worker => worker.peerVerified).length, 4)
+  const starts = events.filter(event => event.event === 'START')
+  assert.equal(starts.length, 5)
+  assert.equal(new Set(starts.map(event => event.runId)).size, 5)
+  const firstEnd = events.findIndex(event => event.worker === 1 && event.event === 'END')
+  const firstLogout = events.findIndex(event => event.worker === 1 && event.action === 'logout')
+  assert.ok(firstLogout >= 0 && firstEnd > firstLogout)
+  for (let worker = 1; worker <= 5; worker += 1) {
+    const own = events.filter(event => event.worker === worker)
+    const actions = own.filter(event => event.event === 'ACTION')
+    assert.deepEqual(actions.map(event => event.action), worker === 1 ?
+      ['login', 'session_reload', 'logout', 'signed_out_reload'] :
+      ['login', 'session_reload', 'session_reload', 'logout', 'signed_out_reload'])
+    assert.ok(actions.every(event => event.status === 'PASS'))
+    assert.equal(own.at(-1).event, 'END')
+    assert.equal(own.at(-1).status, 'PASS')
+    assert.ok(events.indexOf(actions[1]) < firstLogout)
+    if (worker !== 1) {
+      assert.ok(events.indexOf(actions[2]) > firstEnd)
+    }
+  }
+  for (const id of createdIds) {
+    await fixtureApi('users/' + id, 'DELETE')
+  }
+  assert.deepEqual(await fixtureApi('users'), original)
+  console.log(JSON.stringify({ kind: 'usage-session-cohort-ci-summary',
+    workers: result.workers, independentRunIds: starts.length, finalized: 5 }))
+}
 
 async function verifyUsageSchedule(dir, sessionConfig, env, target, size, { unrelated, existing, existingVariable }) {
   const scheduleJournal = join(dir, 'usage-schedule-' + size + '.jsonl')
