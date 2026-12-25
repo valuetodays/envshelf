@@ -1,4 +1,5 @@
 import { actionStats } from './report.mjs'
+import { compileU01Manifest } from './u01-manifest.mjs'
 import { summarizeUsageNetwork } from './usage-network.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, USAGE_PHASES } from './usage-plan.mjs'
 import { NETWORK_GROUPS, NETWORK_METHODS, USAGE_NETWORK_LIMIT, USAGE_TRAFFIC_CLASSES } from './network.mjs'
@@ -21,17 +22,73 @@ function networkStats(rows, from, until, limit) {
 // report from actual task/request samples, not mean-of-worker percentiles.
 // Missing or contradictory evidence cannot yield a passing report or window.
 export function buildUsageCohortReport(result, events, size) {
-  const fail = { schemaVersion: 1, kind: 'usage-cohort-report', status: 'FAIL', reason: 'INVALID_COHORT_EVIDENCE', window: null }
-  if (![10, 100].includes(size) || !Array.isArray(events) || events.length > 50000 ||
-      result?.status !== 'PASS' || !Array.isArray(result.workers) || result.workers.length !== 5 ||
-      result.claimed?.projects !== 10 || result.claimed?.environments !== 20 || result.claimed?.variables !== size * 20 + 100) {
+  if (![10, 100].includes(size)) {
+    return invalidCohort()
+  }
+  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
+    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+  return buildCohort(result, events, plan, 360000, size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort')
+}
+
+function invalidCohort() {
+  return { schemaVersion: 1, kind: 'usage-cohort-report', status: 'FAIL', reason: 'INVALID_COHORT_EVIDENCE', window: null }
+}
+
+// Separate manifest-bound report entry. Offline fingerprints and synthetic
+// event tests are not proof of target readiness, journal integrity, or
+// performance acceptance. The browser adapter must additionally verify its
+// actual owned journal before publishing a result.
+export function buildU01BrowserCohortReport(input, result, events) {
+  const fail = { ...invalidCohort(), kind: 'u01-browser-cohort-report', targetAuthorization: 'NOT_GRANTED',
+    performanceAcceptance: 'NOT_ESTABLISHED' }
+  let manifest
+  try {
+    manifest = compileU01Manifest(input)
+  } catch {
+    return fail
+  }
+  const range = manifest.measurement.requiredMeasuredRangeMs
+  const measureMs = result?.schedule?.phases?.[2]?.elapsedMs
+  if (result?.kind !== 'u01-callback-cohort' || result.planSha256 !== manifest.planSha256 ||
+      result.manifestSha256 !== manifest.manifestSha256 || result.ownershipComplete !== true ||
+      result.measurement?.source !== 'CALLBACK_ONLY' || result.measurement.durationStatus !== 'IN_RANGE' ||
+      result.measurement.elapsedMs !== measureMs || !duration(measureMs) || measureMs < range[0] || measureMs > range[1] ||
+      result.targetAuthorization !== 'NOT_GRANTED' || result.performanceAcceptance !== 'NOT_ESTABLISHED') {
+    return fail
+  }
+  const blocks = manifest.plan.workers.flatMap(({ worker }) =>
+    Array.from({ length: manifest.plan.config.blocksPerWorker }, (_, index) =>
+      ({ worker, block: index + 1, planned: 100, settled: 100, passed: 100, status: 'COMPLETE' })))
+  if (!Array.isArray(result.blocks) || result.blocks.length !== blocks.length ||
+      !blocks.every((block, index) => Object.entries(block).every(([key, value]) => result.blocks[index]?.[key] === value))) {
+    return fail
+  }
+  const report = buildCohort(result, events, manifest.plan, manifest.measurement.admissionLimitMs, 'usage_u01_fixture_cohort', range)
+  if (report.status !== 'PASS') {
+    return fail
+  }
+  return { ...report, kind: 'u01-browser-cohort-report', planSha256: manifest.planSha256,
+    manifestSha256: manifest.manifestSha256, blocks, targetAuthorization: 'NOT_GRANTED',
+    performanceAcceptance: 'NOT_ESTABLISHED' }
+}
+
+function buildCohort(result, events, plan, admissionLimitMs, scenario, range) {
+  const fail = invalidCohort()
+  const { workers: workerCount, variablesPerEnvironment: size, blocksPerWorker } = plan.config
+  const count = plan.totalPlannedActions
+  const projects = 2 * workerCount
+  const environments = 4 * workerCount
+  const variables = environments * size + workerCount * blocksPerWorker * 20
+  if (!Array.isArray(events) || events.length > 50000 ||
+      result?.status !== 'PASS' || !Array.isArray(result.workers) || result.workers.length !== workerCount ||
+      result.claimed?.projects !== projects || result.claimed?.environments !== environments || result.claimed?.variables !== variables) {
     return fail
   }
   const schedule = result.schedule
   if (schedule?.status !== 'PASS' || schedule.reason !== 'PLAN_COMPLETE' || schedule.recoveryRequired !== false ||
-      schedule.plannedActions !== 500 || schedule.measureLimitMs !== 360000 || schedule.peakInFlight !== 5 ||
-      !Array.isArray(schedule.actions) || schedule.actions.length !== 500 ||
-      schedule.summary?.passed !== 500 || schedule.summary.total !== 500 || schedule.summary.failed !== 0 ||
+      schedule.plannedActions !== count || schedule.measureLimitMs !== admissionLimitMs || schedule.peakInFlight !== workerCount ||
+      !Array.isArray(schedule.actions) || schedule.actions.length !== count ||
+      schedule.summary?.passed !== count || schedule.summary.total !== count || schedule.summary.failed !== 0 ||
       !Array.isArray(schedule.phases) || schedule.phases.length !== USAGE_PHASES.length ||
       !schedule.phases.every((phase, index) => phase?.name === USAGE_PHASES[index] &&
         validUtc(phase.startedAt) && validUtc(phase.endedAt) && duration(phase.elapsedMs) &&
@@ -39,12 +96,10 @@ export function buildUsageCohortReport(result, events, size) {
     return fail
   }
   const measure = schedule.phases[2]
-  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
-    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
   const starts = events.filter(row => row?.event === 'START')
   const ends = events.filter(row => row?.event === 'END')
   const networks = events.filter(row => row?.event === 'USAGE_NETWORK')
-  if ([starts, ends, networks].some(rows => rows.length !== 5) || new Set(starts.map(row => row.runId)).size !== 5) {
+  if ([starts, ends, networks].some(rows => rows.length !== workerCount) || new Set(starts.map(row => row.runId)).size !== workerCount) {
     return fail
   }
   const workers = []
@@ -58,7 +113,7 @@ export function buildUsageCohortReport(result, events, size) {
     const tasks = own(schedule.actions)
     if (state.length !== 1 || state[0].ready !== true || state[0].verified !== true || state[0].cleaned !== true || state[0].status !== 'PASS' ||
         [starts, ends, networks].some(rows => own(rows).length !== 1) || !validId(start.runId) ||
-        start.scenario !== (size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort') ||
+        start.scenario !== scenario ||
         end.runId !== start.runId || end.status !== 'PASS' || end.code !== 'OK' ||
         network.runId !== start.runId || network.status !== 'COMPLETE' || network.kind !== 'usage-network' ||
         network.limit !== USAGE_NETWORK_LIMIT || network.dropped !== 0 || network.unfinished !== 0 ||
@@ -66,7 +121,7 @@ export function buildUsageCohortReport(result, events, size) {
         ![start.startedAt, end.startedAt, end.endedAt, network.windowStartedAt, network.windowEndedAt].every(validUtc) ||
         end.startedAt !== start.startedAt || start.startedAt > network.windowStartedAt || end.endedAt < network.windowEndedAt ||
         network.windowStartedAt < measure.startedAt || network.windowEndedAt > measure.endedAt ||
-        network.windowStartedAt >= network.windowEndedAt || tasks.length !== 100 ||
+        network.windowStartedAt >= network.windowEndedAt || tasks.length !== actions.length ||
         !tasks.every((task, i) => JSON.stringify(taskFields(task)) === JSON.stringify(taskFields({ worker, ...actions[i] })) &&
           task.status === 'PASS' && duration(task.elapsedMs) && validUtc(task.startedAt) && validUtc(task.endedAt) &&
           network.windowStartedAt <= task.startedAt && task.startedAt <= task.endedAt && task.endedAt <= network.windowEndedAt &&
@@ -86,9 +141,19 @@ export function buildUsageCohortReport(result, events, size) {
       return fail
     }
     const stats = networkStats(records, network.windowStartedAt, network.windowEndedAt, USAGE_NETWORK_LIMIT)
-    if (stats.byTrafficClass.verification.total !== 10 + 5 * (size + 2) || stats.byTrafficClass.fixture_maintenance.total !== 40 ||
+    if (stats.byTrafficClass.verification.total !== blocksPerWorker * (10 + 5 * (size + 2)) ||
+        stats.byTrafficClass.fixture_maintenance.total !== blocksPerWorker * 40 ||
         USAGE_TRAFFIC_CLASSES.some(kind => stats.byTrafficClass[kind].total !== network.byTrafficClass?.[kind]?.total)) {
       return fail
+    }
+    // Do not allow verification or maintenance traffic from one block to
+    // compensate for missing evidence in another block.
+    for (let block = 1; block <= blocksPerWorker; block += 1) {
+      const rows = records.filter(row => Math.ceil(row.logicalIndex / 100) === block)
+      if (rows.filter(row => row.trafficClass === 'verification').length !== 10 + 5 * (size + 2) ||
+          rows.filter(row => row.trafficClass === 'fixture_maintenance').length !== 40) {
+        return fail
+      }
     }
     pooled.push(...records)
     workers.push({ worker, runId: start.runId, startedAt: network.windowStartedAt, endedAt: network.windowEndedAt,
@@ -96,17 +161,18 @@ export function buildUsageCohortReport(result, events, size) {
   }
   const from = workers.map(row => row.startedAt).sort().at(-1)
   const until = workers.map(row => row.endedAt).sort()[0]
-  if (from >= until || Date.parse(until) - Date.parse(from) > 1800000 ||
+  const windowMs = Date.parse(until) - Date.parse(from)
+  if (from >= until || windowMs > 1800000 || (range && (windowMs < range[0] || windowMs > range[1])) ||
       schedule.actions.some(row => row.startedAt < from || row.endedAt > until) ||
       pooled.some(row => row.startedAt < from || row.endedAt > until)) {
     return fail
   }
   return { schemaVersion: 1, kind: 'usage-cohort-report', status: 'PASS', reason: 'OK', variablesPerEnvironment: size,
-    window: { runIds: workers.map(row => row.runId), startedAt: from, endedAt: until, logicalActions: 500, httpRequests: pooled.length },
-    peakInFlight: 5, claimed: { projects: 10, environments: 20, variables: size * 20 + 100 },
+    window: { runIds: workers.map(row => row.runId), startedAt: from, endedAt: until, logicalActions: count, httpRequests: pooled.length },
+    peakInFlight: workerCount, claimed: { projects, environments, variables },
     phases: schedule.phases.map(({ name, startedAt, endedAt, elapsedMs }) => ({ name, startedAt, endedAt, elapsedMs })),
     logicalActions: actionStats(schedule.actions), families: familyStats(schedule.actions),
-    http: networkStats(pooled, from, until, USAGE_NETWORK_LIMIT * 5), workers }
+    http: networkStats(pooled, from, until, USAGE_NETWORK_LIMIT * workerCount), workers }
 }
 
 // Diagnostic-only evidence for failed fixed-profile CI runs. Never emit raw

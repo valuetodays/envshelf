@@ -3,13 +3,14 @@ import { test } from 'node:test'
 import { compileUsagePlan } from '../src/usage-plan.mjs'
 import { summarizeUsageNetwork } from '../src/usage-network.mjs'
 import { USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
+import { compileU01Manifest } from '../src/u01-manifest.mjs'
+import { buildU01BrowserCohortReport, buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
 import { collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const epoch = Date.parse('2026-12-25T00:00:00.000Z')
 const at = ms => new Date(epoch + ms).toISOString()
-function evidence(size, measureMs = 300000) {
-  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
+function evidence(size, measureMs = 300000, manifest) {
+  const plan = manifest?.plan ?? compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
     seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
   const phases = [['prepare', 0, 1000], ['warmup', 1000, 2000], ['measure', 2000, 2000 + measureMs],
     ['cooldown', 2000 + measureMs, 3000 + measureMs], ['cleanup', 3000 + measureMs, 4000 + measureMs]]
@@ -37,16 +38,27 @@ function evidence(size, measureMs = 300000) {
         add('fixture_maintenance', 8)
       }
     }
-    events.push({ event: 'START', worker, runId, startedAt: at(0), scenario: size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort' },
+    events.push({ event: 'START', worker, runId, startedAt: at(0), scenario: manifest ? 'usage_u01_fixture_cohort' : size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort' },
       { event: 'USAGE_NETWORK', worker, runId, ...summarizeUsageNetwork({ records: rows, limit: USAGE_NETWORK_LIMIT,
         dropped: 0, unfinished: 0, overlap: 0, preWindowDropped: 0, scopeActiveAtClose: false,
         windowStartedAt: at(2000 + worker), windowEndedAt: at(2000 + measureMs - worker) }) },
       { event: 'END', worker, runId, status: 'PASS', code: 'OK', startedAt: at(0), endedAt: at(4000 + measureMs) })
     workers.push({ worker, ready: true, verified: true, cleaned: true, status: 'PASS' })
   }
-  return { events, result: { status: 'PASS', workers, claimed: { projects: 10, environments: 20, variables: size * 20 + 100 },
-    schedule: { status: 'PASS', reason: 'PLAN_COMPLETE', recoveryRequired: false, measureLimitMs: 360000, plannedActions: 500,
-      peakInFlight: 5, phases, actions, summary: { total: 500, passed: 500, failed: 0 } } } }
+  const count = plan.totalPlannedActions
+  const result = { status: 'PASS', workers, claimed: { projects: workers.length * 2, environments: workers.length * 4,
+    variables: workers.length * (size * 4 + plan.config.blocksPerWorker * 20) },
+    schedule: { status: 'PASS', reason: 'PLAN_COMPLETE', recoveryRequired: false,
+      measureLimitMs: manifest?.measurement.admissionLimitMs ?? 360000, plannedActions: count,
+      peakInFlight: workers.length, phases, actions, summary: { total: count, passed: count, failed: 0 } } }
+  if (manifest) {
+    Object.assign(result, { kind: 'u01-callback-cohort', planSha256: manifest.planSha256, manifestSha256: manifest.manifestSha256,
+      ownershipComplete: true, measurement: { source: 'CALLBACK_ONLY', elapsedMs: measureMs, durationStatus: 'IN_RANGE' },
+      targetAuthorization: 'NOT_GRANTED', performanceAcceptance: 'NOT_ESTABLISHED',
+      blocks: workers.flatMap(({ worker }) => Array.from({ length: plan.config.blocksPerWorker }, (_, index) =>
+        ({ worker, block: index + 1, planned: 100, settled: 100, passed: 100, status: 'COMPLETE' }))) })
+  }
+  return { events, result }
 }
 test('cohort report pools actual sample percentiles and intersects five observer windows', () => {
   for (const size of [10, 100]) {
@@ -169,4 +181,62 @@ test('failed cohort diagnostic excludes arbitrary strings, bad task evidence and
   assert.equal(diagnostic.workers[2].http.status, 'UNAVAILABLE')
   assert.ok(!JSON.stringify(diagnostic).includes('PRIVATE_'))
   assert.equal(buildUsageCohortFailureDiagnostic({ status: 'PASS' }, [], 10).evidence, 'UNAVAILABLE')
+})
+
+function u01Evidence(profile = 'U01-D', measureMs = 615000) {
+  const input = { version: 1, profile, blocksPerWorker: 3, seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000,
+    targetMeasureMs: 615000, measureLimitMs: 900000,
+    target: { scope: 'isolated-disposable', originSha256: 'a'.repeat(64), imageDigest: 'sha256:' + 'b'.repeat(64),
+      revision: 'c'.repeat(40), volumeSha256: 'd'.repeat(64) },
+    monitor: { originSha256: 'e'.repeat(64), labelsSha256: 'f'.repeat(64) } }
+  const manifest = compileU01Manifest(input)
+  return { input, ...evidence(manifest.plan.config.variablesPerEnvironment, measureMs, manifest) }
+}
+
+test('U01 observer reconciliation accepts complete bounded one and five-worker three-block event samples', () => {
+  for (const profile of ['U01-A', 'U01-D']) {
+    const { input, result, events } = u01Evidence(profile)
+    const report = buildU01BrowserCohortReport(input, result, events)
+    const count = profile === 'U01-A' ? 300 : 1500
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.window.logicalActions, count)
+    assert.equal(report.blocks.length, count / 100)
+    assert.equal(report.http.byTrafficClass.verification.total, count / 100 * (profile === 'U01-A' ? 70 : 520))
+    assert.equal(report.http.byTrafficClass.fixture_maintenance.total, count / 100 * 40)
+    assert.equal(report.performanceAcceptance, 'NOT_ESTABLISHED')
+    assert.equal(report.targetAuthorization, 'NOT_GRANTED')
+    assert.equal(report.manifestSha256, result.manifestSha256)
+    assert.equal(buildUsageCohortReport(result, events, 100).status, 'FAIL')
+  }
+})
+
+test('U01 observer reconciliation rejects incomplete or inconsistent manifest, worker, task and duration evidence', () => {
+  const cases = [
+    ({ input }) => { input.seed = 43 },
+    ({ result }) => { result.blocks[1].passed = 99 },
+    ({ result }) => { result.measurement.elapsedMs = 610000 },
+    ({ result }) => { result.schedule.measureLimitMs = 360000 },
+    ({ result }) => { result.schedule.actions.find(row => row.index === 101).block = 1 },
+    ({ events }) => { events[3].runId = events[0].runId },
+    ({ events }) => { events[1].windowEndedAt = at(590000) },
+    ({ events }) => { events[1].overlap = 1 },
+    ({ events }) => { events[1].records[0].logicalIndex = 301 },
+    ({ events }) => { events[1].records[0].trafficClass = 'unattributed' },
+  ]
+  for (const change of cases) {
+    const data = u01Evidence()
+    change(data)
+    assert.equal(buildU01BrowserCohortReport(data.input, data.result, data.events).status, 'FAIL')
+  }
+  const tooShort = u01Evidence('U01-A', 600000)
+  assert.equal(buildU01BrowserCohortReport(tooShort.input, tooShort.result, tooShort.events).status, 'FAIL')
+})
+
+test('U01 observer reconciliation rejects a missing block request even when total traffic is unchanged', () => {
+  const { input, result, events } = u01Evidence()
+  const network = events[1]
+  const row = network.records.find(item => item.logicalIndex <= 100 && item.trafficClass === 'verification')
+  const task = result.schedule.actions.find(item => item.worker === 1 && item.index === 101)
+  Object.assign(row, { logicalIndex: task.index, startedAt: task.startedAt, endedAt: task.startedAt })
+  assert.equal(buildU01BrowserCohortReport(input, result, events).status, 'FAIL')
 })

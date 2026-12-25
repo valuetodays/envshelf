@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
-import { ProbeError } from './config.mjs'
+import { pinSessionConfig, ProbeError } from './config.mjs'
 import { runSession, sessionRequest } from './session.mjs'
 import { assertFixture, assertDeployment, workspaceRequest } from './ownership.mjs'
 import { runWorkspace } from './workspace.mjs'
@@ -10,7 +10,8 @@ import { summarizeUsageNetwork } from './usage-network.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
 import { runUsageSessionCohort } from './usage-session-cohort.mjs'
 import { runUsageOwnedCohort } from './usage-owned-cohort.mjs'
-import { runUsageMeasuredCohort, runLargeUsageMeasuredCohort } from './usage-measured-cohort.mjs'
+import { runUsageMeasuredCohort, runLargeUsageMeasuredCohort, runU01MeasuredCohort } from './usage-measured-cohort.mjs'
+import { compileU01Manifest } from './u01-manifest.mjs'
 import { resolve } from 'node:path'
 
 export function allowedRequest(url, method, origin) {
@@ -45,8 +46,8 @@ export async function probeLargeUsageSchedule(config, inputs) {
   return usageProbe(config, inputs, 'large-schedule')
 }
 
-function assertUsageCohortConfigs(configs) {
-  if (!Array.isArray(configs) || configs.length !== 5) {
+function assertUsageCohortConfigs(configs, count = 5) {
+  if (!Array.isArray(configs) || configs.length !== count) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
   const usernames = new Set()
@@ -103,23 +104,40 @@ export async function probeLargeUsageMeasuredCohort(configs, inputs) {
   return probeFixtureCohort(configs, inputs, 'large-cohort-schedule', runLargeUsageMeasuredCohort)
 }
 
-async function probeFixtureCohort(configs, inputs, mode, coordinate) {
+// Internal disposable fixture only: never a CLI/deployment entry or proof of
+// target image, volume, monitoring or calibration identity. Bind the manifest
+// to the actual canonical loopback origin before browser launch.
+export async function probeU01FixtureCohort(configs, input, inputs) {
+  const manifest = compileU01Manifest(input)
+  const count = manifest.plan.config.workers
+  assertUsageCohortConfigs(configs, count)
+  const pinned = configs.map(pinSessionConfig)
+  assertUsageCohortConfigs(pinned, count)
+  if (createHash('sha256').update(pinned[0].origin).digest('hex') !== manifest.target.originSha256) {
+    throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
+  }
+  return probeFixtureCohort(pinned, inputs, 'u01-cohort-schedule',
+    runWorker => runU01MeasuredCohort(input, runWorker), manifest.plan)
+}
+
+async function probeFixtureCohort(configs, inputs, mode, coordinate, u01Plan) {
+  const count = u01Plan?.config.workers ?? 5
   if (!inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
       Object.keys(inputs).some(key => !['journals', 'emit'].includes(key)) ||
       (inputs.emit !== undefined && typeof inputs.emit !== 'function') ||
-      !Array.isArray(inputs.journals) || inputs.journals.length !== 5 ||
+      !Array.isArray(inputs.journals) || inputs.journals.length !== count ||
       [...inputs.journals].some(path => typeof path !== 'string' || !path.trim())) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
   const journals = inputs.journals.map(path => resolve(path))
-  if (new Set(journals.map(path => process.platform === 'win32' ? path.toLowerCase() : path)).size !== 5) {
+  if (new Set(journals.map(path => process.platform === 'win32' ? path.toLowerCase() : path)).size !== count) {
     throw new ProbeError('WORKSPACE_FIXTURE_REQUIRED')
   }
-  assertUsageCohortConfigs(configs)
+  assertUsageCohortConfigs(configs, count)
   return coordinate((worker, fixtureCohort) => runProbe(configs[worker - 1], {
     session: true, workspaceJournal: journals[worker - 1],
     emit: event => inputs.emit?.({ ...event, worker }),
-  }, undefined, mode, undefined, { ...fixtureCohort, worker }))
+  }, undefined, mode, undefined, { ...fixtureCohort, worker, u01Plan }))
 }
 
 async function usageProbe(config, inputs, mode) {
@@ -153,7 +171,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'large-cohort-schedule' ? 'usage_large_measured_cohort' : usageFixtureMode === 'cohort-schedule' ? 'usage_measured_cohort' : fixtureCohort ? 'usage_owned_cohort' : sessionWork ? 'usage_session_cohort' : usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'u01-cohort-schedule' ? 'usage_u01_fixture_cohort' : usageFixtureMode === 'large-cohort-schedule' ? 'usage_large_measured_cohort' : usageFixtureMode === 'cohort-schedule' ? 'usage_measured_cohort' : fixtureCohort ? 'usage_owned_cohort' : sessionWork ? 'usage_session_cohort' : usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
@@ -176,7 +194,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
       state.context = await state.browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
       if (workspaceJournal !== undefined) {
         finishNetwork = observeNetwork(state.context, config.origin)
-        if (['schedule', 'large-schedule', 'cohort-schedule', 'large-cohort-schedule'].includes(usageFixtureMode)) {
+        if (['schedule', 'large-schedule', 'cohort-schedule', 'large-cohort-schedule', 'u01-cohort-schedule'].includes(usageFixtureMode)) {
           measurement = observeUsageNetwork(state.context, config.origin)
         }
       }
