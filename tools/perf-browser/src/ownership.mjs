@@ -167,6 +167,10 @@ export class Ownership {
   tokens = new Map()
   seenTokens = new Set()
 
+  constructor(claim = () => {}) {
+    this.claim = claim
+  }
+
   addToken(data, parent, env, name) {
     this.environment(env, parent)
     if (!data || !validId(data.id) || this.seenTokens.has(data.id) || data.name !== name ||
@@ -176,6 +180,7 @@ export class Ownership {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
     const item = { id: data.id, name, collectionId: env.id, revision: 1, status: 'active' }
+    this.claim('tokens', item.id)
     this.seenTokens.add(item.id)
     this.tokens.set(item.id, item)
     return item
@@ -216,6 +221,7 @@ export class Ownership {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
     const item = { id: data.id, name }
+    this.claim('projects', item.id)
     this.seenProjects.add(item.id)
     this.projects.set(item.id, item)
     return item
@@ -228,6 +234,7 @@ export class Ownership {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
     const item = { id: data.id, name, folderId: parent.id }
+    this.claim('environments', item.id)
     this.seenEnvironments.add(item.id)
     this.environments.set(item.id, item)
     return item
@@ -255,6 +262,7 @@ export class Ownership {
       throw new ProbeError('OWNERSHIP_MISMATCH')
     }
     const item = { id: data.id, key, collectionId: env.id }
+    this.claim('variables', item.id)
     this.seenVariables.add(item.id)
     this.variables.set(item.id, item)
     return item
