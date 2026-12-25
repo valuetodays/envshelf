@@ -16,7 +16,7 @@ import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { buildUsageCohortReport } from '../src/usage-cohort-report.mjs'
+import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
 import { collectUsagePrometheus, collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const docker = promisify(execFile)
@@ -927,6 +927,9 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
   const result = await measuredProbe(configs, { journals, emit: event => events.push(event) })
   assert.ok(credentials.every(secret => !JSON.stringify({ result, events }).includes(secret)))
   if (result.status !== 'PASS') {
+    const diagnostic = buildUsageCohortFailureDiagnostic(result, events, size)
+    assert.ok(credentials.every(secret => !JSON.stringify(diagnostic).includes(secret)))
+    console.log(JSON.stringify(diagnostic))
     console.log(JSON.stringify({ workers: result.workers, claimed: result.claimed, reason: result.schedule?.reason,
       events: events.filter(event => event.event !== 'NETWORK').map(({ records, ...event }) => event).slice(-40) }))
   }

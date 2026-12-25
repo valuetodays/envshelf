@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { parseConfig } from '../src/config.mjs'
 import { probe } from '../src/probe.mjs'
 import { chromium } from 'playwright-core'
-import { hasExpectedMaskedRows } from '../src/usage-common.mjs'
+import { hasExpectedMaskedRows, hasExpectedMaskedSelection } from '../src/usage-common.mjs'
 import { hasExpectedComparisonRows } from '../src/comparison.mjs'
 
 const login = '<h2>EnvShelf</h2><form><h1>Sign in</h1><label>Username<input></label><label>Password<input type="password"></label><button>Sign in</button></form>'
@@ -297,6 +297,77 @@ test('real Chrome: batched row assertions reject wrong identities, masks and com
       }, change)
       assert.equal(await page.evaluate(hasExpectedComparisonRows, { rows, names }), false, change)
     }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('real Chrome: batched masked selection rejects mismatched ownership and UI state', { timeout: 90000 }, async () => {
+  const browser = await chromium.launch({ channel: 'chrome', timeout: 15000 })
+  try {
+    const page = await browser.newPage()
+    const expected = { projectId: 11, projectName: 'perf-owned', environmentId: 22, environmentName: 'dev', id: 33, key: 'PERF_OWNED' }
+    const html = '<div class="workspace"><aside><button class="branch" aria-current="true"><span>perf-owned</span></button>' +
+      '<button class="branch" aria-current="false"><span>foreign</span></button></aside>' +
+      '<section class="project-header"><h2>perf-owned</h2><nav>' +
+      '<button class="environment-tab" aria-current="true"><span>dev</span><small>1</small></button>' +
+      '<button class="environment-tab" aria-current="false"><span>test</span><small>1</small></button></nav></section>' +
+      '<table><tbody><tr><td><input type="checkbox" aria-label="PERF_OWNED" value="33"></td>' +
+      '<td><code>PERF_OWNED</code></td><td><code>••••••••</code></td></tr>' +
+      '<tr><td><input type="checkbox" aria-label="OTHER" value="34"></td><td><code>OTHER</code></td>' +
+      '<td><code>••••••••</code></td></tr></tbody></table></div>'
+    await fixture((req, res) => {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(html)
+    }, async url => {
+      await page.goto(url)
+      async function reset() {
+        await page.setContent(html)
+        await page.evaluate(() => {
+          sessionStorage.clear()
+          sessionStorage.setItem('envshelf.selection.synthetic', JSON.stringify([11, 22]))
+        })
+      }
+      await reset()
+      assert.equal(await page.evaluate(hasExpectedMaskedSelection, expected), true)
+      const cases = [
+        ['.branch', 'not-current'], ['.branch', 'duplicate'], ['.branch span', 'hide'],
+        ['.environment-tab', 'not-current'], ['.environment-tab', 'duplicate'], ['.environment-tab span', 'wrong-text'],
+        ['.project-header h2', 'wrong-text'], ['.project-header h2', 'label-override'],
+        ['tbody tr', 'duplicate'], ['tbody tr', 'hide'], ['input[type=checkbox]', 'wrong-id'],
+        ['input[type=checkbox]', 'wrong-key'], ['input[type=checkbox]', 'label-override'],
+        ['td:nth-child(3) code', 'wrong-text'], ['td:nth-child(3) code', 'hide'],
+      ]
+      for (const [selector, change] of cases) {
+        await reset()
+        await page.locator(selector).first().evaluate((node, change) => {
+          switch (change) {
+            case 'not-current': node.setAttribute('aria-current', 'false'); break
+            case 'duplicate': node.parentElement.appendChild(node.cloneNode(true)); break
+            case 'hide': node.style.visibility = 'hidden'; break
+            case 'wrong-text': node.textContent = 'foreign'; break
+            case 'wrong-id': node.value = '999'; break
+            case 'wrong-key': node.setAttribute('aria-label', 'FOREIGN'); break
+            case 'label-override': node.setAttribute('aria-labelledby', 'other'); break
+          }
+        }, change)
+        assert.equal(await page.evaluate(hasExpectedMaskedSelection, expected), false, selector + ': ' + change)
+      }
+      for (const selection of ['[99,22]', '[11,99]', '[11,22,33]', 'invalid', null]) {
+        await reset()
+        await page.evaluate(value => {
+          if (value === null) {
+            sessionStorage.setItem('envshelf.selection.other', '[11,22]')
+          } else {
+            sessionStorage.setItem('envshelf.selection.synthetic', value)
+          }
+        }, selection)
+        assert.equal(await page.evaluate(hasExpectedMaskedSelection, expected), false)
+      }
+      await reset()
+      const handle = await page.waitForFunction(hasExpectedMaskedSelection, expected, { timeout: 1000 })
+      await handle.dispose()
+    })
   } finally {
     await browser.close()
   }

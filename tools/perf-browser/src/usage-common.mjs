@@ -35,6 +35,64 @@ export function hasExpectedMaskedRows(items) {
   return expected.size === 0
 }
 
+// Read-only snapshot used only by the fixed usage fixture reveal/hide path.
+// Every check still runs before reveal and after hide, but in one browser
+// round trip instead of a chain of selection, row and mask reads.
+export function hasExpectedMaskedSelection({ projectId, projectName, environmentId, environmentName, id, key }) {
+  function normalized(text) {
+    return text.replace(/\s+/g, ' ').trim()
+  }
+  function visible(node) {
+    if (!node || node.closest('[aria-hidden="true"], [inert]') || getComputedStyle(node).visibility !== 'visible') {
+      return false
+    }
+    const rect = node.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  }
+  const roots = document.querySelectorAll('.workspace')
+  if (roots.length !== 1 || !visible(roots[0])) {
+    return false
+  }
+  const root = roots[0]
+  function selectedButton(selector, name) {
+    const buttons = [...root.querySelectorAll(selector)]
+    const matching = buttons.filter(node => [...node.querySelectorAll('span')].some(span => normalized(span.textContent) === name))
+    const current = buttons.filter(node => node.getAttribute('aria-current') === 'true')
+    return matching.length === 1 && current.length === 1 && matching[0] === current[0] &&
+      visible(matching[0]) && [...matching[0].querySelectorAll('span')].some(span => normalized(span.textContent) === name && visible(span))
+  }
+  const headings = [...root.querySelectorAll('.project-header h2')].filter(node => normalized(node.textContent) === projectName)
+  if (!selectedButton('aside .branch', projectName) || !selectedButton('.environment-tab', environmentName) ||
+      headings.length !== 1 || !visible(headings[0]) || headings[0].hasAttribute('aria-label') ||
+      headings[0].hasAttribute('aria-labelledby') || ![null, 'heading'].includes(headings[0].getAttribute('role'))) {
+    return false
+  }
+  try {
+    const storageKeys = Object.keys(sessionStorage).filter(name => name.startsWith('envshelf.selection.'))
+    const ids = storageKeys.length === 1 ? JSON.parse(sessionStorage.getItem(storageKeys[0])) : null
+    if (!Array.isArray(ids) || ids.length !== 2 || ids[0] !== projectId || ids[1] !== environmentId) {
+      return false
+    }
+  } catch {
+    return false
+  }
+  // The pinned Trial and current workspace both use one native, explicitly
+  // labelled checkbox per data row. Reject alternate label/role mechanisms
+  // rather than silently selecting a different accessible row.
+  const boxes = [...root.querySelectorAll('tbody tr input[type="checkbox"], tbody tr [role="checkbox"]')]
+  if (boxes.some(box => !box.matches('input[type="checkbox"]') || !box.hasAttribute('aria-label') ||
+      box.hasAttribute('aria-labelledby') || ![null, 'checkbox'].includes(box.getAttribute('role')))) {
+    return false
+  }
+  const matches = boxes.filter(box => normalized(box.getAttribute('aria-label')) === key)
+  if (matches.length !== 1 || matches[0].value !== String(id) || !visible(matches[0])) {
+    return false
+  }
+  const row = matches[0].closest('tr')
+  const masks = row.querySelectorAll('td:nth-child(3) code')
+  return visible(row) && masks.length === 1 && visible(masks[0]) && normalized(masks[0].textContent) === '••••••••'
+}
+
 // Count observed same-origin business requests without preserving paths,
 // bodies, query strings or any plaintext. Count only within the operation.
 export async function withUsageRequests(page, origin, expected, task, check) {

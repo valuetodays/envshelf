@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { compileUsagePlan } from '../src/usage-plan.mjs'
 import { summarizeUsageNetwork } from '../src/usage-network.mjs'
 import { USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { buildUsageCohortReport } from '../src/usage-cohort-report.mjs'
+import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
 import { collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const epoch = Date.parse('2026-12-25T00:00:00.000Z')
@@ -116,4 +116,57 @@ test('cohort monitor only queries from common window and excludes outside rate l
     assert.equal(observed.window.runIds.length, 5)
     assert.ok(!JSON.stringify(observed).includes('monitor.example.test'))
   }
+})
+
+test('failed cohort diagnostic retains per-worker task and traffic counts without accepting partial work', () => {
+  const { result, events } = evidence(100)
+  result.status = 'FAIL'
+  result.schedule.status = 'FAIL'
+  result.schedule.reason = 'MEASURE_LIMIT'
+  result.schedule.actions = result.schedule.actions.filter(row => row.index <= row.worker * 10)
+  result.workers[4].cleaned = false
+  for (const event of events.filter(row => row.event === 'USAGE_NETWORK')) {
+    Object.assign(event, summarizeUsageNetwork({ ...event,
+      records: event.records.filter(row => row.logicalIndex <= event.worker * 10) }))
+  }
+  events.find(row => row.event === 'USAGE_NETWORK' && row.worker === 5).records[0].secret = 'PRIVATE_TEST_VALUE'
+  const diagnostic = buildUsageCohortFailureDiagnostic(result, events, 100)
+  assert.equal(diagnostic.status, 'FAIL')
+  assert.equal(diagnostic.reason, 'MEASURE_LIMIT')
+  assert.equal(diagnostic.planned, 500)
+  assert.equal(diagnostic.settled, 150)
+  assert.equal(diagnostic.passed, 150)
+  assert.equal(diagnostic.failed, 0)
+  assert.deepEqual(diagnostic.workers.map(row => row.notAdmitted), [90, 80, 70, 60, 50])
+  assert.equal(diagnostic.workers[4].last.index, 50)
+  assert.equal(diagnostic.workers[4].observedState.cleaned, false)
+  for (const row of diagnostic.workers) {
+    const network = events.find(event => event.event === 'USAGE_NETWORK' && event.worker === row.worker)
+    assert.equal(row.http.total, network.records.length)
+    assert.equal(row.http.traffic.verification, network.records.filter(record => record.trafficClass === 'verification').length)
+  }
+  assert.ok(!JSON.stringify(diagnostic).includes('PRIVATE_TEST_VALUE'))
+  assert.ok(!JSON.stringify(diagnostic).includes('records'))
+  assert.equal(buildUsageCohortReport(result, events, 100).status, 'FAIL')
+})
+
+test('failed cohort diagnostic excludes arbitrary strings, bad task evidence and missing or duplicate observers', () => {
+  const { result, events } = evidence(10)
+  result.status = 'FAIL'
+  result.schedule.reason = 'PRIVATE_REASON'
+  result.schedule.actions[0].variant = 'PRIVATE_VARIANT'
+  const observer = events.find(row => row.event === 'USAGE_NETWORK' && row.worker === 2)
+  events.push(observer)
+  const remaining = events.filter(row => !(row.event === 'USAGE_NETWORK' && row.worker === 3))
+  const diagnostic = buildUsageCohortFailureDiagnostic(result, remaining, 10)
+  assert.equal(diagnostic.status, 'FAIL')
+  assert.equal(diagnostic.reason, 'UNKNOWN')
+  assert.equal(diagnostic.evidence, 'PARTIAL')
+  assert.equal(diagnostic.settled, null)
+  assert.equal(diagnostic.workers[0].settled, null)
+  assert.equal(diagnostic.workers[0].last, null)
+  assert.equal(diagnostic.workers[1].http.status, 'UNAVAILABLE')
+  assert.equal(diagnostic.workers[2].http.status, 'UNAVAILABLE')
+  assert.ok(!JSON.stringify(diagnostic).includes('PRIVATE_'))
+  assert.equal(buildUsageCohortFailureDiagnostic({ status: 'PASS' }, [], 10).evidence, 'UNAVAILABLE')
 })
