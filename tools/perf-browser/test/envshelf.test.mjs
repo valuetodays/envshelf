@@ -56,6 +56,9 @@ async function verifyFixture(mode = 'standard') {
       ENVSHELF_USERNAME: 'synthetic-perf',
       ENVSHELF_PASSWORD: 'Aa1$PERF_TEST_LITERAL#' + randomBytes(18).toString('hex'),
     })
+    if (mode === 'u02-export') {
+      env.ENVSHELF_METRICS_ENABLED = 'true'
+    }
     let failed = false
     if (image) {
       assert.ok(process.platform === 'linux' && /^[a-z0-9][a-z0-9._-]*\/envshelf:v-trial-\d{8}-\d{2}$/.test(image),
@@ -63,6 +66,9 @@ async function verifyFixture(mode = 'standard') {
       Object.assign(env, { ENVSHELF_DATA_DIR: '/data', ENVSHELF_LISTEN_ADDR: '0.0.0.0:8080' })
       const keys = ['ENVSHELF_DATA_DIR', 'ENVSHELF_LISTEN_ADDR', 'ENVSHELF_MASTER_KEY',
         'ENVSHELF_ORIGIN', 'ENVSHELF_USERNAME', 'ENVSHELF_PASSWORD']
+      if (mode === 'u02-export') {
+        keys.push('ENVSHELF_METRICS_ENABLED')
+      }
       const created = await dockerCommand(['create', '--cidfile', cidfile, '--pull=never',
         '--publish', address + ':8080', ...keys.flatMap(key => ['--env', key]), image, 'serve'], env)
       const id = created.stdout.trim()
@@ -113,11 +119,11 @@ async function verifyFixture(mode = 'standard') {
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie()[0].split(';')[0]
     const headers = { Origin: target, Cookie: cookie, 'Content-Type': 'application/json' }
-    async function fixtureApi(path, method = 'GET', body) {
+    async function fixtureApi(path, method = 'GET', body, expected = method === 'GET' || body !== undefined ? 200 : 204) {
       const response = await fetch(target + '/api/v1/' + path, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       })
-      assert.equal(response.status, method === 'GET' || body !== undefined ? 200 : 204)
+      assert.equal(response.status, expected)
       return response.status === 204 ? undefined : response.json()
     }
     const unrelated = await fixtureApi('folders', 'POST', { name: 'fixture-existing' })
@@ -132,7 +138,9 @@ async function verifyFixture(mode = 'standard') {
     const baselineEnvs = await fixtureApi('folders/' + unrelated.id + '/collections')
     const baselineVariables = await fixtureApi('collections/' + existing.id + '/variables')
     if (mode !== 'standard') {
-      if (mode === 'large-schedule') {
+      if (mode === 'u02-export') {
+        await verifyMachineExport(target, fixtureApi, cookie, unrelated, existing, existingVariable, seed)
+      } else if (mode === 'large-schedule') {
         await verifyUsageSchedule(dir, sessionConfig, env, target, 100, { unrelated, existing, existingVariable })
       } else if (['measured-cohort', 'large-measured-cohort', 'u01-measured-cohort', 'u01-serial-measured-cohort'].includes(mode)) {
         const profile = mode === 'u01-serial-measured-cohort' ? 'U01-B' : mode === 'u01-measured-cohort' ? 'U01-C' : null
@@ -783,6 +791,129 @@ async function verifyFixture(mode = 'standard') {
 // Fixture administration is outside the browser preflight. Only exact user
 // IDs created by this disposable test are deleted; failure destroys the
 // disposable service through the existing outer fixture finalizer.
+
+// Small fixed-count machine-read experiment; no browser actions or fixture
+// setup/cleanup in the timed intervals, no externally configurable target.
+async function verifyMachineExport(target, fixtureApi, cookie, unrelated, existing, existingVariable, seed) {
+  assert.equal(new URL(target).hostname, '127.0.0.1')
+  const folder = await fixtureApi('folders', 'POST', { name: 'fixture-u02-export' })
+  assert.ok(Number.isSafeInteger(folder.id) && folder.id > 0 && folder.id !== unrelated.id)
+  const ids = new Set([existing.id])
+  const tokenIds = new Set([seed.id])
+  const variableIds = new Set([existingVariable.id])
+  const metricNames = ['process_cpu_seconds_total', 'process_resident_memory_bytes',
+    'go_memstats_heap_alloc_bytes', 'envshelf_db_size_bytes', 'envshelf_db_wal_size_bytes',
+    'envshelf_http_request_duration_seconds_count', 'envshelf_http_requests_in_flight']
+  async function scrape() {
+    const response = await fetch(target + '/metrics', { redirect: 'error', signal: AbortSignal.timeout(10000) })
+    assert.equal(response.status, 200)
+    const rows = (await response.text()).split('\n')
+    const result = {}
+    for (const name of metricNames) {
+      const matches = rows.filter(line => line.startsWith(name + ' '))
+      assert.ok(matches.length <= 1)
+      const value = matches.length === 1 ? Number(matches[0].slice(name.length + 1)) : null
+      assert.ok(value === null || (Number.isFinite(value) && value >= 0))
+      result[name] = value
+    }
+    return result
+  }
+  async function exportBytes(id, auth, expected, status = 200) {
+    const response = await fetch(target + '/api/v1/collections/' + id + '/export', {
+      headers: auth, redirect: 'error', signal: AbortSignal.timeout(15000),
+    })
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (status === 200) {
+      assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8')
+      assert.equal(response.headers.get('content-disposition'), 'attachment; filename="collection-' + id + '.env"')
+      assert.equal(response.headers.get('content-length'), String(expected.length))
+      assert.ok(bytes.equals(expected), 'unexpected export bytes')
+    } else {
+      assert.equal(response.headers.get('content-disposition'), null)
+      assert.ok(!bytes.toString().includes('u02-value-'), 'export failure disclosed value')
+    }
+  }
+  async function apply(id, content) {
+    const path = 'collections/' + id + '/import/'
+    const preview = await fixtureApi(path + 'preview', 'POST', { mode: 'replace_all', content })
+    assert.ok(typeof preview.previewToken === 'string' && preview.previewToken.length > 0)
+    await fixtureApi(path + 'apply', 'POST', { mode: 'replace_all', content, previewToken: preview.previewToken })
+  }
+  for (const size of [10, 100, 1000]) {
+    const collection = await fixtureApi('folders/' + folder.id + '/collections', 'POST', { name: 'u02-' + size })
+    assert.ok(Number.isSafeInteger(collection.id) && collection.id > 0 && !ids.has(collection.id))
+    ids.add(collection.id)
+    const content = Array.from({ length: size }, (_, i) =>
+      'U02_' + String(i).padStart(4, '0') + '=u02-value-' + String(i).padStart(4, '0') + '\n').join('')
+    const expected = Buffer.from(content)
+    await apply(collection.id, content)
+    const variablePath = 'collections/' + collection.id + '/variables'
+    const variables = await fixtureApi(variablePath)
+    assert.equal(variables.length, size)
+    assert.deepEqual(variables.map(row => row.key).sort(), Array.from({ length: size }, (_, i) => 'U02_' + String(i).padStart(4, '0')))
+    for (const row of variables) {
+      assert.ok(Number.isSafeInteger(row.id) && row.id > 0 && !variableIds.has(row.id))
+      variableIds.add(row.id)
+    }
+    const token = await fixtureApi('tokens', 'POST', { name: 'fixture-u02-' + size, expiresAt: null,
+      collectionIds: [collection.id], ipWhitelist: { enabled: false, entries: [] } })
+    assert.ok(Number.isSafeInteger(token.id) && token.id > 0 && !tokenIds.has(token.id))
+    assert.ok(typeof token.token === 'string' && token.token.length > 0 && token.revision === 1)
+    tokenIds.add(token.id)
+    const bearer = { Authorization: 'Bearer ' + token.token }
+    const session = { Cookie: cookie, Origin: target }
+    await exportBytes(collection.id, session, expected)
+    await exportBytes(existing.id, bearer, null, 403)
+    for (const workers of [1, 5]) {
+      const requests = 50
+      // Exactly one warmup per worker; exclude it from measured counts.
+      const warmup = await Promise.allSettled(Array.from({ length: workers }, () => exportBytes(collection.id, bearer, expected)))
+      assert.ok(warmup.every(row => row.status === 'fulfilled'), 'export warmup failed')
+      const before = await scrape()
+      const start = performance.now()
+      const settled = await Promise.allSettled(Array.from({ length: workers }, async () => {
+        const times = []
+        for (let i = 0; i < requests / workers; i += 1) {
+          const begin = performance.now()
+          await exportBytes(collection.id, bearer, expected)
+          times.push(performance.now() - begin)
+        }
+        return times
+      }))
+      const elapsed = performance.now() - start
+      assert.ok(settled.every(row => row.status === 'fulfilled'), 'measured export failed')
+      const samples = settled.flatMap(row => row.value).sort((a, b) => a - b)
+      assert.equal(samples.length, requests)
+      assert.ok(elapsed > 0)
+      const after = await scrape()
+      const count = 'envshelf_http_request_duration_seconds_count'
+      assert.ok(Number.isFinite(before[count]) && Number.isFinite(after[count]))
+      assert.equal(after[count] - before[count], requests)
+      const quantile = p => samples[Math.ceil(samples.length * p) - 1]
+      const report = { kind: 'u02-machine-export-ci-summary', variables: size, workers, requests,
+        passed: samples.length, bytesPerResponse: expected.length, elapsedMs: elapsed,
+        requestsPerSecond: requests * 1000 / elapsed, latencyMs: { p50: quantile(0.5), p95: quantile(0.95), max: samples.at(-1) },
+        metricSnapshots: { before, after }, scope: 'isolated-loopback-fixed-count' }
+      const output = JSON.stringify(report)
+      assert.ok(!output.includes(token.token) && !output.includes(cookie))
+      console.log(output)
+    }
+    await fixtureApi('tokens/' + token.id + '/revoke', 'POST', { revision: 1 })
+    await exportBytes(collection.id, bearer, null, 401)
+    await fixtureApi('tokens/' + token.id, 'DELETE', { revision: 2 }, 204)
+    await exportBytes(collection.id, session, expected)
+    assert.deepEqual(await fixtureApi(variablePath), variables)
+    await apply(collection.id, '')
+    assert.deepEqual(await fixtureApi(variablePath), [])
+    await exportBytes(collection.id, session, Buffer.alloc(0))
+    await fixtureApi('collections/' + collection.id, 'DELETE')
+  }
+  assert.deepEqual(await fixtureApi('folders/' + folder.id + '/collections'), [])
+  await fixtureApi('folders/' + folder.id, 'DELETE')
+}
+
 async function verifyUsageSessionCohort(dir, target, fixtureApi, measuredSize = 0, foreign, u01Profile = null) {
   assert.ok([null, 'U01-B', 'U01-C'].includes(u01Profile))
   const workerCount = u01Profile === 'U01-B' ? 1 : 5
@@ -1507,3 +1638,6 @@ test('U01-C three-block five-browser disposable integration', { timeout: 1200000
 // Separate serial duration case with exact large fixture preparation and cleanup.
 // The case budget is new; no existing gate or deadline is changed.
 test('U01-B three-block single-browser disposable integration', { timeout: 1500000 }, () => verifyFixture('u01-serial-measured-cohort'))
+
+// Focused read-path evidence only: three sizes, two modest concurrency levels.
+test('U02 bounded machine dotenv export against disposable service', { timeout: 180000 }, () => verifyFixture('u02-export'))
