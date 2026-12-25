@@ -4,7 +4,7 @@ import { createUsageCohortClaims } from './usage-cohort-claims.mjs'
 
 // Fixed correctness profile. This internal coordinator has no browser launch,
 // account setup, CLI or remote target; callers supply bounded verified work.
-const input = Object.freeze({ version: 1, workers: 5, variablesPerEnvironment: 10, blocksPerWorker: 1,
+const smallInput = Object.freeze({ version: 1, workers: 5, variablesPerEnvironment: 10, blocksPerWorker: 1,
   seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
 
 function deferred() {
@@ -14,7 +14,15 @@ function deferred() {
 }
 
 export async function runUsageMeasuredCohort(runWorker, clock = {}) {
-  const claims = createUsageCohortClaims()
+  return coordinate(smallInput, runWorker, clock)
+}
+
+export async function runLargeUsageMeasuredCohort(runWorker, clock = {}) {
+  return coordinate({ ...smallInput, variablesPerEnvironment: 100 }, runWorker, clock)
+}
+
+async function coordinate(input, runWorker, clock) {
+  const claims = createUsageCohortClaims(input.variablesPerEnvironment)
   const allReady = deferred()
   const slots = Array.from({ length: 5 }, (_, index) => ({
     worker: index + 1, arrived: deferred(), prepared: deferred(), cleanup: deferred(), finished: deferred(),
