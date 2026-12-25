@@ -1,5 +1,5 @@
 import { usageFixture, compileUsagePlan } from './usage-plan.mjs'
-import { usageCommonActions, withUsageRequests, hasExpectedMaskedRows } from './usage-common.mjs'
+import { usageCommonActions, withUsageRequests, hasExpectedMaskedRows, hasExpectedMaskedSelection } from './usage-common.mjs'
 import { browserExportActions } from './browser-export.mjs'
 import { comparisonActions } from './comparison.mjs'
 import { expectedUsageDotenv } from './usage-bulk.mjs'
@@ -88,9 +88,21 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
     await verifyItems(parent, env, entries.map(entry => entry.item))
   }
 
+  async function verifyMaskedSelection(parent, env, item) {
+    ownership.variable(item, parent, env)
+    safe()
+    const handle = await page.waitForFunction(hasExpectedMaskedSelection, {
+      projectId: parent.id, projectName: parent.name, environmentId: env.id, environmentName: env.name,
+      id: item.id, key: item.key,
+    }, opts)
+    await handle.dispose()
+    safe()
+  }
+
   async function verifyValue(parent, env, { item, value }, name = 'usage_verify_value') {
     await action(name, async () => {
-      const r = await masked(parent, env, item)
+      await verifyMaskedSelection(parent, env, item)
+      const r = row(item.key)
       await mutate('POST', 'variables/' + item.id + '/reveal', { purpose: 'reveal' },
         () => button('Reveal', r).click(opts), data => {
           check(data?.id === item.id && data.value === value, 'VARIABLE_VALUE_MISMATCH')
@@ -99,7 +111,7 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
       await button('Hide', r).waitFor(visible)
       check(await r.locator('td:nth-child(3) code').textContent(opts) === (value || '(empty)'), 'VARIABLE_VALUE_MISMATCH')
       await button('Hide', r).click(opts)
-      await masked(parent, env, item)
+      await verifyMaskedSelection(parent, env, item)
     })
   }
 
