@@ -20,10 +20,10 @@ export async function runUsageFixture(page, config, controls, mode = 'fixture') 
   const { ownership, selected, action, mutate, check, safe, ready, journal,
     runId, permit, createProject, switchProject, createEnvironment, switchEnvironment,
     deleteEnvironment, deleteProject, phase, record, measurement, fixtureCohort } = controls
-  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture', 'cohort-schedule'].includes(mode))
-  const measuredCohort = mode === 'cohort-schedule'
-  const scheduled = ['schedule', 'large-schedule', 'cohort-schedule'].includes(mode)
-  const size = ['large-fixture', 'large-schedule'].includes(mode) ? 100 : 10
+  check(['fixture', 'schedule', 'large-fixture', 'large-schedule', 'cohort-fixture', 'cohort-schedule', 'large-cohort-schedule'].includes(mode))
+  const measuredCohort = ['cohort-schedule', 'large-cohort-schedule'].includes(mode)
+  const scheduled = measuredCohort || ['schedule', 'large-schedule'].includes(mode)
+  const size = ['large-fixture', 'large-schedule', 'large-cohort-schedule'].includes(mode) ? 100 : 10
   const layout = usageFixture(size)
   const fixtureVariables = layout.reduce((sum, project) => sum +
     project.environments.reduce((count, env) => count + env.variables.length, 0), 0)

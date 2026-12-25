@@ -10,7 +10,7 @@ import { summarizeUsageNetwork } from './usage-network.mjs'
 import { scenarioPlan, actionPacer } from './scenario.mjs'
 import { runUsageSessionCohort } from './usage-session-cohort.mjs'
 import { runUsageOwnedCohort } from './usage-owned-cohort.mjs'
-import { runUsageMeasuredCohort } from './usage-measured-cohort.mjs'
+import { runUsageMeasuredCohort, runLargeUsageMeasuredCohort } from './usage-measured-cohort.mjs'
 import { resolve } from 'node:path'
 
 export function allowedRequest(url, method, origin) {
@@ -98,6 +98,11 @@ export async function probeUsageMeasuredCohort(configs, inputs) {
   return probeFixtureCohort(configs, inputs, 'cohort-schedule', runUsageMeasuredCohort)
 }
 
+// Separate fixed scale leg; caller cannot override size or admission limit.
+export async function probeLargeUsageMeasuredCohort(configs, inputs) {
+  return probeFixtureCohort(configs, inputs, 'large-cohort-schedule', runLargeUsageMeasuredCohort)
+}
+
 async function probeFixtureCohort(configs, inputs, mode, coordinate) {
   if (!inputs || Object.getPrototypeOf(inputs) !== Object.prototype ||
       Object.keys(inputs).some(key => !['journals', 'emit'].includes(key)) ||
@@ -148,7 +153,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   const started = performance.now()
-  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'cohort-schedule' ? 'usage_measured_cohort' : fixtureCohort ? 'usage_owned_cohort' : sessionWork ? 'usage_session_cohort' : usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
+  emit({ event: 'START', runId, startedAt, mode: config.headless ? 'headless' : 'headed', scenario: usageFixtureMode === 'large-cohort-schedule' ? 'usage_large_measured_cohort' : usageFixtureMode === 'cohort-schedule' ? 'usage_measured_cohort' : fixtureCohort ? 'usage_owned_cohort' : sessionWork ? 'usage_session_cohort' : usageFixtureMode === 'large-schedule' ? 'usage_large_schedule' : usageFixtureMode === 'schedule' ? 'usage_schedule' : usageFixtureMode === 'large-fixture' ? 'usage_large_fixture' : usageFixtureMode ? 'usage_fixture' : workspaceJournal ? (deploymentGrant ? 'workspace_deployment' : 'workspace_fixture') : session ? 'session' : 'probe' })
   if (workspaceJournal !== undefined && !usageFixtureMode) {
     emit({ event: 'SCENARIO_PLAN', runId, ...plan })
   }
@@ -171,7 +176,7 @@ async function runProbe(config, { launch = options => chromium.launch(options), 
       state.context = await state.browser.newContext({ serviceWorkers: 'block', acceptDownloads: workspaceJournal !== undefined })
       if (workspaceJournal !== undefined) {
         finishNetwork = observeNetwork(state.context, config.origin)
-        if (['schedule', 'large-schedule', 'cohort-schedule'].includes(usageFixtureMode)) {
+        if (['schedule', 'large-schedule', 'cohort-schedule', 'large-cohort-schedule'].includes(usageFixtureMode)) {
           measurement = observeUsageNetwork(state.context, config.origin)
         }
       }
