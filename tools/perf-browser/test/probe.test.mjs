@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { parseConfig } from '../src/config.mjs'
-import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort } from '../src/probe.mjs'
+import { allowedRequest, probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort, probeUsageMeasuredCohort } from '../src/probe.mjs'
 
 import { runUsageSessionCohort } from '../src/usage-session-cohort.mjs'
 import { runUsageOwnedCohort } from '../src/usage-owned-cohort.mjs'
@@ -430,5 +430,19 @@ test('owned cohort rejects remote, duplicate journals and unapproved controls be
     await assert.rejects(probeUsageOwnedCohort(local, invalid), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
   }
   await assert.rejects(probeUsageOwnedCohort(local.map(item => ({ ...item, origin: config.origin, target: config.target })),
+    { journals }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+})
+
+test('measured cohort rejects remote, duplicate journals and unapproved controls before launch', async () => {
+  const origin = 'http://127.0.0.1:8080'
+  const local = Array.from({ length: 5 }, (_, i) => ({ ...config, origin, target: origin + '/',
+    username: 'synthetic-' + i, password: 'Synthetic-pass-A1' }))
+  const journals = Array.from({ length: 5 }, (_, i) => 'not-created-' + i + '.jsonl')
+  for (const invalid of [null, {}, { journals: journals.slice(1) }, { journals: [...journals.slice(0, 4), './' + journals[0]] },
+    { journals, emit: true }, { journals, launch: () => {} }, { journals, variablesPerEnvironment: 100 }, { journals, plan: {} }, { journals, deploymentGrant: {} },
+    { journals: new Array(5) }]) {
+    await assert.rejects(probeUsageMeasuredCohort(local, invalid), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
+  }
+  await assert.rejects(probeUsageMeasuredCohort(local.map(item => ({ ...item, origin: config.origin, target: config.target })),
     { journals }), { code: 'WORKSPACE_FIXTURE_REQUIRED' })
 })
