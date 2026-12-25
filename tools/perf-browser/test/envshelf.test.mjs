@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
@@ -11,12 +11,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseConfig, parseSessionConfig } from '../src/config.mjs'
-import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort, probeUsageMeasuredCohort, probeLargeUsageMeasuredCohort } from '../src/probe.mjs'
+import { probe, probeUsageFixture, probeUsageSchedule, probeLargeUsageFixture, probeLargeUsageSchedule, probeUsageSessionCohort, probeUsageOwnedCohort, probeUsageMeasuredCohort, probeLargeUsageMeasuredCohort, probeU01FixtureCohort } from '../src/probe.mjs'
 import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
+import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic, buildU01BrowserCohortReport } from '../src/usage-cohort-report.mjs'
 import { collectUsagePrometheus, collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const docker = promisify(execFile)
@@ -134,9 +134,9 @@ async function verifyFixture(mode = 'standard') {
     if (mode !== 'standard') {
       if (mode === 'large-schedule') {
         await verifyUsageSchedule(dir, sessionConfig, env, target, 100, { unrelated, existing, existingVariable })
-      } else if (['measured-cohort', 'large-measured-cohort'].includes(mode)) {
+      } else if (['measured-cohort', 'large-measured-cohort', 'u01-measured-cohort'].includes(mode)) {
         await verifyUsageSessionCohort(dir, target, fixtureApi, mode === 'large-measured-cohort' ? 100 : 10,
-          { unrelated, existing, existingVariable })
+          { unrelated, existing, existingVariable }, mode === 'u01-measured-cohort')
       } else {
         assert.equal(mode, 'large-fixture')
         await verifyLargeUsageFixture(dir, sessionConfig, { unrelated, existing, existingVariable, seed }, env)
@@ -782,7 +782,7 @@ async function verifyFixture(mode = 'standard') {
 // Fixture administration is outside the browser preflight. Only exact user
 // IDs created by this disposable test are deleted; failure destroys the
 // disposable service through the existing outer fixture finalizer.
-async function verifyUsageSessionCohort(dir, target, fixtureApi, measuredSize = 0, foreign) {
+async function verifyUsageSessionCohort(dir, target, fixtureApi, measuredSize = 0, foreign, u01 = false) {
   const original = await fixtureApi('users')
   const configs = []
   const createdIds = new Set()
@@ -801,7 +801,7 @@ async function verifyUsageSessionCohort(dir, target, fixtureApi, measuredSize = 
     }))
   }
   if (measuredSize) {
-    await verifyUsageMeasuredBrowserCohort(dir, configs, credentials, target, foreign, measuredSize)
+    await verifyUsageMeasuredBrowserCohort(dir, configs, credentials, target, foreign, measuredSize, u01)
     for (const id of createdIds) {
       await fixtureApi('users/' + id, 'DELETE')
     }
@@ -918,40 +918,54 @@ async function verifyUsageOwnedFixtureCohort(dir, configs, credentials) {
     claimed: result.claimed, independentRunIds: starts.length, finalized: 5 }))
 }
 
-async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, target, { unrelated, existing, existingVariable }, size) {
+async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, target, { unrelated, existing, existingVariable }, size, u01 = false) {
   assert.ok([10, 100].includes(size))
   const initialPerWorker = size * 4
+  const blocks = u01 ? 3 : 1
+  const perWorker = blocks * 100
+  const count = perWorker * 5
+  const paceMs = u01 ? 2000 : 250
+  // Disposable integration evidence only. Non-origin fingerprints are
+  // synthetic placeholders, not authorization or verified target identity.
+  const u01Input = u01 ? { version: 1, profile: 'U01-C', blocksPerWorker: blocks, seed: 42, paceMs,
+    warmupMs: 1000, cooldownMs: 1000, targetMeasureMs: 600000, measureLimitMs: 900000,
+    target: { scope: 'isolated-disposable', originSha256: createHash('sha256').update(target).digest('hex'),
+      imageDigest: 'sha256:' + 'a'.repeat(64), revision: 'b'.repeat(40), volumeSha256: 'c'.repeat(64) },
+    monitor: { originSha256: 'd'.repeat(64), labelsSha256: 'e'.repeat(64) } } : null
   const journals = configs.map((_, index) => join(dir, 'usage-measured-cohort-' + (index + 1) + '.jsonl'))
   const events = []
   const measuredProbe = size === 100 ? probeLargeUsageMeasuredCohort : probeUsageMeasuredCohort
-  const result = await measuredProbe(configs, { journals, emit: event => events.push(event) })
+  const result = u01 ? await probeU01FixtureCohort(configs, u01Input, { journals, emit: event => events.push(event) }) :
+    await measuredProbe(configs, { journals, emit: event => events.push(event) })
   assert.ok(credentials.every(secret => !JSON.stringify({ result, events }).includes(secret)))
   if (result.status !== 'PASS') {
-    const diagnostic = buildUsageCohortFailureDiagnostic(result, events, size)
+    const diagnostic = u01 ? { kind: 'u01-integration-failure', reason: result.reason, measurement: result.measurement,
+      blocks: result.blocks } : buildUsageCohortFailureDiagnostic(result, events, size)
     assert.ok(credentials.every(secret => !JSON.stringify(diagnostic).includes(secret)))
     console.log(JSON.stringify(diagnostic))
     console.log(JSON.stringify({ workers: result.workers, claimed: result.claimed, reason: result.schedule?.reason,
       events: events.filter(event => event.event !== 'NETWORK').map(({ records, ...event }) => event).slice(-40) }))
   }
   assert.equal(result.status, 'PASS')
-  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: initialPerWorker * 5 + 100 })
+  assert.deepEqual(result.claimed, { projects: 10, environments: 20, variables: initialPerWorker * 5 + blocks * 100 })
   assert.ok(result.workers.every(worker => worker.ready && worker.verified && worker.cleaned && worker.status === 'PASS'))
   const report = result.schedule
+  assert.equal(report.measureLimitMs, u01 ? 900000 : 360000)
   assert.deepEqual([report.status, report.reason, report.recoveryRequired, report.plannedActions, report.peakInFlight],
-    ['PASS', 'PLAN_COMPLETE', false, 500, 5])
-  assert.deepEqual([report.summary.total, report.summary.passed, report.summary.failed], [500, 500, 0])
-  for (const [family, count] of Object.entries(USAGE_WEIGHTS)) {
+    ['PASS', 'PLAN_COMPLETE', false, count, 5])
+  assert.deepEqual([report.summary.total, report.summary.passed, report.summary.failed], [count, count, 0])
+  for (const [family, weight] of Object.entries(USAGE_WEIGHTS)) {
     assert.deepEqual([report.families[family].total, report.families[family].passed, report.families[family].failed],
-      [count * 5, count * 5, 0])
+      [weight * 5 * blocks, weight * 5 * blocks, 0])
   }
   assert.deepEqual(report.phases.map(phase => phase.name), ['prepare', 'warmup', 'measure', 'cooldown', 'cleanup'])
   const measure = report.phases[2]
-  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
-    seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
+  const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: blocks,
+    seed: 42, paceMs, warmupMs: 1000, cooldownMs: 1000 })
   const starts = events.filter(event => event.event === 'START')
   assert.equal(starts.length, 5)
   assert.equal(new Set(starts.map(event => event.runId)).size, 5)
-  assert.ok(starts.every(event => event.scenario === (size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort')))
+  assert.ok(starts.every(event => event.scenario === (u01 ? 'usage_u01_fixture_cohort' : size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort')))
   assert.equal(events.filter(event => event.event === 'USAGE_COHORT_VERIFIED').length, 5)
   assert.ok(events.findLastIndex(event => event.event === 'USAGE_COHORT_VERIFIED') <
     events.findIndex(event => event.fixturePhase === 'measure'))
@@ -969,13 +983,18 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     const records = (await readFile(journals[worker - 1], 'utf8')).trim().split('\n').map(JSON.parse)
     assert.ok(records.every(row => row.runId === runId))
     assert.equal(records.at(-1).event, 'COMPLETE')
+    if (u01) {
+      assert.equal(records[0].event, 'BEGIN')
+      assert.equal(records[0].targetHash, u01Input.target.originSha256)
+      assert.equal(records.at(-1).remaining, 0)
+    }
     assert.ok(!records.some(row => ['RECOVERY_REQUIRED', 'REJECTED'].includes(row.event)))
     assert.ok(credentials.every(secret => !JSON.stringify(records).includes(secret)))
     const ready = records.filter(row => row.event === 'USAGE_COHORT_READY')
     assert.equal(ready.length, 1)
     const taskStarts = records.map((row, i) => row.event === 'USAGE_TASK_BEGIN' ? i : -1).filter(i => i >= 0)
     const taskEnds = records.map((row, i) => row.event === 'USAGE_TASK_VERIFIED' ? i : -1).filter(i => i >= 0)
-    assert.deepEqual([taskStarts.length, taskEnds.length], [100, 100])
+    assert.deepEqual([taskStarts.length, taskEnds.length], [perWorker, perWorker])
     assert.ok(records.findIndex(row => row.event === 'USAGE_COHORT_VERIFIED') < taskStarts[0])
     const commits = records.filter(row => row.event === 'COMMITTED')
     assert.deepEqual(records.filter(row => row.event === 'INTENT').map(row => [row.method, row.path]),
@@ -1013,15 +1032,15 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     const classes = Object.fromEntries(Object.entries(network.byTrafficClass).map(([kind, stats]) => [kind, stats.total]))
     assert.equal(classes.unattributed, 0)
     assert.equal(Object.values(classes).reduce((sum, count) => sum + count, 0), network.observedStarts)
-    assert.deepEqual([classes.verification, classes.fixture_maintenance], [10 + 5 * (size + 2), 40])
-    assert.equal(network.byOperation['GET export'].total, 10)
-    assert.equal(network.byOperation['POST compare'].total, 10)
+    assert.deepEqual([classes.verification, classes.fixture_maintenance], [blocks * (10 + 5 * (size + 2)), 40 * blocks])
+    assert.equal(network.byOperation['GET export'].total, 10 * blocks)
+    assert.equal(network.byOperation['POST compare'].total, 10 * blocks)
     for (const [i, task] of expected.entries()) {
       const route = usageTaskRoute(task, { worker, clipboard: 'disabled' })
       assert.deepEqual(identity(records[taskStarts[i]]), task)
       assert.deepEqual(identity(records[taskEnds[i]]), task)
       assert.equal(records[taskEnds[i]].route, route)
-      assert.ok(taskStarts[i] < taskEnds[i] && (i === 99 || taskEnds[i] < taskStarts[i + 1]))
+      assert.ok(taskStarts[i] < taskEnds[i] && (i === perWorker - 1 || taskEnds[i] < taskStarts[i + 1]))
       const segment = records.slice(taskStarts[i] + 1, taskEnds[i])
       const committed = segment.filter(row => row.event === 'COMMITTED')
       assert.deepEqual(segment.filter(row => row.event === 'INTENT').map(row => [row.method, row.path]), committed.map(row => [row.method, row.path]))
@@ -1055,7 +1074,7 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     traffic.push({ worker, ...classes, httpRequests: network.observedStarts })
   }
   assert.deepEqual(Object.fromEntries(Object.entries(seen).map(([kind, ids]) => [kind, ids.size - 1])), result.claimed)
-  const unified = buildUsageCohortReport(result, events, size)
+  const unified = u01 ? buildU01BrowserCohortReport(u01Input, result, events) : buildUsageCohortReport(result, events, size)
   assert.equal(unified.status, 'PASS')
   assert.deepEqual(unified.logicalActions, report.summary)
   assert.deepEqual(unified.families, report.families)
@@ -1063,6 +1082,15 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
   assert.deepEqual(unified.workers.map(worker => ({ worker: worker.worker,
     ...Object.fromEntries(Object.entries(worker.http.byTrafficClass).map(([kind, stats]) => [kind, stats.total])),
     httpRequests: worker.http.summary.total })), traffic)
+  if (u01) {
+    assert.equal(unified.targetAuthorization, 'NOT_GRANTED')
+    assert.equal(unified.performanceAcceptance, 'NOT_ESTABLISHED')
+    assert.equal(unified.blocks.length, 15)
+    assert.ok(credentials.every(secret => !JSON.stringify(unified).includes(secret)))
+    const { workers, ...aggregate } = unified
+    console.log(JSON.stringify({ kind: 'u01-fixture-cohort-ci-summary', aggregate, finalized: workers.length }))
+    return
+  }
   const monitoring = await collectUsageCohortPrometheus(undefined, result, events, size,
     { fetcher: () => assert.fail('unconfigured monitor') })
   assert.deepEqual([monitoring.status, monitoring.reason], ['UNAVAILABLE', 'NOT_CONFIGURED'])
@@ -1445,3 +1473,6 @@ test('five measured browsers against a separate disposable real EnvShelf HTTP ta
 // cleanup for five 400-variable workers require their own finite time budget.
 test('five measured 100-variable browsers against a separate disposable real EnvShelf HTTP target',
   { timeout: 2100000 }, () => verifyFixture('large-measured-cohort'))
+
+// New duration case only; retain all existing fixed-case deadlines and gates.
+test('U01-C three-block five-browser disposable integration', { timeout: 1200000 }, () => verifyFixture('u01-measured-cohort'))
