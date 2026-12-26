@@ -7,7 +7,7 @@ import subprocess
 
 FLAGS = (
     "linux", "windows", "browser", "race", "native", "phase05",
-    "docker", "consumers", "import", "grafana", "release_policy", "perf_browser", "ui",
+    "docker", "consumers", "import", "grafana", "release_policy", "perf_browser", "ui", "driver_standard",
 )
 METRICS = {
     "backend/internal/httpapi/metrics.go",
@@ -33,13 +33,15 @@ PUBLIC_DOC_ASSETS = {
 }
 GROUPS = {
     "docs": set(),
-    "perf_browser": {"perf_browser"},
+    "perf_browser": {"perf_browser", "driver_standard"},
     "grafana": {"grafana"},
     "metrics": {"linux", "windows", "grafana"},
     "presentation": {"ui"},
     "deploy": {"linux", "native", "docker"},
 }
 BASELINE = {"linux", "native", "grafana", "release_policy"}
+# Broad rapid correctness fallback, not a release / extended regression claim.
+ROUTINE = set(FLAGS) - {"race", "phase05", "consumers", "import", "driver_standard"}
 
 
 def classify(path):
@@ -62,10 +64,13 @@ def classify(path):
 
 def from_paths(paths):
     if not paths:
-        return set(FLAGS), "empty comparison"
+        return set(ROUTINE), "empty comparison: broad routine"
     groups = {classify(path) for path in paths}
     if "full" in groups:
-        return set(FLAGS), "unknown or high-risk path"
+        flags = set(ROUTINE)
+        if "perf_browser" in groups:
+            flags.add("driver_standard")
+        return flags, "unknown or high-risk path: broad routine; review extended evidence"
     return set().union(*(GROUPS[g] for g in groups)), ", ".join(sorted(groups))
 
 
@@ -93,26 +98,34 @@ def select(env, diff=diff_paths):
     mode = env.get("CI_PROFILE") or "auto"
     event = env.get("CI_EVENT")
     ref = env.get("CI_REF")
-    if mode == "full":
-        return set(FLAGS), "explicit full"
+    if explicit_regression(env):
+        return set(FLAGS), "explicit full/extended regression"
+    if mode == "full" or mode == "regression":
+        return set(ROUTINE), "invalid explicit profile context: broad routine"
     if mode == "trial":
         if event == "push" and ref and ref.startswith("refs/tags/v-trial-"):
             return set(BASELINE), "trial exact tagged commit baseline"
-        return set(FLAGS), "invalid trial context"
+        return set(ROUTINE), "invalid trial context"
     if mode == "quick":
         if event == "workflow_dispatch" and ref == "refs/heads/main":
             return set(BASELINE), "manual main baseline"
-        return set(FLAGS), "quick not allowed in this context"
+        return set(ROUTINE), "quick not allowed in this context"
     if mode != "auto":
-        return set(FLAGS), "unknown profile"
+        return set(ROUTINE), "unknown profile"
     try:
         if event == "pull_request":
             return from_paths(diff(env.get("CI_BASE", ""), env.get("CI_HEAD", ""), True))
         if event == "push" and ref == "refs/heads/main":
             return from_paths(diff(env.get("CI_BEFORE", ""), env.get("CI_SHA", ""), False))
     except (ValueError, OSError, subprocess.SubprocessError, UnicodeError):
-        return set(FLAGS), "unavailable comparison"
-    return set(FLAGS), "no trusted comparison"
+        return set(ROUTINE), "unavailable comparison: broad routine"
+    return set(ROUTINE), "no trusted comparison: broad routine"
+
+
+def explicit_regression(env):
+    if explicit_measurements(env):
+        return True
+    return env.get("CI_PROFILE") == "regression" and env.get("CI_EVENT") == "workflow_dispatch"
 
 
 def explicit_measurements(env):
@@ -128,11 +141,13 @@ def explicit_measurements(env):
 def main():
     flags, reason = select(os.environ)
     measurements = explicit_measurements(os.environ)
-    print(json.dumps({"reason": reason, "checks": sorted(flags), "measurements": measurements}, sort_keys=True))
+    regression = explicit_regression(os.environ)
+    print(json.dumps({"reason": reason, "checks": sorted(flags), "measurements": measurements, "regression": regression}, sort_keys=True))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for key in FLAGS:
             output.write(f"{key}={'true' if key in flags else 'false'}\n")
         output.write(f"measurements={str(measurements).lower()}\n")
+        output.write(f"regression={str(regression).lower()}\n")
         output.write(f"reason={reason}\n")
 
 

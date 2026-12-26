@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Validation profile (full explicitly includes long measurements; quick is main-only)
+        description: Validation profile (regression = extended correctness; full adds measurements; quick is main-only)
         type: choice
-        options: [auto, quick, full]
+        options: [auto, quick, regression, full]
         default: auto
   workflow_call:
     inputs:
@@ -29,6 +29,8 @@ jobs:
       ui: ${{ steps.scope.outputs.ui }}
       perf_browser: ${{ steps.scope.outputs.perf_browser }}
       measurements: ${{ steps.scope.outputs.measurements }}
+      regression: ${{ steps.scope.outputs.regression }}
+      driver_standard: ${{ steps.scope.outputs.driver_standard }}
       race: ${{ steps.scope.outputs.race }}
       native: ${{ steps.scope.outputs.native }}
       phase05: ${{ steps.scope.outputs.phase05 }}
@@ -220,6 +222,7 @@ jobs:
           ENVSHELF_RUN_BULK_READ_EXPERIMENT: "1"
         run: go test -count=1 -v -timeout=4m -run '^TestBulkReadExperiment$' ./backend/internal/core
       - name: Race detection
+        id: race_check
         if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
         # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
         timeout-minutes: 20
@@ -229,6 +232,7 @@ jobs:
         id: embedded
         run: go build -mod=readonly -trimpath -o "bin/envshelf$(go env GOEXE)" ./backend/cmd/envshelf
       - name: Native smoke
+        id: native_check
         if: needs.plan.outputs.native == 'true' && steps.embedded.outcome == 'success'
         shell: pwsh
         run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
@@ -252,7 +256,9 @@ jobs:
         working-directory: tools/perf-browser
         env:
           MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
-        run: bash ../ci/run-browser-fixture.sh "$MEASUREMENTS"
+          REGRESSION: ${{ needs.plan.outputs.regression }}
+          DRIVER_STANDARD: ${{ needs.plan.outputs.driver_standard }}
+        run: bash ../ci/run-browser-fixture.sh "$MEASUREMENTS" "$REGRESSION" "$DRIVER_STANDARD"
       - name: External browser driver against published fixture
         id: perf_published
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false' }}
@@ -260,9 +266,11 @@ jobs:
         env:
           ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
           MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
+          REGRESSION: ${{ needs.plan.outputs.regression }}
+          DRIVER_STANDARD: ${{ needs.plan.outputs.driver_standard }}
         run: |
           docker pull "$ENVSHELF_PERF_FIXTURE_IMAGE"
-          bash ../ci/run-browser-fixture.sh "$MEASUREMENTS"
+          bash ../ci/run-browser-fixture.sh "$MEASUREMENTS" "$REGRESSION" "$DRIVER_STANDARD"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: ${{ always() && runner.os == 'Linux' && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.ui == 'true') }}
         with:
@@ -270,6 +278,7 @@ jobs:
           path: local-reports/phase06-shell/
           if-no-files-found: warn
       - name: Phase 05 native integration
+        id: phase05_check
         if: ${{ !cancelled() && needs.plan.outputs.phase05 == 'true' && steps.embedded.outcome == 'success' }}
         run: bash tools/exp-05/run.sh --built
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
@@ -279,6 +288,7 @@ jobs:
           path: local-reports/exp05-*.tar.gz
           if-no-files-found: warn
       - name: Docker build and recreation
+        id: docker_check
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.docker == 'true' && steps.embedded.outcome == 'success' }}
         run: |
           image="envshelf-ci-smoke:$GITHUB_SHA"
@@ -291,6 +301,16 @@ jobs:
         env:
           PERF: ${{ needs.plan.outputs.perf_browser }}
           MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
+          REGRESSION: ${{ needs.plan.outputs.regression }}
+          DRIVER_STANDARD: ${{ needs.plan.outputs.driver_standard }}
+          RACE_REQUIRED: ${{ needs.plan.outputs.race }}
+          RACE_RESULT: ${{ steps.race_check.outcome }}
+          PHASE05_REQUIRED: ${{ needs.plan.outputs.phase05 }}
+          PHASE05_RESULT: ${{ steps.phase05_check.outcome }}
+          DOCKER_REQUIRED: ${{ needs.plan.outputs.docker }}
+          DOCKER_RESULT: ${{ steps.docker_check.outcome }}
+          NATIVE_REQUIRED: ${{ needs.plan.outputs.native }}
+          NATIVE_RESULT: ${{ steps.native_check.outcome }}
           ACTIVITY_EXPERIMENT: ${{ steps.activity_experiment.outcome }}
           TRANSACTION_EXPERIMENT: ${{ steps.transaction_experiment.outcome }}
           CPU_EXPERIMENT: ${{ steps.cpu_experiment.outcome }}
