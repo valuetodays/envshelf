@@ -115,12 +115,24 @@ def select(env, diff=diff_paths):
     return set(FLAGS), "no trusted comparison"
 
 
+def explicit_measurements(env):
+    # A full correctness fallback is not consent to run long measurements.
+    # A release workflow calling this workflow retains its original full gate.
+    if env.get("CI_PROFILE") != "full":
+        return False
+    event = env.get("CI_EVENT")
+    ref = env.get("CI_REF") or ""
+    return event == "workflow_dispatch" or (event == "push" and ref.startswith("refs/tags/"))
+
+
 def main():
     flags, reason = select(os.environ)
-    print(json.dumps({"reason": reason, "checks": sorted(flags)}, sort_keys=True))
+    measurements = explicit_measurements(os.environ)
+    print(json.dumps({"reason": reason, "checks": sorted(flags), "measurements": measurements}, sort_keys=True))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for key in FLAGS:
             output.write(f"{key}={'true' if key in flags else 'false'}\n")
+        output.write(f"measurements={str(measurements).lower()}\n")
         output.write(f"reason={reason}\n")
 
 

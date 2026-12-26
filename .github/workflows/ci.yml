@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Validation profile (quick is main-only)
+        description: Validation profile (full explicitly includes long measurements; quick is main-only)
         type: choice
         options: [auto, quick, full]
         default: auto
@@ -28,6 +28,7 @@ jobs:
       browser: ${{ steps.scope.outputs.browser }}
       ui: ${{ steps.scope.outputs.ui }}
       perf_browser: ${{ steps.scope.outputs.perf_browser }}
+      measurements: ${{ steps.scope.outputs.measurements }}
       race: ${{ steps.scope.outputs.race }}
       native: ${{ steps.scope.outputs.native }}
       phase05: ${{ steps.scope.outputs.phase05 }}
@@ -48,6 +49,8 @@ jobs:
           bash tools/ci/test-release-profile.sh
           bash tools/ci/test-gate.sh
           bash tools/ci/test-perf-browser.sh
+          bash tools/ci/test-browser-fixture.sh
+          bash tools/ci/test-run-performance.sh
       - name: Detect change scope
         id: scope
         env:
@@ -191,23 +194,27 @@ jobs:
           go vet ./...
           go test -count=1 ./...
       - name: Activity Log index experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        id: activity_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
         env:
           ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
         run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
       - name: Transaction diagnostics experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        id: transaction_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
         env:
           ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
         run: go test -count=1 -v -run '^TestTransactionDiagnostics$' ./backend/internal/httpapi
       - name: Fixed-work CPU attribution experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        id: cpu_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
         timeout-minutes: 15
         env:
           ENVSHELF_RUN_CPU_ATTRIBUTION: "1"
         run: go test -count=1 -v -timeout=12m -run '^TestFixedWorkCPUAttribution$' ./backend/internal/httpapi
       - name: Bulk variable read experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.linux == 'true'
+        id: bulk_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
         timeout-minutes: 5
         env:
           ENVSHELF_RUN_BULK_READ_EXPERIMENT: "1"
@@ -243,16 +250,19 @@ jobs:
         id: perf_native
         if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' }}
         working-directory: tools/perf-browser
-        run: npm run test:envshelf
+        env:
+          MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
+        run: bash ../ci/run-browser-fixture.sh "$MEASUREMENTS"
       - name: External browser driver against published fixture
         id: perf_published
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false' }}
         working-directory: tools/perf-browser
         env:
           ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
+          MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
         run: |
           docker pull "$ENVSHELF_PERF_FIXTURE_IMAGE"
-          npm run test:envshelf
+          bash ../ci/run-browser-fixture.sh "$MEASUREMENTS"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: ${{ always() && runner.os == 'Linux' && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.ui == 'true') }}
         with:
@@ -280,6 +290,11 @@ jobs:
         if: ${{ always() }}
         env:
           PERF: ${{ needs.plan.outputs.perf_browser }}
+          MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
+          ACTIVITY_EXPERIMENT: ${{ steps.activity_experiment.outcome }}
+          TRANSACTION_EXPERIMENT: ${{ steps.transaction_experiment.outcome }}
+          CPU_EXPERIMENT: ${{ steps.cpu_experiment.outcome }}
+          BULK_EXPERIMENT: ${{ steps.bulk_experiment.outcome }}
           BROWSER: ${{ needs.plan.outputs.browser }}
           UI: ${{ needs.plan.outputs.ui }}
           UI_BUILD: ${{ steps.ui_build.outcome }}

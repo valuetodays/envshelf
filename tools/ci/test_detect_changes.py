@@ -70,6 +70,24 @@ class SelectionTest(unittest.TestCase):
             with self.subTest(env=env):
                 self.assertEqual(ci.select(env)[0], expected)
 
+    def test_measurements_are_explicit(self):
+        for event, ref, profile, expected in [
+            ("pull_request", "refs/pull/1/merge", "auto", False),
+            ("pull_request", "refs/pull/1/merge", "full", False),
+            ("push", "refs/heads/main", "full", False),
+            ("push", "refs/heads/main", "auto", False),
+            ("workflow_dispatch", "refs/heads/main", "auto", False),
+            ("workflow_dispatch", "refs/heads/main", "quick", False),
+            ("workflow_dispatch", "refs/heads/main", "full", True),
+            ("push", "refs/tags/v0.1.0", "full", True),
+            ("push", "refs/tags/v-trial-20261226-01", "full", True),
+            ("push", "refs/tags/v-trial-20261226-01", "trial", False),
+            ("schedule", "refs/heads/main", "full", False),
+        ]:
+            with self.subTest(event=event, ref=ref, profile=profile):
+                self.assertEqual(ci.explicit_measurements({"CI_EVENT": event, "CI_REF": ref, "CI_PROFILE": profile}), expected)
+        self.assertFalse(ci.explicit_measurements({}))
+
     def test_event_diffs(self):
         calls = []
         def fake(base, head, three_dot):

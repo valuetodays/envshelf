@@ -68,3 +68,8 @@ Owner approved [CI-004](../tasks/ci-004-layered-validation.md): ordinary CI five
 ### CI-004.04A proposed UI route (2026-12-26)
 
 See [owner-prioritized UI-only candidate](../tasks/ci-004-layered-validation.md#ci-00404a--owner-prioritized-ui-path-selection-2026-12-26-cst). Exact UI presentation/browser-test paths select UI build/typecheck, embedded service compilation and real Chrome loopback/LAN on both OS without Go backend tests, race or long external fixtures; mixed paths union, full/unknown/high-risk remains strict. This proposed rule supersedes the old presentation row only once its migration PR and main are verified; timings not yet established.
+
+
+### CI-004.04B candidate: no implicit long performance measurements
+
+See [task and commands](../tasks/ci-004-layered-validation.md#ci-00404b--explicit-long-measurement-selection-2026-12-26-utc). Owner [Issue #131](https://github.com/valuetodays/envshelf/issues/131) supersedes the default long measurement part of the old full strategy upon validated migration. All ordinary automatic runs, including unknown paths and CI edits, select comprehensive relevant correctness without the four measured browser cohorts or Go diagnostics. Manual full and release reusable full preserve legacy all-eight and Go diagnostics; quick and Trial policy unchanged. Explicit developer Bash entrypoint preserves revision/log/status. No test removal, no rule change, no automatic performance run. Full correctness still has slow serial steps; optimize separately and report actual times.
