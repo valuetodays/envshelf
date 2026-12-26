@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileU01Manifest } from '../src/u01-manifest.mjs'
-import { USAGE_WEIGHTS } from '../src/usage-plan.mjs'
+import { compileUsagePlan, USAGE_WEIGHTS } from '../src/usage-plan.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'src', 'u01-manifest-cli.mjs')
@@ -137,5 +137,22 @@ test('offline CLI matches the pure manifest and redacts invalid input and paths'
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+
+test('owner-approved U01-C 2050ms cadence is exact and does not extend other profiles', () => {
+  const input = { ...example, profile: 'U01-C', blocksPerWorker: 3, seed: 42, paceMs: 2050,
+    warmupMs: 1000, cooldownMs: 1000, targetMeasureMs: 600000, measureLimitMs: 900000 }
+  const manifest = compileU01Manifest(input)
+  assert.equal(manifest.plan.totalPlannedActions, 1500)
+  assert.equal(manifest.measurement.minimumPacingMs, 612950)
+  assert.deepEqual(manifest.measurement.requiredMeasuredRangeMs, [600000, 900000])
+  assert.equal(manifest.measurement.admissionLimitMs, 900000)
+  assert.deepEqual(compileUsagePlan(manifest.plan.config), manifest.plan)
+  for (const patch of [{ profile: 'U01-A' }, { profile: 'U01-B' }, { profile: 'U01-D' },
+    { blocksPerWorker: 2 }, { seed: 43 }, { paceMs: 2049 }, { paceMs: 2051 }, { warmupMs: 999 },
+    { cooldownMs: 999 }]) {
+    assert.throws(() => compileU01Manifest({ ...input, ...patch }), { code: 'INVALID_U01_MANIFEST' })
   }
 })
