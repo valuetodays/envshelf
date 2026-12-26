@@ -51,6 +51,7 @@ jobs:
           bash tools/ci/test-release-profile.sh
           bash tools/ci/test-gate.sh
           bash tools/ci/test-perf-browser.sh
+          bash tools/ci/test-go-job.sh
           bash tools/ci/test-browser-fixture.sh
           bash tools/ci/test-run-performance.sh
       - name: Detect change scope
@@ -141,6 +142,132 @@ jobs:
           path: local-reports/exp404*.tar.gz
           if-no-files-found: error
 
+  go-check:
+    needs: plan
+    if: needs.plan.outputs.linux == 'true' || needs.plan.outputs.windows == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        with:
+          go-version-file: go.mod
+      - name: Build UI embed prerequisites
+        id: go_build
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        working-directory: frontend
+        run: |
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+          npm run build
+      - name: Check Go
+        id: go_checks
+        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        run: |
+          go mod verify
+          go mod tidy -diff
+          gofmt -l backend
+          test -z "$(gofmt -l backend)"
+          go vet ./...
+          go test -count=1 ./...
+      - name: Activity Log index experiment
+        id: activity_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
+        env:
+          ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
+        run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
+      - name: Transaction diagnostics experiment
+        id: transaction_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
+        env:
+          ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
+        run: go test -count=1 -v -run '^TestTransactionDiagnostics$' ./backend/internal/httpapi
+      - name: Fixed-work CPU attribution experiment
+        id: cpu_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
+        timeout-minutes: 15
+        env:
+          ENVSHELF_RUN_CPU_ATTRIBUTION: "1"
+        run: go test -count=1 -v -timeout=12m -run '^TestFixedWorkCPUAttribution$' ./backend/internal/httpapi
+      - name: Bulk variable read experiment
+        id: bulk_experiment
+        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
+        timeout-minutes: 5
+        env:
+          ENVSHELF_RUN_BULK_READ_EXPERIMENT: "1"
+        run: go test -count=1 -v -timeout=4m -run '^TestBulkReadExperiment$' ./backend/internal/core
+      - name: Race detection
+        id: race_check
+        if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
+        # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
+        timeout-minutes: 20
+        run: go test -race -count=1 -timeout=15m ./...
+      - name: Require selected Go checks
+        if: ${{ always() }}
+        env:
+          LINUX: ${{ needs.plan.outputs.linux }}
+          WINDOWS: ${{ needs.plan.outputs.windows }}
+          REGRESSION: ${{ needs.plan.outputs.regression }}
+          MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
+          RACE_REQUIRED: ${{ needs.plan.outputs.race }}
+          RACE_RESULT: ${{ steps.race_check.outcome }}
+          GO_BUILD: ${{ steps.go_build.outcome }}
+          GO_CHECKS: ${{ steps.go_checks.outcome }}
+          ACTIVITY_EXPERIMENT: ${{ steps.activity_experiment.outcome }}
+          TRANSACTION_EXPERIMENT: ${{ steps.transaction_experiment.outcome }}
+          CPU_EXPERIMENT: ${{ steps.cpu_experiment.outcome }}
+          BULK_EXPERIMENT: ${{ steps.bulk_experiment.outcome }}
+        run: bash tools/ci/check-go-job.sh
+
+  driver-check:
+    needs: plan
+    if: needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: tools/perf-browser/package-lock.json
+      - name: External browser driver checks
+        id: perf_checks
+        working-directory: tools/perf-browser
+        run: |
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+          npm test
+          npm run test:browser
+      - name: Require driver checks
+        if: ${{ always() }}
+        env:
+          DRIVER_RESULT: ${{ steps.perf_checks.outcome }}
+        run: test "$DRIVER_RESULT" = success
+
   verify:
     needs: plan
     strategy:
@@ -185,48 +312,6 @@ jobs:
           npm ci
           npm run typecheck
           npm run build
-      - name: Check Go
-        id: go_checks
-        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
-        run: |
-          go mod verify
-          go mod tidy -diff
-          gofmt -l backend
-          test -z "$(gofmt -l backend)"
-          go vet ./...
-          go test -count=1 ./...
-      - name: Activity Log index experiment
-        id: activity_experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
-        env:
-          ENVSHELF_RUN_ACTIVITY_EXPERIMENT: "1"
-        run: go test -count=1 -v -run '^TestActivityIndexExperiment$' ./backend/internal/audit
-      - name: Transaction diagnostics experiment
-        id: transaction_experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
-        env:
-          ENVSHELF_RUN_TRANSACTION_DIAGNOSTICS: "1"
-        run: go test -count=1 -v -run '^TestTransactionDiagnostics$' ./backend/internal/httpapi
-      - name: Fixed-work CPU attribution experiment
-        id: cpu_experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
-        timeout-minutes: 15
-        env:
-          ENVSHELF_RUN_CPU_ATTRIBUTION: "1"
-        run: go test -count=1 -v -timeout=12m -run '^TestFixedWorkCPUAttribution$' ./backend/internal/httpapi
-      - name: Bulk variable read experiment
-        id: bulk_experiment
-        if: runner.os == 'Linux' && needs.plan.outputs.measurements == 'true' && needs.plan.outputs.linux == 'true'
-        timeout-minutes: 5
-        env:
-          ENVSHELF_RUN_BULK_READ_EXPERIMENT: "1"
-        run: go test -count=1 -v -timeout=4m -run '^TestBulkReadExperiment$' ./backend/internal/core
-      - name: Race detection
-        id: race_check
-        if: runner.os == 'Linux' && needs.plan.outputs.race == 'true'
-        # bcrypt cost 12 under race instrumentation can exceed the default 10m per package.
-        timeout-minutes: 20
-        run: go test -race -count=1 -timeout=15m ./...
       - name: Build embedded executable
         if: ${{ needs.plan.outputs.ui == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         id: embedded
@@ -241,18 +326,16 @@ jobs:
         if: ${{ !cancelled() && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.ui == 'true') && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
-      - name: External browser driver checks
-        id: perf_checks
-        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') }}
+      - name: Install driver fixture dependencies
+        id: fixture_deps
+        if: ${{ !cancelled() && ((needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' || (runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false')) }}
         working-directory: tools/perf-browser
         run: |
           test "$(npm --version)" = "11.21.3"
           npm ci
-          npm test
-          npm run test:browser
       - name: External browser driver against current native build
         id: perf_native
-        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' }}
+        if: ${{ !cancelled() && (needs.plan.outputs.perf_browser == 'true' || needs.plan.outputs.browser == 'true') && steps.embedded.outcome == 'success' && steps.fixture_deps.outcome == 'success' }}
         working-directory: tools/perf-browser
         env:
           MEASUREMENTS: ${{ needs.plan.outputs.measurements }}
@@ -261,7 +344,7 @@ jobs:
         run: bash ../ci/run-browser-fixture.sh "$MEASUREMENTS" "$REGRESSION" "$DRIVER_STANDARD"
       - name: External browser driver against published fixture
         id: perf_published
-        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false' && steps.fixture_deps.outcome == 'success' }}
         working-directory: tools/perf-browser
         env:
           ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
@@ -304,26 +387,20 @@ jobs:
           REGRESSION: ${{ needs.plan.outputs.regression }}
           DRIVER_STANDARD: ${{ needs.plan.outputs.driver_standard }}
           RACE_REQUIRED: ${{ needs.plan.outputs.race }}
-          RACE_RESULT: ${{ steps.race_check.outcome }}
           PHASE05_REQUIRED: ${{ needs.plan.outputs.phase05 }}
           PHASE05_RESULT: ${{ steps.phase05_check.outcome }}
           DOCKER_REQUIRED: ${{ needs.plan.outputs.docker }}
           DOCKER_RESULT: ${{ steps.docker_check.outcome }}
           NATIVE_REQUIRED: ${{ needs.plan.outputs.native }}
           NATIVE_RESULT: ${{ steps.native_check.outcome }}
-          ACTIVITY_EXPERIMENT: ${{ steps.activity_experiment.outcome }}
-          TRANSACTION_EXPERIMENT: ${{ steps.transaction_experiment.outcome }}
-          CPU_EXPERIMENT: ${{ steps.cpu_experiment.outcome }}
-          BULK_EXPERIMENT: ${{ steps.bulk_experiment.outcome }}
           BROWSER: ${{ needs.plan.outputs.browser }}
           UI: ${{ needs.plan.outputs.ui }}
           UI_BUILD: ${{ steps.ui_build.outcome }}
           EMBEDDED: ${{ steps.embedded.outcome }}
           CHROME: ${{ steps.chrome.outcome }}
-          GO_CHECKS: ${{ steps.go_checks.outcome }}
           LINUX: ${{ needs.plan.outputs.linux }}
           WINDOWS: ${{ needs.plan.outputs.windows }}
-          CHECKS: ${{ steps.perf_checks.outcome }}
+          FIXTURE_DEPS: ${{ steps.fixture_deps.outcome }}
           NATIVE: ${{ steps.perf_native.outcome }}
           PUBLISHED: ${{ steps.perf_published.outcome }}
         run: bash tools/ci/check-perf-browser.sh
@@ -332,7 +409,7 @@ jobs:
     name: CI Gate
     runs-on: ubuntu-24.04
     if: ${{ always() }}
-    needs: [plan, verify, consumers, import]
+    needs: [plan, verify, go-check, driver-check, consumers, import]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -341,6 +418,12 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
+          GO_RESULT: ${{ needs['go-check'].result }}
+          DRIVER_RESULT: ${{ needs['driver-check'].result }}
+          LINUX_REQUIRED: ${{ needs.plan.outputs.linux }}
+          WINDOWS_REQUIRED: ${{ needs.plan.outputs.windows }}
+          BROWSER_REQUIRED: ${{ needs.plan.outputs.browser }}
+          PERF_REQUIRED: ${{ needs.plan.outputs.perf_browser }}
           CONSUMERS_REQUIRED: ${{ needs.plan.outputs.consumers }}
           CONSUMERS_RESULT: ${{ needs.consumers.result }}
           IMPORT_REQUIRED: ${{ needs.plan.outputs.import }}

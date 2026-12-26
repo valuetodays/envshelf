@@ -61,3 +61,8 @@ Four exact measured-cohort IDs move to explicit measurement selection; old defau
 ## CI-004.04C candidate: ordinary versus extended correctness
 
 Routine exact UI checks unchanged. Broad ordinary runtime/unknown fallback retains Go unit/vet/format, Chrome account/workspace and API-facing UI checks, standalone driver units/Chrome and bounded exact U02 plus native/Docker smoke; standard remains required for actual driver path changes. Existing standard/large-fixture/large-schedule/U02 and all independent correctness experiments/race/Phase 05 run in explicit regression; full additionally runs original measurements. No assertion edits or claim of complete equivalence; genuinely high-risk semantic changes need relevant explicit exact-candidate regression evidence, and release full remains mandatory. See [CI-004 task](../tasks/ci-004-layered-validation.md#ci-00404c--routine-latency-boundary-and-first-release-closeout-2026-12-27-cst).
+
+
+## CI-004.04D job mapping
+
+Go format/vet/unit/race/diagnostic commands move verbatim to go-check; standalone driver unit/Chrome commands move verbatim to driver-check; real current/published fixture and required UI/native/deployment checks remain in verify. No case selection change. Aggregate gate covers all three matrix results and selected/unselected checks; each runner checks out the same event revision. Explicit regression and full release retain previous complete checks. [Evidence and remaining verification](../tasks/ci-004-layered-validation.md#ci-00404d--final-parallel-routine-verification-2026-12-27-cst).

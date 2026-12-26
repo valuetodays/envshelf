@@ -6,7 +6,6 @@ for flag in "$PERF" "$BROWSER" "$LINUX" "$WINDOWS" "$UI" "$MEASUREMENTS" "$REGRE
     *) echo 'Missing browser driver scope' >&2; exit 1 ;;
   esac
 done
-checks=skipped
 native=skipped
 published=skipped
 case "$RUNNER_OS" in
@@ -14,12 +13,11 @@ case "$RUNNER_OS" in
   *) exit 1 ;;
 esac
 build=skipped
-go_checks=skipped
 chrome=skipped
 if [[ "$RUNNER_OS" = Linux && "$LINUX" = true || "$RUNNER_OS" = Windows && "$WINDOWS" = true ]]; then
-  go_checks=success
+  build=success
 fi
-if [[ "$UI" = true || "$go_checks" = success ]]; then
+if [[ "$UI" = true ]]; then
   build=success
 fi
 # A browser flow cannot pass without the real embedded service on this OS.
@@ -28,7 +26,6 @@ if [[ "$UI" = true || "$BROWSER" = true ]]; then
   chrome=success
 fi
 if [[ "$PERF" = true || "$BROWSER" = true ]]; then
-  checks=success
   if [[ "$build" = success ]]; then
     native=success
   fi
@@ -36,21 +33,16 @@ fi
 if [[ "$RUNNER_OS" = Linux && "$PERF" = true && "$LINUX" = false && "$WINDOWS" = false && "$UI" = false ]]; then
   published=success
 fi
-test "$CHECKS" = "$checks"
 test "$NATIVE" = "$native"
 test "$PUBLISHED" = "$published"
+deps=skipped
+if [[ "$native" = success || "$published" = success ]]; then
+  deps=success
+fi
+test "$FIXTURE_DEPS" = "$deps"
 test "$UI_BUILD" = "$build"
 test "$EMBEDDED" = "$build"
 test "$CHROME" = "$chrome"
-test "$GO_CHECKS" = "$go_checks"
-
-experiments=skipped
-if [[ "$RUNNER_OS" = Linux && "$LINUX" = true && "$MEASUREMENTS" = true ]]; then
-  experiments=success
-fi
-for outcome in "$ACTIVITY_EXPERIMENT" "$TRANSACTION_EXPERIMENT" "$CPU_EXPERIMENT" "$BULK_EXPERIMENT"; do
-  test "$outcome" = "$experiments"
-done
 
 if [[ "$MEASUREMENTS" = true ]]; then
   test "$REGRESSION" = true
@@ -80,7 +72,6 @@ fi
 if [[ "$build" = success ]]; then
   built=true
 fi
-expect_step "$RACE_REQUIRED" "$linux_runner" "$RACE_RESULT"
 expect_step "$PHASE05_REQUIRED" "$built" "$PHASE05_RESULT"
 expect_step "$NATIVE_REQUIRED" "$built" "$NATIVE_RESULT"
 docker_runner=false

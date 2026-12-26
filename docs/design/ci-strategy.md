@@ -78,3 +78,8 @@ See [task and commands](../tasks/ci-004-layered-validation.md#ci-00404b--explici
 ### CI-004.04C candidate: routine versus extended correctness
 
 See [task](../tasks/ci-004-layered-validation.md#ci-00404c--routine-latency-boundary-and-first-release-closeout-2026-12-27-cst). Default automatic unknown/high-risk selection is broad rapid correctness, not implicit long regression. Exact driver paths retain standard + U02; other broad runtime checks use U02 plus unchanged Go/frontend/driver correctness coverage. Race/Phase 05/consumers/import and large driver fixture/schedule are explicit `regression` (no measurements); manual/release `full` keeps complete original correctness and measurements. Review genuinely high-risk semantic changes with relevant exact-candidate extended evidence; no reduced scope claims full acceptance. Explicit release validation/authorization and immutable tags unchanged. Ordinary target <=10 minutes, actual timing pending; do not truncate tests to meet target.
+
+
+### CI-004.04D candidate: parallel independent correctness jobs
+
+[Final scheduling increment](../tasks/ci-004-layered-validation.md#ci-00404d--final-parallel-routine-verification-2026-12-27-cst): independently run selected Go/driver/verify matrices from the same plan/revision. CI Gate requires each selected job to succeed and nonselected jobs to skip, with per-matrix step outcomes checked. Retain all 04C profile/paths and release behavior; only schedule changes. Actual #594 8m50s baseline; candidate actual timing pending. Additional isolated dependency preparation is an intentional aggregate runner cost trade-off.
