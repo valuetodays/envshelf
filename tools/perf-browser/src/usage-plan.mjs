@@ -72,7 +72,11 @@ export function compileUsagePlan(input) {
     [10, 100, 500].includes(input.variablesPerEnvironment) &&
     (input.workers === 1 || input.variablesPerEnvironment !== 500) &&
     integer(input.blocksPerWorker, 1, 3) && integer(input.seed, 0, 0xffffffff) &&
-    integer(input.paceMs, 250, 2000) && integer(input.warmupMs, 0, 60000) &&
+    (integer(input.paceMs, 250, 2000) ||
+      // Owner-approved exact U01-C disposable CI cadence; no general range expansion.
+      (input.paceMs === 2050 && input.workers === 5 && input.variablesPerEnvironment === 10 &&
+        input.blocksPerWorker === 3 && input.seed === 42 && input.warmupMs === 1000 && input.cooldownMs === 1000)) &&
+    integer(input.warmupMs, 0, 60000) &&
     integer(input.cooldownMs, 0, 300000))
   const clipboard = input.workers === 1 ? 'serial' : 'disabled'
   const block = []

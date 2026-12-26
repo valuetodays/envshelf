@@ -21,13 +21,28 @@ function networkStats(rows, from, until, limit) {
 // Only the closed measured profiles are accepted. Build a bounded redacted
 // report from actual task/request samples, not mean-of-worker percentiles.
 // Missing or contradictory evidence cannot yield a passing report or window.
-export function buildUsageCohortReport(result, events, size) {
+// Selection comes from the fixture launcher, never observed request counts.
+export const USAGE_FIXTURE_PROFILES = Object.freeze({
+  published: 'published-v-trial-20261220-02', native: 'native-current',
+})
+export function maintenanceOperations(fixtureProfile) {
+  const common = ['GET environments', 'GET variables', 'POST variables']
+  if (fixtureProfile === USAGE_FIXTURE_PROFILES.published) {
+    return [...common, 'GET projects'].sort()
+  }
+  if (fixtureProfile === USAGE_FIXTURE_PROFILES.native) {
+    return common.sort()
+  }
+  return null
+}
+
+export function buildUsageCohortReport(result, events, size, fixtureProfile = USAGE_FIXTURE_PROFILES.published) {
   if (![10, 100].includes(size)) {
     return invalidCohort()
   }
   const plan = compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
     seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
-  return buildCohort(result, events, plan, 360000, size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort')
+  return buildCohort(result, events, plan, 360000, size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort', undefined, fixtureProfile)
 }
 
 function invalidCohort() {
@@ -38,7 +53,7 @@ function invalidCohort() {
 // event tests are not proof of target readiness, journal integrity, or
 // performance acceptance. The browser adapter must additionally verify its
 // actual owned journal before publishing a result.
-export function buildU01BrowserCohortReport(input, result, events) {
+export function buildU01BrowserCohortReport(input, result, events, fixtureProfile = USAGE_FIXTURE_PROFILES.published) {
   const fail = { ...invalidCohort(), kind: 'u01-browser-cohort-report', targetAuthorization: 'NOT_GRANTED',
     performanceAcceptance: 'NOT_ESTABLISHED' }
   let manifest
@@ -63,7 +78,7 @@ export function buildU01BrowserCohortReport(input, result, events) {
       !blocks.every((block, index) => Object.entries(block).every(([key, value]) => result.blocks[index]?.[key] === value))) {
     return fail
   }
-  const report = buildCohort(result, events, manifest.plan, manifest.measurement.admissionLimitMs, 'usage_u01_fixture_cohort', range)
+  const report = buildCohort(result, events, manifest.plan, manifest.measurement.admissionLimitMs, 'usage_u01_fixture_cohort', range, fixtureProfile)
   if (report.status !== 'PASS') {
     return fail
   }
@@ -72,8 +87,14 @@ export function buildU01BrowserCohortReport(input, result, events) {
     performanceAcceptance: 'NOT_ESTABLISHED' }
 }
 
-function buildCohort(result, events, plan, admissionLimitMs, scenario, range) {
+function buildCohort(result, events, plan, admissionLimitMs, scenario, range, fixtureProfile) {
   const fail = invalidCohort()
+  const deletionOperations = maintenanceOperations(fixtureProfile)
+  if (!deletionOperations) {
+    return fail
+  }
+  const perImportMaintenance = [...deletionOperations, ...deletionOperations].sort()
+  const perBlockMaintenance = 5 * perImportMaintenance.length
   const { workers: workerCount, variablesPerEnvironment: size, blocksPerWorker } = plan.config
   const count = plan.totalPlannedActions
   const projects = 2 * workerCount
@@ -142,7 +163,7 @@ function buildCohort(result, events, plan, admissionLimitMs, scenario, range) {
     }
     const stats = networkStats(records, network.windowStartedAt, network.windowEndedAt, USAGE_NETWORK_LIMIT)
     if (stats.byTrafficClass.verification.total !== blocksPerWorker * (10 + 5 * (size + 2)) ||
-        stats.byTrafficClass.fixture_maintenance.total !== blocksPerWorker * 40 ||
+        stats.byTrafficClass.fixture_maintenance.total !== blocksPerWorker * perBlockMaintenance ||
         USAGE_TRAFFIC_CLASSES.some(kind => stats.byTrafficClass[kind].total !== network.byTrafficClass?.[kind]?.total)) {
       return fail
     }
@@ -151,7 +172,17 @@ function buildCohort(result, events, plan, admissionLimitMs, scenario, range) {
     for (let block = 1; block <= blocksPerWorker; block += 1) {
       const rows = records.filter(row => Math.ceil(row.logicalIndex / 100) === block)
       if (rows.filter(row => row.trafficClass === 'verification').length !== 10 + 5 * (size + 2) ||
-          rows.filter(row => row.trafficClass === 'fixture_maintenance').length !== 40) {
+          rows.filter(row => row.trafficClass === 'fixture_maintenance').length !== perBlockMaintenance) {
+        return fail
+      }
+    }
+    // Two exact single-ID deletions per import. Check method/group per task,
+    // so a missing GET cannot be replaced by a different operation or task.
+    for (const task of tasks) {
+      const actual = records.filter(row => row.logicalIndex === task.index && row.trafficClass === 'fixture_maintenance')
+        .map(row => row.method + ' ' + row.group).sort()
+      const expected = task.family === 'import' ? perImportMaintenance : []
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         return fail
       }
     }
@@ -167,7 +198,7 @@ function buildCohort(result, events, plan, admissionLimitMs, scenario, range) {
       pooled.some(row => row.startedAt < from || row.endedAt > until)) {
     return fail
   }
-  return { schemaVersion: 1, kind: 'usage-cohort-report', status: 'PASS', reason: 'OK', variablesPerEnvironment: size,
+  return { schemaVersion: 1, kind: 'usage-cohort-report', status: 'PASS', reason: 'OK', variablesPerEnvironment: size, fixtureProfile,
     window: { runIds: workers.map(row => row.runId), startedAt: from, endedAt: until, logicalActions: count, httpRequests: pooled.length },
     peakInFlight: workerCount, claimed: { projects, environments, variables },
     phases: schedule.phases.map(({ name, startedAt, endedAt, elapsedMs }) => ({ name, startedAt, endedAt, elapsedMs })),

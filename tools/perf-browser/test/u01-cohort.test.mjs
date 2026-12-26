@@ -151,3 +151,16 @@ test('invalid manifest never invokes a callback', async () => {
   }), { code: 'INVALID_U01_MANIFEST' })
   assert.equal(calls, 0)
 })
+
+
+test('U01-C 2050ms cadence guarantees the measured lower bound without artificial padding', { timeout: 5000 }, async () => {
+  const input = { ...example, profile: 'U01-C', blocksPerWorker: 3, seed: 42, paceMs: 2050,
+    warmupMs: 1000, cooldownMs: 1000, targetMeasureMs: 600000, measureLimitMs: 900000 }
+  const { result } = await run(input, { latency: () => 1 })
+  assert.equal(result.status, 'PASS')
+  assert.equal(result.measurement.elapsedMs, 612951)
+  assert.equal(result.schedule.summary.passed, 1500)
+  assert.equal(result.blocks.length, 15)
+  assert.equal(result.schedule.peakInFlight, 5)
+  assert.equal(result.schedule.measureLimitMs, 900000)
+})

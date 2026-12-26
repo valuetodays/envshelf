@@ -314,7 +314,7 @@ export async function collectUsagePrometheus(config, evidence, { signal, fetcher
 }
 
 export async function collectUsageCohortPrometheus(config, result, events, size, options = {}) {
-  const report = buildUsageCohortReport(result, events, size)
+  const report = buildUsageCohortReport(result, events, size, options.fixtureProfile)
   return collectUsageWindow(config, report.window, options)
 }
 
