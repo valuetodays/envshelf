@@ -21,11 +21,24 @@ export async function assertProjectToolbar(page) {
     'Project title and both actions must share one row')
   assert.ok(h.x + h.width <= a.x && a.x + a.width <= r.x, 'Action order and spacing')
   assert.deepEqual([a.width, a.height, r.width, r.height], [28, 28, 28, 28])
+  let first
   for (const branch of await aside.locator('.branch').all()) {
     const icon = branch.locator('svg.lucide-layers[aria-hidden=true]')
     assert.equal(await icon.count(), 1)
-    const box = await icon.boundingBox()
-    assert.ok(box && box.width === 14 && box.height === 14, 'Compact project layers icon')
+    const [rowBox, iconBox, nameBox] = await Promise.all([
+      branch.boundingBox(), icon.boundingBox(), branch.locator('span').boundingBox(),
+    ])
+    assert.ok(rowBox && iconBox && nameBox, 'Project row icon and name must be rendered')
+    assert.deepEqual([rowBox.height, iconBox.width, iconBox.height], [30, 16, 16],
+      'Use original project row height and icon size')
+    assert.ok(Math.abs(center(rowBox) - center(iconBox)) <= 1 && Math.abs(center(iconBox) - center(nameBox)) <= 1,
+      'Project icon and name must be vertically centered')
+    if (first) {
+      assert.ok(Math.abs(iconBox.x - first.icon) <= 1 && Math.abs(nameBox.x - first.name) <= 1,
+        'Selected and unselected rows must share aligned icon and name columns')
+    } else {
+      first = { icon: iconBox.x, name: nameBox.x }
+    }
   }
 }
 
@@ -440,6 +453,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(!(await page.content()).includes(probe))
   await signIn()
   await create('New project', 'Target')
+  assert.ok(await root.locator('aside .branch').count() >= 2)
+  await assertProjectToolbar(page)
   const currentTab = root.locator('.environment-tab[aria-current=true]')
   const revealsBeforeSelection = fetches
   // Dev precedes Copy in tab order, regardless of the API's name order.

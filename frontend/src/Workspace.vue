@@ -507,7 +507,7 @@ function revealAll() {
       <div v-for="f in visibleFolders" :key="f.id">
         <div class="tree-row" :class="{ selected: activeFolder?.id === f.id }">
           <button class="branch" :aria-current="activeFolder?.id === f.id" @click="selectProject(f.id)">
-            <Layers class="project-icon" aria-hidden="true" /><span :title="f.name">{{ f.name }}</span>
+            <Layers aria-hidden="true" /><span :title="f.name">{{ f.name }}</span>
           </button>
           <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
             :aria-expanded="menu === 'folder'" :title="t('ws.folderActions')" @click="toggleMenu('folder')"><Ellipsis /></button>
@@ -725,7 +725,6 @@ button:not(.n-button):disabled { opacity: .45; cursor: default; }
 button.danger:not(.n-button) { color: var(--danger); }
 button.branch { width: 100%; min-width: 0; height: 30px; }
 .branch svg { flex: none; }
-.branch svg.project-icon { width: 14px; height: 14px; }
 .project-heading { flex-wrap: nowrap; margin-bottom: 4px; }
 .project-heading-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 .branch span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
