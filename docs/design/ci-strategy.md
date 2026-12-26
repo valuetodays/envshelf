@@ -60,3 +60,7 @@ The verify matrix additionally checks expected driver, native and published-fixt
 
 
 **First scoped PR validation (2026-12-20):** [PR #45 CI 50633704906](https://github.com/valuetodays/envshelf/actions/runs/50633704906) confirmed Ubuntu/Windows driver checks, pinned published fixture and required CI Gate passed; service compilation, Go/race, legacy integration and Docker build skipped. Initial Chrome cold-launch failure at the 5-second test budget was corrected to the unchanged 15-second driver default before this successful run. Actual main scoped run pending at the start of PERF-01.06; no new image publication.
+
+## CI-004 — contributor-friendly layered validation (2026-12-26)
+
+Owner approved [CI-004](../tasks/ci-004-layered-validation.md): ordinary CI five-minute target and ten-minute design ceiling, L1 rapid regression, L2 change-selected checks, L3 separate performance/full verification. Phase 07 scoped acceptance and Main CI #582 passed. [CI-004.01 baseline](../testing/ci-004-baseline.md) identifies actual #580 bottlenecks and candidate test-layer boundaries; no CI-002/003 scheduling, required gate, product or release changes yet.
