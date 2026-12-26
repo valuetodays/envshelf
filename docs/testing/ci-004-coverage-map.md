@@ -51,3 +51,18 @@ These are assertion-group mappings, not a claim every individual assertion has a
 * **CI-004.05:** obtain actual quick/docs/core/high-risk/full hosted evidence from exact SHA; test missing/unknown/renamed paths, mixed groups, selector failure, fork-like read-only environment, release full and stale/mismatched evidence. Report actual critical path and queue, not sum, plus cache conditions. Target L1 5 min, ordinary L1+L2 at most 10 min; explicitly identify exceptions and required longer checks. Existing full L3 may exceed ten minutes. No actual production target or formal release authorized.
 
 Safe first improvements: explicit README.zh-CN and exact existing screenshot path allowlist only after policy tests; split independent jobs rather than drop repeated coverage; avoid duplicating full service build if a same-trusted-revision artifact can be verified. No code/selection/check/protection modifications here. Do not use the 95-minute full result as a new default for a docs change. Do not claim 5–10 min before hosted representative verification.
+
+
+## CI-004.04B measured-case routing candidate
+
+Four exact measured-cohort IDs move to explicit measurement selection; old default all-eight registry and complete full command remain unchanged. Standard, large-fixture, large-schedule and U02 are kept in routine selected real-service regression, alongside unchanged driver unit and real Chrome checks; no assertion extraction or timing reduction yet. Explicit diagnostic Go experiments move to developer command or manual/release full. Details and timing evidence: [task](../tasks/ci-004-layered-validation.md#ci-00404b--explicit-long-measurement-selection-2026-12-26-utc). Existing measured cases' invariant/evidence obligations stay open when not run, and further equivalence mapping/parallel independent correctness shards are required before final CI acceptance.
+
+
+## CI-004.04C candidate: ordinary versus extended correctness
+
+Routine exact UI checks unchanged. Broad ordinary runtime/unknown fallback retains Go unit/vet/format, Chrome account/workspace and API-facing UI checks, standalone driver units/Chrome and bounded exact U02 plus native/Docker smoke; standard remains required for actual driver path changes. Existing standard/large-fixture/large-schedule/U02 and all independent correctness experiments/race/Phase 05 run in explicit regression; full additionally runs original measurements. No assertion edits or claim of complete equivalence; genuinely high-risk semantic changes need relevant explicit exact-candidate regression evidence, and release full remains mandatory. See [CI-004 task](../tasks/ci-004-layered-validation.md#ci-00404c--routine-latency-boundary-and-first-release-closeout-2026-12-27-cst).
+
+
+## CI-004.04D job mapping
+
+Go format/vet/unit/race/diagnostic commands move verbatim to go-check; standalone driver unit/Chrome commands move verbatim to driver-check; real current/published fixture and required UI/native/deployment checks remain in verify. No case selection change. Aggregate gate covers all three matrix results and selected/unselected checks; each runner checks out the same event revision. Explicit regression and full release retain previous complete checks. [Evidence and remaining verification](../tasks/ci-004-layered-validation.md#ci-00404d--final-parallel-routine-verification-2026-12-27-cst).

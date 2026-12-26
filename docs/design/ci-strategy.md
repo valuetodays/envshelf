@@ -64,3 +64,22 @@ The verify matrix additionally checks expected driver, native and published-fixt
 ## CI-004 — contributor-friendly layered validation (2026-12-26)
 
 Owner approved [CI-004](../tasks/ci-004-layered-validation.md): ordinary CI five-minute target and ten-minute design ceiling, L1 rapid regression, L2 change-selected checks, L3 separate performance/full verification. Phase 07 scoped acceptance and Main CI #582 passed. [CI-004.01 baseline](../testing/ci-004-baseline.md) identifies actual #580 bottlenecks and candidate test-layer boundaries; no CI-002/003 scheduling, required gate, product or release changes yet.
+
+### CI-004.04A proposed UI route (2026-12-26)
+
+See [owner-prioritized UI-only candidate](../tasks/ci-004-layered-validation.md#ci-00404a--owner-prioritized-ui-path-selection-2026-12-26-cst). Exact UI presentation/browser-test paths select UI build/typecheck, embedded service compilation and real Chrome loopback/LAN on both OS without Go backend tests, race or long external fixtures; mixed paths union, full/unknown/high-risk remains strict. This proposed rule supersedes the old presentation row only once its migration PR and main are verified; timings not yet established.
+
+
+### CI-004.04B candidate: no implicit long performance measurements
+
+See [task and commands](../tasks/ci-004-layered-validation.md#ci-00404b--explicit-long-measurement-selection-2026-12-26-utc). Owner [Issue #131](https://github.com/valuetodays/envshelf/issues/131) supersedes the default long measurement part of the old full strategy upon validated migration. All ordinary automatic runs, including unknown paths and CI edits, select comprehensive relevant correctness without the four measured browser cohorts or Go diagnostics. Manual full and release reusable full preserve legacy all-eight and Go diagnostics; quick and Trial policy unchanged. Explicit developer Bash entrypoint preserves revision/log/status. No test removal, no rule change, no automatic performance run. Full correctness still has slow serial steps; optimize separately and report actual times.
+
+
+### CI-004.04C candidate: routine versus extended correctness
+
+See [task](../tasks/ci-004-layered-validation.md#ci-00404c--routine-latency-boundary-and-first-release-closeout-2026-12-27-cst). Default automatic unknown/high-risk selection is broad rapid correctness, not implicit long regression. Exact driver paths retain standard + U02; other broad runtime checks use U02 plus unchanged Go/frontend/driver correctness coverage. Race/Phase 05/consumers/import and large driver fixture/schedule are explicit `regression` (no measurements); manual/release `full` keeps complete original correctness and measurements. Review genuinely high-risk semantic changes with relevant exact-candidate extended evidence; no reduced scope claims full acceptance. Explicit release validation/authorization and immutable tags unchanged. Ordinary target <=10 minutes, actual timing pending; do not truncate tests to meet target.
+
+
+### CI-004.04D candidate: parallel independent correctness jobs
+
+[Final scheduling increment](../tasks/ci-004-layered-validation.md#ci-00404d--final-parallel-routine-verification-2026-12-27-cst): independently run selected Go/driver/verify matrices from the same plan/revision. CI Gate requires each selected job to succeed and nonselected jobs to skip, with per-matrix step outcomes checked. Retain all 04C profile/paths and release behavior; only schedule changes. Actual #594 8m50s baseline; candidate actual timing pending. Additional isolated dependency preparation is an intentional aggregate runner cost trade-off.
