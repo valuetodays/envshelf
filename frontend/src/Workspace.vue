@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { Copy, Download, Ellipsis, Eye, EyeOff, FileText, Folder as FolderIcon, Maximize2, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
+import { Copy, Download, Ellipsis, Eye, EyeOff, FileText, Layers, Maximize2, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
 import { writeClipboard } from './clipboard'
 import { exportCollection, ExportFailure, request, type ExportProblem } from './api'
 import ImportDialog from './ImportDialog.vue'
@@ -493,19 +493,21 @@ function revealAll() {
 <template>
   <div class="workspace" :style="{ '--sidebar-width': sidebarWidth + 'px' }" @keydown.esc="dismissMenu">
     <aside>
-      <div class="row">
+      <div class="row project-heading">
         <strong v-if="activeCollection">{{ t('ws.library') }}</strong>
         <strong v-else ref="heading" tabindex="-1">{{ t('ws.library') }}</strong>
-        <button :aria-label="t('ws.refresh')" :title="t('ws.refresh')" @click="load(activeFolder?.id, activeCollection?.id)"><RefreshCw /></button>
+        <div class="project-heading-actions">
+          <button type="button" class="icon-action" :aria-label="t('ws.folder')" :title="t('ws.folder')" @click="open('folder')"><Plus aria-hidden="true" /></button>
+          <button type="button" class="icon-action" :aria-label="t('ws.refresh')" :title="t('ws.refresh')" @click="load(activeFolder?.id, activeCollection?.id)"><RefreshCw aria-hidden="true" /></button>
+        </div>
       </div>
-      <button class="new" @click="open('folder')"><Plus />{{ t('ws.folder') }}</button>
       <input v-if="folders.length" v-model="projectFilter" class="project-search" type="search" :placeholder="t('ws.searchProjects')" :aria-label="t('ws.searchProjects')" />
       <p v-if="!pending && !folders.length">{{ t('ws.start') }}</p>
       <p v-else-if="!visibleFolders.length && !pending">{{ t('ws.noProjects') }}</p>
       <div v-for="f in visibleFolders" :key="f.id">
         <div class="tree-row" :class="{ selected: activeFolder?.id === f.id }">
           <button class="branch" :aria-current="activeFolder?.id === f.id" @click="selectProject(f.id)">
-            <FolderIcon /><span :title="f.name">{{ f.name }}</span>
+            <Layers aria-hidden="true" /><span :title="f.name">{{ f.name }}</span>
           </button>
           <button v-if="activeFolder?.id === f.id" class="icon-action" :aria-label="t('ws.folderActions')"
             :aria-expanded="menu === 'folder'" :title="t('ws.folderActions')" @click="toggleMenu('folder')"><Ellipsis /></button>
@@ -723,6 +725,8 @@ button:not(.n-button):disabled { opacity: .45; cursor: default; }
 button.danger:not(.n-button) { color: var(--danger); }
 button.branch { width: 100%; min-width: 0; height: 30px; }
 .branch svg { flex: none; }
+.project-heading { flex-wrap: nowrap; margin-bottom: 4px; }
+.project-heading-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 .branch span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .branch small { margin-left: auto; flex: none; }
 .sidebar-resizer { cursor: col-resize; touch-action: none; background: var(--panel); border-right: 1px solid var(--border); }
