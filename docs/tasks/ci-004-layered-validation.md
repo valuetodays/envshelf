@@ -31,3 +31,7 @@ Candidate workflow boundaries: `ci.yml` for routine contributor feedback, a sepa
 ## 4. Current boundary
 
 The Phase 07 stage acceptance is recorded and its documentation main CI passed. Implementation may proceed incrementally after this baseline review; no workflow changes in CI-004.01. No workflow/classifier/test/runtime or branch-protection modification, release, deployed-instance workload, new product function, or change to active PR #125. Prior gate satisfied; see [CI-004.01 baseline inventory](../testing/ci-004-baseline.md). See [existing CI strategy](../design/ci-strategy.md) and [closeout PR #125](https://github.com/valuetodays/envshelf/pull/125).
+
+### Incremental implementation order (CI-004.02, 2026-12-26)
+
+[Coverage mapping and migration contract](../testing/ci-004-coverage-map.md) records existing real fixture groups, ordinary functional/security coverage and explicit gate constraints. Start with CI-004.03A closed test case registry/selector preserving the existing all-eight default and current workflow, then verify mixed fixture decomposition and workflow split in subsequent increments. No test or gate has changed in this planning PR.
