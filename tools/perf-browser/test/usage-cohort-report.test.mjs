@@ -4,12 +4,12 @@ import { compileUsagePlan } from '../src/usage-plan.mjs'
 import { summarizeUsageNetwork } from '../src/usage-network.mjs'
 import { USAGE_NETWORK_LIMIT } from '../src/network.mjs'
 import { compileU01Manifest } from '../src/u01-manifest.mjs'
-import { buildU01BrowserCohortReport, buildUsageCohortReport, buildUsageCohortFailureDiagnostic } from '../src/usage-cohort-report.mjs'
+import { buildU01BrowserCohortReport, buildUsageCohortReport, buildUsageCohortFailureDiagnostic, USAGE_FIXTURE_PROFILES, maintenanceOperations } from '../src/usage-cohort-report.mjs'
 import { collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 const epoch = Date.parse('2026-12-25T00:00:00.000Z')
 const at = ms => new Date(epoch + ms).toISOString()
-function evidence(size, measureMs = 300000, manifest) {
+function evidence(size, measureMs = 300000, manifest, fixtureProfile = USAGE_FIXTURE_PROFILES.published) {
   const plan = manifest?.plan ?? compileUsagePlan({ version: 1, workers: 5, variablesPerEnvironment: size, blocksPerWorker: 1,
     seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000 })
   const phases = [['prepare', 0, 1000], ['warmup', 1000, 2000], ['measure', 2000, 2000 + measureMs],
@@ -23,9 +23,9 @@ function evidence(size, measureMs = 300000, manifest) {
       const start = 2100 + (task.index - 1) * 500
       const elapsedMs = 10 * worker
       actions.push({ worker, ...task, status: 'PASS', elapsedMs, startedAt: at(start), endedAt: at(start + elapsedMs) })
-      const add = (trafficClass, count) => {
+      const add = (trafficClass, count, method = 'POST', group = 'variables') => {
         for (let i = 0; i < count; i += 1) {
-          rows.push({ worker, logicalIndex: task.index, trafficClass, method: 'POST', group: 'variables',
+          rows.push({ worker, logicalIndex: task.index, trafficClass, method, group,
             outcome: '2xx', elapsedMs: worker, startedAt: at(start), endedAt: at(start + worker) })
         }
       }
@@ -35,7 +35,10 @@ function evidence(size, measureMs = 300000, manifest) {
       }
       if (task.family === 'import') {
         add('verification', size + 2)
-        add('fixture_maintenance', 8)
+        for (const op of maintenanceOperations(fixtureProfile)) {
+          const [method, group] = op.split(' ')
+          add('fixture_maintenance', 2, method, group)
+        }
       }
     }
     events.push({ event: 'START', worker, runId, startedAt: at(0), scenario: manifest ? 'usage_u01_fixture_cohort' : size === 100 ? 'usage_large_measured_cohort' : 'usage_measured_cohort' },
@@ -183,14 +186,14 @@ test('failed cohort diagnostic excludes arbitrary strings, bad task evidence and
   assert.equal(buildUsageCohortFailureDiagnostic({ status: 'PASS' }, [], 10).evidence, 'UNAVAILABLE')
 })
 
-function u01Evidence(profile = 'U01-D', measureMs = 615000) {
+function u01Evidence(profile = 'U01-D', measureMs = 615000, fixtureProfile = USAGE_FIXTURE_PROFILES.published) {
   const input = { version: 1, profile, blocksPerWorker: 3, seed: 42, paceMs: 250, warmupMs: 1000, cooldownMs: 1000,
     targetMeasureMs: 615000, measureLimitMs: 900000,
     target: { scope: 'isolated-disposable', originSha256: 'a'.repeat(64), imageDigest: 'sha256:' + 'b'.repeat(64),
       revision: 'c'.repeat(40), volumeSha256: 'd'.repeat(64) },
     monitor: { originSha256: 'e'.repeat(64), labelsSha256: 'f'.repeat(64) } }
   const manifest = compileU01Manifest(input)
-  return { input, ...evidence(manifest.plan.config.variablesPerEnvironment, measureMs, manifest) }
+  return { input, ...evidence(manifest.plan.config.variablesPerEnvironment, measureMs, manifest, fixtureProfile) }
 }
 
 test('U01 observer reconciliation accepts complete bounded one and five-worker three-block event samples', () => {
@@ -239,4 +242,43 @@ test('U01 observer reconciliation rejects a missing block request even when tota
   const task = result.schedule.actions.find(item => item.worker === 1 && item.index === 101)
   Object.assign(row, { logicalIndex: task.index, startedAt: task.startedAt, endedAt: task.startedAt })
   assert.equal(buildU01BrowserCohortReport(input, result, events).status, 'FAIL')
+})
+
+
+test('native maintenance uses exact scoped refresh operations; historical profile remains strict', async () => {
+  const native = USAGE_FIXTURE_PROFILES.native
+  const old = USAGE_FIXTURE_PROFILES.published
+  for (const size of [10, 100]) {
+    const { result, events } = evidence(size, 300000, undefined, native)
+    const report = buildUsageCohortReport(result, events, size, native)
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.fixtureProfile, native)
+    assert.equal(report.http.byTrafficClass.fixture_maintenance.total, 150)
+    assert.equal(buildUsageCohortReport(result, events, size, old).status, 'FAIL')
+    assert.equal(buildUsageCohortReport(result, events, size, 'unknown').status, 'FAIL')
+    assert.equal((await collectUsageCohortPrometheus(undefined, result, events, size, { fixtureProfile: native })).reason, 'NOT_CONFIGURED')
+    const row = events[1].records.find(item => item.trafficClass === 'fixture_maintenance' && item.method === 'GET')
+    row.group = 'projects'
+    assert.equal(buildUsageCohortReport(result, events, size, native).status, 'FAIL')
+  }
+  const { result, events } = evidence(10)
+  assert.equal(buildUsageCohortReport(result, events, 10, native).status, 'FAIL')
+  const row = events[1].records.find(item => item.trafficClass === 'fixture_maintenance' && item.group === 'projects')
+  row.group = 'variables'
+  assert.equal(buildUsageCohortReport(result, events, 10, old).status, 'FAIL')
+})
+
+test('U01 native per-block and per-task maintenance counts cannot compensate across tasks', () => {
+  const native = USAGE_FIXTURE_PROFILES.native
+  for (const profile of ['U01-B', 'U01-C']) {
+    const { input, result, events } = u01Evidence(profile, 615000, native)
+    const report = buildU01BrowserCohortReport(input, result, events, native)
+    assert.equal(report.status, 'PASS')
+    assert.equal(report.http.byTrafficClass.fixture_maintenance.total, (profile === 'U01-B' ? 3 : 15) * 30)
+    assert.equal(buildU01BrowserCohortReport(input, result, events).status, 'FAIL')
+    const row = events[1].records.find(item => item.trafficClass === 'fixture_maintenance')
+    const task = result.schedule.actions.find(item => item.worker === 1 && item.index !== row.logicalIndex && item.family === 'import' && item.block === 1)
+    Object.assign(row, { logicalIndex: task.index, startedAt: task.startedAt, endedAt: task.startedAt })
+    assert.equal(buildU01BrowserCohortReport(input, result, events, native).status, 'FAIL')
+  }
 })

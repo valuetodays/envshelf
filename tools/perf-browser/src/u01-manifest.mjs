@@ -3,7 +3,7 @@ import { ProbeError } from './config.mjs'
 import { compileUsagePlan } from './usage-plan.mjs'
 
 // Only the four approved U01 profiles. The existing correctness compiler
-// and its admission limits are not changed by this offline contract.
+// and its admission limits are unchanged except for the owner-approved exact U01-C cadence.
 const profiles = Object.freeze({
   'U01-A': Object.freeze({ workers: 1, variablesPerEnvironment: 10 }),
   'U01-B': Object.freeze({ workers: 1, variablesPerEnvironment: 100 }),

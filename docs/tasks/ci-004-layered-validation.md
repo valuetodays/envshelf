@@ -1,6 +1,6 @@
 # CI-004 — Contributor-friendly layered validation
 
-Owner confirmed on 2026-12-26 (China time). **Planning only; implementation is blocked until scoped Phase 07 closeout (PR #125, its successful CI and post-merge main CI, and recorded stage acceptance).** This is the next engineering increment, not authorization to change the current gate or start a release. CI-002/003 remain effective until a separately validated migration.
+Owner confirmed on 2026-12-26 (China time). **Planning approved; the scoped Phase 07 closeout prerequisites are satisfied (PR #125, main CI #580, acceptance PR #127, main CI #582). CI-004.01 baseline inventory started.** This is the next engineering increment, not authorization to change the current gate or start a release. CI-002/003 remain effective until a separately validated migration.
 
 ## 1. Motivation and goals
 
@@ -30,4 +30,4 @@ Candidate workflow boundaries: `ci.yml` for routine contributor feedback, a sepa
 
 ## 4. Current boundary
 
-Only this planning record and links are authorized before Phase 07 stage acceptance. No workflow/classifier/test/runtime or branch-protection modification, release, deployed-instance workload, new product function, or change to active PR #125. Implementation starts only after the prior gate is satisfied. See [existing CI strategy](../design/ci-strategy.md) and [closeout PR #125](https://github.com/valuetodays/envshelf/pull/125).
+The Phase 07 stage acceptance is recorded and its documentation main CI passed. Implementation may proceed incrementally after this baseline review; no workflow changes in CI-004.01. No workflow/classifier/test/runtime or branch-protection modification, release, deployed-instance workload, new product function, or change to active PR #125. Prior gate satisfied; see [CI-004.01 baseline inventory](../testing/ci-004-baseline.md). See [existing CI strategy](../design/ci-strategy.md) and [closeout PR #125](https://github.com/valuetodays/envshelf/pull/125).

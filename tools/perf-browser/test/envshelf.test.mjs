@@ -16,7 +16,7 @@ import { runFixtureWorkload } from '../src/workload.mjs'
 import { compileUsagePlan, USAGE_WEIGHTS, usageFixture } from '../src/usage-plan.mjs'
 import { usageTaskRoute } from '../src/usage-dispatch.mjs'
 import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
-import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic, buildU01BrowserCohortReport } from '../src/usage-cohort-report.mjs'
+import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic, buildU01BrowserCohortReport, USAGE_FIXTURE_PROFILES, maintenanceOperations } from '../src/usage-cohort-report.mjs'
 import { collectUsagePrometheus, collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
 import { settleU02Metrics, U02_COUNT } from './u02-metrics.mjs'
@@ -1068,7 +1068,14 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
   const blocks = u01 ? 3 : 1
   const perWorker = blocks * 100
   const count = perWorker * workerCount
-  const paceMs = serial ? 1500 : u01 ? 2000 : 250
+  const paceMs = serial ? 1500 : u01 ? 2050 : 250
+  const image = process.env.ENVSHELF_PERF_FIXTURE_IMAGE
+  if (image) {
+    assert.equal(image, '193002818/envshelf:v-trial-20261220-02')
+  }
+  const fixtureProfile = image ? USAGE_FIXTURE_PROFILES.published : USAGE_FIXTURE_PROFILES.native
+  const deletionOperations = maintenanceOperations(fixtureProfile)
+  const perImportMaintenance = [...deletionOperations, ...deletionOperations].sort()
   // Disposable integration evidence only. Non-origin fingerprints are
   // synthetic placeholders, not authorization or verified target identity.
   const u01Input = u01 ? { version: 1, profile: u01Profile, blocksPerWorker: blocks, seed: 42, paceMs,
@@ -1178,7 +1185,7 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     const classes = Object.fromEntries(Object.entries(network.byTrafficClass).map(([kind, stats]) => [kind, stats.total]))
     assert.equal(classes.unattributed, 0)
     assert.equal(Object.values(classes).reduce((sum, count) => sum + count, 0), network.observedStarts)
-    assert.deepEqual([classes.verification, classes.fixture_maintenance], [blocks * (10 + 5 * (size + 2)), 40 * blocks])
+    assert.deepEqual([classes.verification, classes.fixture_maintenance], [blocks * (10 + 5 * (size + 2)), 5 * perImportMaintenance.length * blocks])
     assert.equal(network.byOperation['GET export'].total, 10 * blocks)
     assert.equal(network.byOperation['POST compare'].total, 10 * blocks)
     for (const [i, task] of expected.entries()) {
@@ -1207,6 +1214,8 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
       }).sort())
       assert.equal(observed.filter(row => row.trafficClass === 'verification').length, route === 'write' ? 1 : route === 'importAdditive' ? size + 2 : 0)
       assert.equal(observed.filter(row => row.trafficClass === 'fixture_maintenance').length, route === 'importAdditive' ? 2 : 0)
+      assert.deepEqual(taskRequests.filter(row => row.trafficClass === 'fixture_maintenance')
+        .map(row => row.method + ' ' + row.group).sort(), route === 'importAdditive' ? perImportMaintenance : [])
       if (route === 'write' || route === 'importAdditive') {
         const created = route === 'write' ? committed.filter(row => row.path.endsWith('/variables')).map(row => row.object.id) :
           segment.filter(row => row.event === 'IMPORTED_VARIABLES').flatMap(row => row.objects.map(item => item.id))
@@ -1234,7 +1243,7 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     traffic.push({ worker, ...classes, httpRequests: network.observedStarts })
   }
   assert.deepEqual(Object.fromEntries(Object.entries(seen).map(([kind, ids]) => [kind, ids.size - 1])), result.claimed)
-  const unified = u01 ? buildU01BrowserCohortReport(u01Input, result, events) : buildUsageCohortReport(result, events, size)
+  const unified = u01 ? buildU01BrowserCohortReport(u01Input, result, events, fixtureProfile) : buildUsageCohortReport(result, events, size, fixtureProfile)
   assert.equal(unified.status, 'PASS')
   assert.deepEqual(unified.logicalActions, report.summary)
   assert.deepEqual(unified.families, report.families)
@@ -1252,7 +1261,7 @@ async function verifyUsageMeasuredBrowserCohort(dir, configs, credentials, targe
     return
   }
   const monitoring = await collectUsageCohortPrometheus(undefined, result, events, size,
-    { fetcher: () => assert.fail('unconfigured monitor') })
+    { fixtureProfile, fetcher: () => assert.fail('unconfigured monitor') })
   assert.deepEqual([monitoring.status, monitoring.reason], ['UNAVAILABLE', 'NOT_CONFIGURED'])
   assert.deepEqual(monitoring.window, unified.window)
   assert.ok(credentials.every(secret => !JSON.stringify({ unified, monitoring }).includes(secret)))
