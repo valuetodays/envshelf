@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 run_case() {
   local expected="$1"
   shift
-  if env RUNNER_OS=Linux PERF=false BROWSER=false LINUX=false WINDOWS=false UI=false GO_CHECKS=skipped UI_BUILD=skipped EMBEDDED=skipped CHROME=skipped CHECKS=skipped NATIVE=skipped PUBLISHED=skipped "$@" bash "$root/check-perf-browser.sh"; then
+  if env RUNNER_OS=Linux PERF=false MEASUREMENTS=false ACTIVITY_EXPERIMENT=skipped TRANSACTION_EXPERIMENT=skipped CPU_EXPERIMENT=skipped BULK_EXPERIMENT=skipped BROWSER=false LINUX=false WINDOWS=false UI=false GO_CHECKS=skipped UI_BUILD=skipped EMBEDDED=skipped CHROME=skipped CHECKS=skipped NATIVE=skipped PUBLISHED=skipped "$@" bash "$root/check-perf-browser.sh"; then
     test "$expected" = pass
   else
     test "$expected" = fail
@@ -38,4 +38,9 @@ run_case fail UI=
 run_case fail UI=true UI_BUILD=success EMBEDDED=success CHROME=
 run_case fail UI=true UI_BUILD=success EMBEDDED=success CHROME=success GO_CHECKS=success
 run_case fail LINUX=true UI_BUILD=success EMBEDDED=success
-echo 'PASS: 28 UI/browser driver gate cases'
+run_case pass MEASUREMENTS=true LINUX=true GO_CHECKS=success UI_BUILD=success EMBEDDED=success ACTIVITY_EXPERIMENT=success TRANSACTION_EXPERIMENT=success CPU_EXPERIMENT=success BULK_EXPERIMENT=success
+run_case fail MEASUREMENTS=true LINUX=true GO_CHECKS=success UI_BUILD=success EMBEDDED=success
+run_case fail MEASUREMENTS=false ACTIVITY_EXPERIMENT=success
+run_case fail MEASUREMENTS=
+run_case pass RUNNER_OS=Windows MEASUREMENTS=true LINUX=true
+echo 'PASS: 33 UI/browser driver and diagnostic gate cases'
