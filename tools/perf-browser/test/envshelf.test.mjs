@@ -19,6 +19,8 @@ import { classifyRequest, USAGE_NETWORK_LIMIT } from '../src/network.mjs'
 import { buildUsageCohortReport, buildUsageCohortFailureDiagnostic, buildU01BrowserCohortReport } from '../src/usage-cohort-report.mjs'
 import { collectUsagePrometheus, collectUsageCohortPrometheus, prometheusConfig } from '../src/prometheus.mjs'
 
+import { settleU02Metrics, U02_COUNT } from './u02-metrics.mjs'
+
 const docker = promisify(execFile)
 
 async function dockerCommand(args, env) {
@@ -69,7 +71,8 @@ async function verifyFixture(mode = 'standard') {
       if (mode === 'u02-export') {
         keys.push('ENVSHELF_METRICS_ENABLED')
       }
-      const created = await dockerCommand(['create', '--cidfile', cidfile, '--pull=never',
+      const healthcheck = mode === 'u02-export' ? ['--no-healthcheck'] : []
+      const created = await dockerCommand(['create', '--cidfile', cidfile, '--pull=never', ...healthcheck,
         '--publish', address + ':8080', ...keys.flatMap(key => ['--env', key]), image, 'serve'], env)
       const id = created.stdout.trim()
       assert.match(id, /^[a-f0-9]{64}$/)
@@ -869,9 +872,10 @@ async function verifyMachineExport(target, fixtureApi, cookie, unrelated, existi
     for (const workers of [1, 5]) {
       const requests = 50
       // Exactly one warmup per worker; exclude it from measured counts.
+      const baseline = await settleU02Metrics(scrape)
       const warmup = await Promise.allSettled(Array.from({ length: workers }, () => exportBytes(collection.id, bearer, expected)))
       assert.ok(warmup.every(row => row.status === 'fulfilled'), 'export warmup failed')
-      const before = await scrape()
+      const before = await settleU02Metrics(scrape, baseline[U02_COUNT] + workers)
       const start = performance.now()
       const settled = await Promise.allSettled(Array.from({ length: workers }, async () => {
         const times = []
@@ -887,10 +891,8 @@ async function verifyMachineExport(target, fixtureApi, cookie, unrelated, existi
       const samples = settled.flatMap(row => row.value).sort((a, b) => a - b)
       assert.equal(samples.length, requests)
       assert.ok(elapsed > 0)
-      const after = await scrape()
-      const count = 'envshelf_http_request_duration_seconds_count'
-      assert.ok(Number.isFinite(before[count]) && Number.isFinite(after[count]))
-      assert.equal(after[count] - before[count], requests)
+      const after = await settleU02Metrics(scrape, before[U02_COUNT] + requests)
+      assert.equal(after[U02_COUNT] - before[U02_COUNT], requests)
       const quantile = p => samples[Math.ceil(samples.length * p) - 1]
       const report = { kind: 'u02-machine-export-ci-summary', variables: size, workers, requests,
         passed: samples.length, bytesPerResponse: expected.length, elapsedMs: elapsed,
