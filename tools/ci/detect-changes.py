@@ -7,7 +7,7 @@ import subprocess
 
 FLAGS = (
     "linux", "windows", "browser", "race", "native", "phase05",
-    "docker", "consumers", "import", "grafana", "release_policy", "perf_browser",
+    "docker", "consumers", "import", "grafana", "release_policy", "perf_browser", "ui",
 )
 METRICS = {
     "backend/internal/httpapi/metrics.go",
@@ -17,13 +17,26 @@ METRICS = {
 }
 PRESENTATION = {
     "frontend/src/style.css", "frontend/src/theme.ts", "frontend/src/time.ts",
+    "frontend/src/Workspace.vue",
+    "frontend/test/browser.mjs", "frontend/test/workspace.mjs",
+    "frontend/test/shell-theme.mjs", "frontend/test/table-layout.mjs",
+    "frontend/test/access-tokens.mjs", "frontend/test/import.mjs",
+    "frontend/test/ui-baseline.mjs",
+}
+PUBLIC_DOC_ASSETS = {
+    "README.zh-CN.md",
+    "docs/screenshots/collections-dark.png",
+    "docs/screenshots/collections-light.png",
+    "docs/screenshots/comparison-light.png",
+    "docs/screenshots/import-preview-light-1440.png",
+    "docs/screenshots/settings-tokens-light-1440.png",
 }
 GROUPS = {
     "docs": set(),
     "perf_browser": {"perf_browser"},
     "grafana": {"grafana"},
     "metrics": {"linux", "windows", "grafana"},
-    "presentation": {"linux", "windows", "browser"},
+    "presentation": {"ui"},
     "deploy": {"linux", "native", "docker"},
 }
 BASELINE = {"linux", "native", "grafana", "release_policy"}
@@ -32,7 +45,7 @@ BASELINE = {"linux", "native", "grafana", "release_policy"}
 def classify(path):
     if path.startswith("tools/perf-browser/"):
         return "perf_browser"
-    if path in ("README.md", "PROGRESS.md"):
+    if path in ("README.md", "PROGRESS.md") or path in PUBLIC_DOC_ASSETS:
         return "docs"
     if re.fullmatch(r"docs/.+\.md", path):
         return "docs"

@@ -26,6 +26,7 @@ jobs:
       linux: ${{ steps.scope.outputs.linux }}
       windows: ${{ steps.scope.outputs.windows }}
       browser: ${{ steps.scope.outputs.browser }}
+      ui: ${{ steps.scope.outputs.ui }}
       perf_browser: ${{ steps.scope.outputs.perf_browser }}
       race: ${{ steps.scope.outputs.race }}
       native: ${{ steps.scope.outputs.native }}
@@ -150,7 +151,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ needs.plan.outputs.perf_browser == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        if: ${{ needs.plan.outputs.ui == 'true' || needs.plan.outputs.perf_browser == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
           node-version-file: .node-version
           cache: npm
@@ -158,7 +159,7 @@ jobs:
             frontend/package-lock.json
             tools/perf-browser/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        if: ${{ needs.plan.outputs.ui == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         with:
           go-version-file: go.mod
       - name: Test Docker publication tag policy
@@ -171,7 +172,8 @@ jobs:
         if: runner.os == 'Linux' && needs.plan.outputs.grafana == 'true'
         run: python3 tools/grafana/check-dashboard.py
       - name: Install and build UI
-        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        id: ui_build
+        if: ${{ needs.plan.outputs.ui == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         working-directory: frontend
         run: |
           test "$(npm --version)" = "11.21.3"
@@ -179,6 +181,7 @@ jobs:
           npm run typecheck
           npm run build
       - name: Check Go
+        id: go_checks
         if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         run: |
           go mod verify
@@ -215,7 +218,7 @@ jobs:
         timeout-minutes: 20
         run: go test -race -count=1 -timeout=15m ./...
       - name: Build embedded executable
-        if: ${{ (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
+        if: ${{ needs.plan.outputs.ui == 'true' || (runner.os == 'Linux' && needs.plan.outputs.linux == 'true') || (runner.os == 'Windows' && needs.plan.outputs.windows == 'true') }}
         id: embedded
         run: go build -mod=readonly -trimpath -o "bin/envshelf$(go env GOEXE)" ./backend/cmd/envshelf
       - name: Native smoke
@@ -223,7 +226,8 @@ jobs:
         shell: pwsh
         run: ./deploy/smoke.ps1 -Binary "bin/envshelf$(go env GOEXE)"
       - name: Chrome account flows
-        if: ${{ !cancelled() && needs.plan.outputs.browser == 'true' && steps.embedded.outcome == 'success' }}
+        id: chrome
+        if: ${{ !cancelled() && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.ui == 'true') && steps.embedded.outcome == 'success' }}
         working-directory: frontend
         run: npm run test:browser
       - name: External browser driver checks
@@ -242,7 +246,7 @@ jobs:
         run: npm run test:envshelf
       - name: External browser driver against published fixture
         id: perf_published
-        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.plan.outputs.perf_browser == 'true' && needs.plan.outputs.linux == 'false' && needs.plan.outputs.windows == 'false' && needs.plan.outputs.ui == 'false' }}
         working-directory: tools/perf-browser
         env:
           ENVSHELF_PERF_FIXTURE_IMAGE: 193002818/envshelf:v-trial-20261220-02
@@ -250,7 +254,7 @@ jobs:
           docker pull "$ENVSHELF_PERF_FIXTURE_IMAGE"
           npm run test:envshelf
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        if: ${{ always() && runner.os == 'Linux' && needs.plan.outputs.browser == 'true' }}
+        if: ${{ always() && runner.os == 'Linux' && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.ui == 'true') }}
         with:
           name: phase06-shell
           path: local-reports/phase06-shell/
@@ -272,11 +276,16 @@ jobs:
           docker build --platform linux/amd64 -f deploy/Dockerfile --build-arg "ENVSHELF_GIT_COMMIT=$revision" -t "$image" .
           ENVSHELF_SMOKE_IMAGE="$image" ENVSHELF_SMOKE_GIT_COMMIT="$revision" bash deploy/smoke.sh
 
-      - name: Require selected browser driver checks
+      - name: Require selected UI and browser driver checks
         if: ${{ always() }}
         env:
           PERF: ${{ needs.plan.outputs.perf_browser }}
           BROWSER: ${{ needs.plan.outputs.browser }}
+          UI: ${{ needs.plan.outputs.ui }}
+          UI_BUILD: ${{ steps.ui_build.outcome }}
+          EMBEDDED: ${{ steps.embedded.outcome }}
+          CHROME: ${{ steps.chrome.outcome }}
+          GO_CHECKS: ${{ steps.go_checks.outcome }}
           LINUX: ${{ needs.plan.outputs.linux }}
           WINDOWS: ${{ needs.plan.outputs.windows }}
           CHECKS: ${{ steps.perf_checks.outcome }}

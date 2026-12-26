@@ -64,3 +64,7 @@ The verify matrix additionally checks expected driver, native and published-fixt
 ## CI-004 — contributor-friendly layered validation (2026-12-26)
 
 Owner approved [CI-004](../tasks/ci-004-layered-validation.md): ordinary CI five-minute target and ten-minute design ceiling, L1 rapid regression, L2 change-selected checks, L3 separate performance/full verification. Phase 07 scoped acceptance and Main CI #582 passed. [CI-004.01 baseline](../testing/ci-004-baseline.md) identifies actual #580 bottlenecks and candidate test-layer boundaries; no CI-002/003 scheduling, required gate, product or release changes yet.
+
+### CI-004.04A proposed UI route (2026-12-26)
+
+See [owner-prioritized UI-only candidate](../tasks/ci-004-layered-validation.md#ci-00404a--owner-prioritized-ui-path-selection-2026-12-26-cst). Exact UI presentation/browser-test paths select UI build/typecheck, embedded service compilation and real Chrome loopback/LAN on both OS without Go backend tests, race or long external fixtures; mixed paths union, full/unknown/high-risk remains strict. This proposed rule supersedes the old presentation row only once its migration PR and main are verified; timings not yet established.
