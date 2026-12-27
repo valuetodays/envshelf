@@ -1,4 +1,5 @@
 import { assertTableColumns } from './table-layout.mjs'
+import { assertProjectToolbar } from './workspace.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -77,11 +78,13 @@ export async function shellTheme(browser, origin, password, lan) {
       }
     }
     page.on('request', track)
+    await assertProjectToolbar(page)
     await snapshot('collections-dark')
     await button('Switch to light theme').click()
     await expectTheme('light')
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     assert.deepEqual(requests, [], 'Theme change must not fetch business data')
+    await assertProjectToolbar(page)
     await snapshot('collections-light')
     await assertTableColumns(page.locator('.workspace table.data-table'), ['', 'Key', 'Value', 'Remark'], 4)
     const accent = page.getByRole('combobox', { name: 'Accent color' })

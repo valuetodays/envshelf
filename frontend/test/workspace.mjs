@@ -2,6 +2,46 @@ import { imports } from './import.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
+export async function assertProjectToolbar(page) {
+  const aside = page.locator('.workspace aside')
+  const heading = aside.locator('.project-heading > strong')
+  const add = aside.getByRole('button', { name: 'New project', exact: true })
+  const refresh = aside.getByRole('button', { name: 'Refresh', exact: true })
+  await add.waitFor()
+  assert.equal(await add.count(), 1)
+  assert.equal(await add.innerText(), '', 'New project must be icon-only')
+  assert.equal(await add.getAttribute('title'), 'New project')
+  assert.equal(await add.locator('svg.lucide-plus[aria-hidden=true]').count(), 1)
+  assert.equal(await refresh.getAttribute('title'), 'Refresh')
+  assert.equal(await refresh.locator('svg.lucide-refresh-cw[aria-hidden=true]').count(), 1)
+  const [h, a, r] = await Promise.all([heading.boundingBox(), add.boundingBox(), refresh.boundingBox()])
+  assert.ok(h && a && r, 'Project heading and both actions must be visible')
+  const center = box => box.y + box.height / 2
+  assert.ok(Math.abs(center(h) - center(a)) <= 1 && Math.abs(center(a) - center(r)) <= 1,
+    'Project title and both actions must share one row')
+  assert.ok(h.x + h.width <= a.x && a.x + a.width <= r.x, 'Action order and spacing')
+  assert.deepEqual([a.width, a.height, r.width, r.height], [28, 28, 28, 28])
+  let first
+  for (const branch of await aside.locator('.branch').all()) {
+    const icon = branch.locator('svg.lucide-layers[aria-hidden=true]')
+    assert.equal(await icon.count(), 1)
+    const [rowBox, iconBox, nameBox] = await Promise.all([
+      branch.boundingBox(), icon.boundingBox(), branch.locator('span').boundingBox(),
+    ])
+    assert.ok(rowBox && iconBox && nameBox, 'Project row icon and name must be rendered')
+    assert.deepEqual([rowBox.height, iconBox.width, iconBox.height], [30, 16, 16],
+      'Use original project row height and icon size')
+    assert.ok(Math.abs(center(rowBox) - center(iconBox)) <= 1 && Math.abs(center(iconBox) - center(nameBox)) <= 1,
+      'Project icon and name must be vertically centered')
+    if (first) {
+      assert.ok(Math.abs(iconBox.x - first.icon) <= 1 && Math.abs(nameBox.x - first.name) <= 1,
+        'Selected and unselected rows must share aligned icon and name columns')
+    } else {
+      first = { icon: iconBox.x, name: nameBox.x }
+    }
+  }
+}
+
 export async function workspace(page, lan, paste, signIn, restart) {
   const root = page.locator('.workspace')
   const dialog = root.getByRole('dialog')
@@ -69,12 +109,14 @@ export async function workspace(page, lan, paste, signIn, restart) {
     assert.equal(await page.locator('textarea').count(), 0)
   }
   await root.getByText('Create your first project to get started.').waitFor()
+  await assertProjectToolbar(page)
   await button('New project').press('Enter')
   await dialog.locator('input').fill('Group')
   await save()
   await create('New environment', 'Dev')
   assert.equal(await button('Group').getAttribute('aria-current'), 'true')
   assert.equal(await button('Group').getAttribute('aria-expanded'), null)
+  await assertProjectToolbar(page)
   const projectSearch = root.getByRole('searchbox', { name: 'Search projects' })
   await projectSearch.fill('not-found')
   await root.getByText('No matching projects.').waitFor()
@@ -411,6 +453,8 @@ export async function workspace(page, lan, paste, signIn, restart) {
   assert.ok(!(await page.content()).includes(probe))
   await signIn()
   await create('New project', 'Target')
+  assert.ok(await root.locator('aside .branch').count() >= 2)
+  await assertProjectToolbar(page)
   const currentTab = root.locator('.environment-tab[aria-current=true]')
   const revealsBeforeSelection = fetches
   // Dev precedes Copy in tab order, regardless of the API's name order.
