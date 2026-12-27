@@ -102,6 +102,10 @@ def select(env, diff=diff_paths):
         return set(FLAGS), "explicit full/extended regression"
     if mode == "full" or mode == "regression":
         return set(ROUTINE), "invalid explicit profile context: broad routine"
+    if mode == "release-verified":
+        if event == "push" and formal_tag_ref(ref):
+            return set(BASELINE), "exact formal tag with verified extended correctness evidence"
+        return set(ROUTINE), "invalid verified release context"
     if mode == "trial":
         if event == "push" and ref and ref.startswith("refs/tags/v-trial-"):
             return set(BASELINE), "trial exact tagged commit baseline"
@@ -122,20 +126,25 @@ def select(env, diff=diff_paths):
     return set(ROUTINE), "no trusted comparison: broad routine"
 
 
+def formal_tag_ref(ref):
+    return bool(re.fullmatch(r"refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", ref or ""))
+
+
+def release_tag_ref(ref):
+    return formal_tag_ref(ref) or bool(re.fullmatch(r"refs/tags/v-trial-[0-9]{8}-(0[1-9]|[1-9][0-9])", ref or ""))
+
+
 def explicit_regression(env):
-    if explicit_measurements(env):
-        return True
-    return env.get("CI_PROFILE") == "regression" and env.get("CI_EVENT") == "workflow_dispatch"
+    if env.get("CI_PROFILE") not in ("regression", "full"):
+        return False
+    event = env.get("CI_EVENT")
+    return event == "workflow_dispatch" or (event == "push" and release_tag_ref(env.get("CI_REF")))
 
 
 def explicit_measurements(env):
-    # A full correctness fallback is not consent to run long measurements.
-    # A release workflow calling this workflow retains its original full gate.
-    if env.get("CI_PROFILE") != "full":
-        return False
-    event = env.get("CI_EVENT")
-    ref = env.get("CI_REF") or ""
-    return event == "workflow_dispatch" or (event == "push" and ref.startswith("refs/tags/"))
+    # Long performance experiments are exclusively an explicit manual request.
+    # A release caller, even one passing the legacy full profile, runs correctness only.
+    return env.get("CI_PROFILE") == "full" and env.get("CI_EVENT") == "workflow_dispatch"
 
 
 def main():

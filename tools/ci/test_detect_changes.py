@@ -66,6 +66,14 @@ class SelectionTest(unittest.TestCase):
             ({"CI_PROFILE": "full", "CI_EVENT": "workflow_dispatch"}, full),
             ({"CI_PROFILE": "regression", "CI_EVENT": "workflow_dispatch"}, full),
             ({"CI_PROFILE": "full", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.1"}, full),
+            ({"CI_PROFILE": "regression", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.2"}, full),
+            ({"CI_PROFILE": "regression", "CI_EVENT": "push", "CI_REF": "refs/tags/v-trial-20261227-01"}, full),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.2"}, ci.BASELINE),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "push", "CI_REF": "refs/tags/v-trial-20261227-01"}, routine),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "push", "CI_REF": "refs/heads/main"}, routine),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "workflow_dispatch", "CI_REF": "refs/heads/main"}, routine),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "pull_request", "CI_REF": "refs/tags/v0.0.2"}, routine),
+            ({"CI_PROFILE": "release-verified", "CI_EVENT": "push", "CI_REF": "refs/tags/v01.0.2"}, routine),
             ({"CI_PROFILE": "regression", "CI_EVENT": "pull_request"}, routine),
             ({"CI_PROFILE": "bogus"}, routine),
             ({"CI_EVENT": "workflow_dispatch"}, routine),
@@ -84,8 +92,10 @@ class SelectionTest(unittest.TestCase):
             ("workflow_dispatch", "refs/heads/main", "auto", False),
             ("workflow_dispatch", "refs/heads/main", "quick", False),
             ("workflow_dispatch", "refs/heads/main", "full", True),
-            ("push", "refs/tags/v0.1.0", "full", True),
-            ("push", "refs/tags/v-trial-20261226-01", "full", True),
+            ("push", "refs/tags/v0.1.0", "full", False),
+            ("push", "refs/tags/v-trial-20261226-01", "full", False),
+            ("push", "refs/tags/v0.1.0", "regression", False),
+            ("push", "refs/tags/v0.1.0", "release-verified", False),
             ("push", "refs/tags/v-trial-20261226-01", "trial", False),
             ("schedule", "refs/heads/main", "full", False),
         ]:
@@ -102,6 +112,8 @@ class SelectionTest(unittest.TestCase):
                     if event != "workflow_dispatch":
                         self.assertFalse({"race", "phase05", "consumers", "import"} & ci.select(env)[0])
         self.assertTrue(ci.explicit_regression({"CI_PROFILE": "full", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.1"}))
+        self.assertTrue(ci.explicit_regression({"CI_PROFILE": "regression", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.2"}))
+        self.assertFalse(ci.explicit_regression({"CI_PROFILE": "release-verified", "CI_EVENT": "push", "CI_REF": "refs/tags/v0.0.2"}))
         self.assertFalse(ci.explicit_measurements({"CI_PROFILE": "regression", "CI_EVENT": "workflow_dispatch"}))
 
     def test_event_diffs(self):
