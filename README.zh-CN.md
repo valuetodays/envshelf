@@ -62,7 +62,7 @@
 
 ## 快速开始
 
-**Linux AMD64 / Docker Compose**，适用于全新隔离或可信测试部署。以下固定版本是已发布的 Trial，不是正式版本。已有部署请先阅读[升级及恢复说明](docs/design/07-configuration.md)，不要覆盖数据或密钥。
+**Linux AMD64 / Docker Compose**，适用于使用固定版本 [v0.0.2 正式发行版](https://github.com/valuetodays/envshelf/releases/tag/v0.0.2) 的全新部署。已有部署请先阅读[升级及恢复说明](docs/design/07-configuration.md)，不要覆盖数据或密钥。
 
 在 rootful Linux Docker 主机新建私密部署目录；rootless 模式请调整 UID/GID。命令不会覆盖已有密钥和初始凭证。
 
@@ -82,7 +82,7 @@ sudo install -d -m 0700 -o 10001 -g 10001 data
 ```yaml
 services:
   envshelf:
-    image: 193002818/envshelf:v-trial-20261224-01
+    image: 193002818/envshelf:v0.0.2
     restart: unless-stopped
     environment:
       ENVSHELF_USERNAME: ${ENVSHELF_USERNAME:-}
