@@ -152,3 +152,7 @@ The owner confirmed the v0.0.1 disposition of remaining AC04/P04.08 integrated/r
 ## 2026-12-27 — Tag-driven formal publication
 
 The owner approved removing the extra `ENVSHELF_ENABLE_RELEASE` repository variable. A deliberate push of an owner-approved formal version tag triggers publication without a separate toggle, simplifying maintenance and forks. Keep valid tag syntax, main ancestry, exact-tag full validation, required registry credentials, immutable fixed-tag policy/preflight, exact-image smoke and all other release protections. This does not authorize repointing tags, bypassing checks or claiming full product acceptance. The owner will push v0.0.1 only after the change is merged and its actual main CI passes.
+
+## 2026-12-27 — Future fast release pipeline
+
+Owner approved immediate implementation while v0.0.1 runs unchanged. For future tags, remove implicit long performance experiments from publication; keep extended correctness at exact candidate SHA, using trusted main manual regression/full evidence when available or running regression otherwise. Retain tag/main ancestry, fail-closed gates, credentials, immutable fixed-tag policy and exact-image smoke. Relevant technical performance changes require independent evidence reviewed before tagging; no new test or acceptance waiver. Aim for ten minutes publication after evidence, not a hard guarantee or timeout. See [CI-004.05](../tasks/ci-004-layered-validation.md#ci-00405--future-tag-publication-with-independent-performance-2026-12-27-cst).

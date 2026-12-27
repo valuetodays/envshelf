@@ -1,4 +1,5 @@
 name: Foundation
+run-name: Foundation / ${{ inputs.profile || 'auto' }}
 on:
   push:
     branches:
@@ -15,7 +16,7 @@ on:
     inputs:
       profile:
         type: string
-        default: full
+        default: regression
 permissions:
   contents: read
 
