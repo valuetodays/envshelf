@@ -83,3 +83,6 @@ See [task](../tasks/ci-004-layered-validation.md#ci-00404c--routine-latency-boun
 ### CI-004.04D candidate: parallel independent correctness jobs
 
 [Final scheduling increment](../tasks/ci-004-layered-validation.md#ci-00404d--final-parallel-routine-verification-2026-12-27-cst): independently run selected Go/driver/verify matrices from the same plan/revision. CI Gate requires each selected job to succeed and nonselected jobs to skip, with per-matrix step outcomes checked. Retain all 04C profile/paths and release behavior; only schedule changes. Actual #594 8m50s baseline; candidate actual timing pending. Additional isolated dependency preparation is an intentional aggregate runner cost trade-off.
+
+
+**Final scoped hosted evidence (2026-12-27 CST):** [#595](https://github.com/valuetodays/envshelf/actions/runs/51988415918) PASS 5m04s, merged main [#596](https://github.com/valuetodays/envshelf/actions/runs/51989488036) PASS 5m00s; real UI-only [#597](https://github.com/valuetodays/envshelf/actions/runs/51989576931) PASS 3m55s with Go/driver/consumer/import skipped. See [CI-004 scoped acceptance](../tasks/ci-004-layered-validation.md#ci-004-scoped-final-acceptance-2026-12-27-cst) for exact evidence and limitations. Explicit full release still mandatory; no universal timing or full regression claim.
