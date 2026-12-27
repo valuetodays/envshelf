@@ -65,7 +65,7 @@ Actual synthetic-data browser screenshots from the [2026-12-18 UI trial baseline
 <a id="docker"></a>
 <a id="run-a-published-image-with-docker-compose"></a>
 
-**Linux AMD64 / Docker Compose**, new disposable or trusted evaluation installation. The pinned published Trial below is not a formal release. For existing installations, read the [upgrade and recovery guidance](docs/design/07-configuration.md) first; never overwrite existing data or its key.
+**Linux AMD64 / Docker Compose**, new installation using the pinned [v0.0.2 formal release](https://github.com/valuetodays/envshelf/releases/tag/v0.0.2). For existing installations, read the [upgrade and recovery guidance](docs/design/07-configuration.md) first; never overwrite existing data or its key.
 
 Prepare a private deployment directory on a rootful Linux Docker host. Adjust UID/GID for rootless Docker mappings. The commands refuse to overwrite key/credentials.
 
@@ -85,7 +85,7 @@ Save this as `compose.yaml` in that directory:
 ```yaml
 services:
   envshelf:
-    image: 193002818/envshelf:v-trial-20261224-01
+    image: 193002818/envshelf:v0.0.2
     restart: unless-stopped
     environment:
       ENVSHELF_USERNAME: ${ENVSHELF_USERNAME:-}
