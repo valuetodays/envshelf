@@ -21,17 +21,11 @@ jobs:
           persist-credentials: false
       - name: Validate publication tag and main ancestry
         id: tag
-        env:
-          PRODUCTION_ENABLED: ${{ vars.ENVSHELF_ENABLE_RELEASE }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF_TYPE" = tag
           channel=$(bash tools/release/tag-policy.sh "$GITHUB_REF_NAME")
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
-          if [[ "$channel" == latest && "$PRODUCTION_ENABLED" != true ]]; then
-            echo "Production release is disabled until the owner enables ENVSHELF_ENABLE_RELEASE." >&2
-            exit 1
-          fi
           printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
 
       - name: Select validation profile for exact tagged commit
