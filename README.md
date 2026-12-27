@@ -23,10 +23,18 @@ Keep deployment-specific values organized by **Project → Environment → Varia
 
 Manage values that differ by deployment or need secure distribution, not every configurable parameter.
 
+**Typical deployment workflow:**
+
+1. A maintainer edits the configuration for a project’s dev, test or prod environment in the web UI.
+2. A CI/CD job uses an environment-scoped Access Token to download the current `.env` file with `curl`.
+3. Docker Compose consumes that file and starts or updates the business service. The running service can continue to use its local configuration without calling EnvShelf.
+
+This is pull-based distribution at deployment time, not a live configuration subscription. See [CI/CD Integration](#cicd-integration) for a runnable example.
+
 ## Features
 
 - Project/environment management, variable search, copy, masking, explicit reveal, and read-only environment comparison.
-- Dotenv import with preview, merge/replace modes and guarded destructive changes; download a single environment as dotenv.
+- Dotenv import with preview, merge (overwrite or skip existing keys) and full replacement, with guarded destructive changes; download a single environment as dotenv.
 - AES-256-GCM encrypted values, hashed passwords and tokens; keys and remarks are plaintext.
 - Read-only Access Tokens with explicit environment grants, optional expiry, revocation and token/global IP whitelist controls.
 - Equal permissions for signed-in users, protected initial account, no public registration.
@@ -148,6 +156,20 @@ For network access, configure an HTTPS reverse proxy and exact origin; preserve 
 
 ## Performance
 
+### Implemented optimizations
+
+The product is optimized for frequent configuration reads and ordinary UI operations, rather than uniformly maximizing every endpoint’s QPS.
+
+| Optimization | What changed and why |
+|---|---|
+| Activity Log time index | A targeted time/order index speeds up latest and deeply paginated history. For sparse residual filters, guarded queries avoid excessive index walks. A synthetic 50,000-row experiment reduced latest-page P95 from 33.015 to 0.202 ms and deep-page P95 from 68.569 to 1.073 ms; the index added 876 KiB and increased synthetic batch-write median time by 18.3%. [Experiment](docs/testing/phase-07-perf-03-04-activity-index.md) |
+| Bulk variable reads | Export, Reveal All and environment comparison fetch ordered encrypted rows in batches instead of per-variable lookups, retaining per-row authenticated decryption, access checks, transaction and audit semantics. At 1000 variables per environment, isolated core benchmarks measured CPU time per operation falling from 10.06 to 2.35 ms (export), 9.27 to 1.64 ms (reveal), and 20.59 to 4.10 ms (compare). [Experiment](docs/testing/phase-07-perf-03-05-bulk-variable-read.md) |
+| Fewer redundant UI requests | Variable edits refresh the active project; same-project navigation avoids redundant project listings; token-grant resources load on demand. Authoritative refresh, masking, stale-response and authorization safeguards remain. [Frontend optimization](docs/tasks/phase-07-frontend-requests.md) |
+
+The first two rows describe targeted synthetic before/after experiments, not end-to-end HTTP speedups or performance on a production instance. The bulk benchmark measures core CPU time, not wall-clock response time.
+
+### Deployment export measurements
+
 One complete passing U02 hosted CI run ([#575 attempt 2](https://github.com/valuetodays/envshelf/actions/runs/51887017668/job/160459192525)): published Trial v-trial-20261220-02, isolated Linux loopback, 50 full-body Bearer GET requests per cell, 1 or 5 concurrent clients, synthetic values. Warmup/setup/cleanup excluded.
 
 | Variables | Clients | Passed | Requests/s | P95 (ms) |
@@ -181,10 +203,20 @@ Enable `ENVSHELF_METRICS_ENABLED=true` and optionally restrict scraper IPs via `
 
 ## Limitations
 
+### Engineering trade-offs
+
+- Keep embedded SQLite and a single service to minimize operational overhead; do not require a separate database, Redis or distributed coordination. This is a deliberate scope choice, not a claim of unlimited scalability.
+- Prefer targeted indexing over indexing every audit filter; accept the storage/write cost of the time index and lower priority for rare administrative queries. Keep retention and correctness intact.
+- Avoid a persistent plaintext cache and preserve authentication, authorization, authenticated encryption, atomicity and audit handling. Optimize unnecessary work rather than bypassing security or correctness.
+- The current bcrypt cost-12 password hashing profile reduces memory pressure compared with the earlier Argon2id trial, at the cost of weaker resistance to parallel hardware guessing; strong passwords and bounded authentication attempts remain important.
+
+### Current boundaries and unverified areas
+
 - Single self-hosted service and local SQLite database; no distributed coordination, HA, service discovery or continuous configuration push.
 - Equal signed-in user permissions, not multi-tenant/RBAC isolation. Restrict user access accordingly.
 - A collection supports up to 1000 variables and 1 MiB total values; per-value limit 65536 bytes. Import is limited to 8 MiB and 1000 assignments. Not all dotenv dialects are interchangeable.
 - Some infrequent administrative operations are deliberately not tuned for high QPS; Project creation tail latency and long history costs can be variable. Optimized 120-minute stability and exhaustive independent target tests are deferred.
+- Independent target/Prometheus workloads, remaining integrated/resource evidence and comprehensive UI accessibility, zoom, theme and language cross-view checks are not fully verified. No WCAG conformance or full acceptance claim is made.
 - Trial builds are not formal releases. Back up key and data before upgrades; Argon2id-era trial DBs are unsupported by the current bcrypt-era build.
 - Secrets are encrypted at rest only in values; revealed/exported files contain plaintext. No undo for destructive management operations.
 
